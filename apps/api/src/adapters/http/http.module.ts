@@ -10,6 +10,10 @@ import { AuthController } from './auth.controller';
 import { DeptController } from './dept.controller';
 import { DictController, DictItemController } from './dict.controller';
 import { EmployeeController } from './employee.controller';
+import {
+  EmployeeProfileController,
+  EmployeeProfileOptionsController,
+} from './employee-profile.controller';
 import { MetaController } from './meta.controller';
 import { RoleController } from './role.controller';
 import { UserController } from './user.controller';
@@ -26,6 +30,8 @@ import { UserController } from './user.controller';
     RoleController,
     DeptController,
     EmployeeController,
+    EmployeeProfileController,
+    EmployeeProfileOptionsController,
     DictController,
     DictItemController,
     AuditLogController,

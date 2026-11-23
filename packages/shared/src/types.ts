@@ -168,4 +168,62 @@ export interface AuditLogItem {
 
 // ===== 语言 =====
 export type AppLocale = 'zh-CN' | 'vi-VN' | 'en-US';
-export const APP_LOCALES: AppLocale[] = ['zh-CN', 'vi-VN', 'en-US'];
+export const APP_LOCALES: AppLocale[] = ['zh-CN', 'vi-VN', 'en-US'];// ===== 员工子表（M1-01）=====
+export type ContractStatus = 'ACTIVE' | 'EXPIRED' | 'TERMINATED';
+
+export interface EmployeeEducationItem {
+  id: string;
+  employeeId: string;
+  school: string;
+  major?: string | null;
+  degree?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  graduated: boolean;
+  remark?: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeContractItem {
+  id: string;
+  employeeId: string;
+  contractNo: string;
+  contractType: string;
+  startDate: string;
+  endDate?: string | null;
+  signDate?: string | null;
+  status: ContractStatus;
+  remark?: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeTransferItem {
+  id: string;
+  employeeId: string;
+  fromDeptId?: string | null;
+  fromDeptName?: string | null;
+  toDeptId: string;
+  toDeptName?: string | null;
+  transferDate: string;
+  reason?: string | null;
+  remark?: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeEmergencyItem {
+  id: string;
+  employeeId: string;
+  contactName: string;
+  relation?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  createdAt: string;
+}
+
+/** 调动表单可选部门（按当前账号数据范围返回） */
+export interface DeptOption {
+  id: string;
+  nameZh: string;
+  nameVi: string;
+  type: DeptType;
+}

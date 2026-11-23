@@ -199,10 +199,18 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('employee.column.actions')" width="190" fixed="right">
+        <el-table-column :label="t('employee.column.actions')" width="250" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openView(row.id)">
               {{ t('employee.action.view') }}
+            </el-button>
+            <el-button
+              v-if="authStore.hasPermission('employee:profile:read')"
+              link
+              type="primary"
+              @click="openProfile(row)"
+            >
+              {{ t('employee.profile.open') }}
             </el-button>
             <el-button
               v-if="authStore.hasPermission('employee:profile:update')"
@@ -245,6 +253,7 @@
       @saved="fetchList"
     />
     <EmployeeImportDialog v-model="importVisible" @imported="fetchList" />
+    <EmployeeProfileDrawer v-model="profileVisible" :employee="profileEmployee" @changed="fetchList" />
   </div>
 </template>
 
@@ -265,6 +274,7 @@ import { useAppStore, useAuthStore } from '@/stores';
 import { saveBlob } from '@/utils/download';
 import EmployeeFormDialog from './EmployeeFormDialog.vue';
 import EmployeeImportDialog from './EmployeeImportDialog.vue';
+import EmployeeProfileDrawer from './EmployeeProfileDrawer.vue';
 
 const { t } = useI18n();
 const appStore = useAppStore();
@@ -283,6 +293,8 @@ const formVisible = ref(false);
 const formMode = ref<'create' | 'edit' | 'view'>('create');
 const editingId = ref<string | null>(null);
 const importVisible = ref(false);
+const profileVisible = ref(false);
+const profileEmployee = ref<EmployeeDetail | null>(null);
 
 const statusOptions: EmploymentStatus[] = ['PROBATION', 'ACTIVE', 'SUSPENDED', 'RESIGNED'];
 
@@ -392,6 +404,12 @@ function openView(id: string): void {
   formMode.value = 'view';
   editingId.value = id;
   formVisible.value = true;
+}
+
+/** 打开子档案抽屉（M1-01）：教育经历 / 合同 / 厂内调动 / 紧急联系人 */
+function openProfile(row: EmployeeDetail): void {
+  profileEmployee.value = row;
+  profileVisible.value = true;
 }
 
 async function handleExport(): Promise<void> {
