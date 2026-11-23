@@ -221,6 +221,25 @@ a {
   color: var(--fk-blue);
 }
 
+/* 语言切换：带文字标签，不能用 32px 方形图标尺寸，否则中文会被逐字折行成竖排 */
+.header-locale-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 32px;
+  max-width: 120px;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
 .header-user {
   display: flex;
   align-items: center;

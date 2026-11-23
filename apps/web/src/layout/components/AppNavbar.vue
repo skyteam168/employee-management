@@ -126,8 +126,8 @@ async function submitPassword(): Promise<void> {
 
     <!-- 语言切换：三语持久化（rule.md §8） -->
     <el-dropdown trigger="click" @command="changeLocale">
-      <button class="header-icon-btn" type="button" :title="t('layout.language')">
-        <span style="font-size: 12px; font-weight: 600">{{ elLocaleLabel }}</span>
+      <button class="header-icon-btn header-locale-btn" type="button" :title="t('layout.language')">
+        <span>{{ elLocaleLabel }}</span>
       </button>
       <template #dropdown>
         <el-dropdown-menu>
