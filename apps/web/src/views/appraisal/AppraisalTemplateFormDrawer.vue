@@ -110,7 +110,7 @@
       </el-table>
       <div class="indicator-footer">
         <el-button size="small" :icon="Plus" @click="addIndicator">
-          {{ t('appraisal.template.form.addIndicator') }}
+          {{ t('appraisal.template.action.addIndicator') }}
         </el-button>
         <span class="weight-total" :class="weightOk ? 'weight-total--ok' : 'weight-total--warn'">
           {{
@@ -167,7 +167,7 @@
       </el-table>
       <div class="indicator-footer">
         <el-button size="small" :icon="Plus" @click="addGrade">
-          {{ t('appraisal.template.form.addGrade') }}
+          {{ t('appraisal.template.action.addGrade') }}
         </el-button>
         <el-tag v-if="structureIssues.length" type="danger" size="small">
           {{ t('appraisal.template.form.structureIssues', { issues: structureIssues.join('；') }) }}
