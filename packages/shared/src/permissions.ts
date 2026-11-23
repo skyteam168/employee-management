@@ -47,6 +47,8 @@ const ROWS: Row[] = [
   // ===== 技能 =====
   ['employee:skill:read', '技能矩阵查看', 'Xem ma trận kỹ năng', 'View skill matrix', 'MENU', 120, undefined, '/skills', 'chart'],
   ['employee:skill:update', '技能维护', 'Cập nhật kỹ năng', 'Update skills', 'BUTTON', 121, 'employee:skill:read'],
+  ['employee:certificate:read', '证书到期提醒', 'Cảnh báo chứng chỉ hết hạn', 'Certificate expiry alerts', 'MENU', 122, undefined, '/certificates', 'calendar'],
+  ['employee:certificate:update', '证书维护', 'Cập nhật chứng chỉ', 'Update certificates', 'BUTTON', 123, 'employee:certificate:read'],
 
   // ===== 谈话记录 =====
   ['talk:record:read', '谈话记录查看', 'Xem biên bản trao đổi', 'View talk records', 'MENU', 200, undefined, '/talks', 'file'],

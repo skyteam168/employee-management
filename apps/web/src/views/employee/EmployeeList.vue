@@ -213,6 +213,14 @@
               {{ t('employee.profile.open') }}
             </el-button>
             <el-button
+              v-if="authStore.hasPermission('employee:skill:read')"
+              link
+              type="primary"
+              @click="openSkill(row)"
+            >
+              {{ t('empSkill.open') }}
+            </el-button>
+            <el-button
               v-if="authStore.hasPermission('employee:profile:update')"
               link
               type="primary"
@@ -254,6 +262,7 @@
     />
     <EmployeeImportDialog v-model="importVisible" @imported="fetchList" />
     <EmployeeProfileDrawer v-model="profileVisible" :employee="profileEmployee" @changed="fetchList" />
+    <EmployeeSkillDrawer v-model="skillVisible" :employee="skillEmployee" @changed="fetchList" />
   </div>
 </template>
 
@@ -275,6 +284,7 @@ import { saveBlob } from '@/utils/download';
 import EmployeeFormDialog from './EmployeeFormDialog.vue';
 import EmployeeImportDialog from './EmployeeImportDialog.vue';
 import EmployeeProfileDrawer from './EmployeeProfileDrawer.vue';
+import EmployeeSkillDrawer from './EmployeeSkillDrawer.vue';
 
 const { t } = useI18n();
 const appStore = useAppStore();
@@ -295,6 +305,13 @@ const editingId = ref<string | null>(null);
 const importVisible = ref(false);
 const profileVisible = ref(false);
 const profileEmployee = ref<EmployeeDetail | null>(null);
+const skillVisible = ref(false);
+const skillEmployee = ref<EmployeeDetail | null>(null);
+
+function openSkill(row: EmployeeDetail): void {
+  skillEmployee.value = row;
+  skillVisible.value = true;
+}
 
 const statusOptions: EmploymentStatus[] = ['PROBATION', 'ACTIVE', 'SUSPENDED', 'RESIGNED'];
 

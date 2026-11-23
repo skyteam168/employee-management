@@ -25,6 +25,9 @@ export const PERM = {
   SKILL_READ: code('employee:skill:read'),
   SKILL_UPDATE: code('employee:skill:update'),
 
+  CERT_READ: code('employee:certificate:read'),
+  CERT_UPDATE: code('employee:certificate:update'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),

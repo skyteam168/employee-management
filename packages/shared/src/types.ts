@@ -285,4 +285,71 @@ export interface PositionSkillItem {
 export interface PositionSkillMatrix {
   position: PositionOption;
   items: PositionSkillItem[];
+}// ===== 员工技能与证书（M1-06）=====
+
+/** 证书状态：按到期日与今天的天数差判定；无到期日视为长期有效 */
+export type CertificateStatus = 'PERMANENT' | 'VALID' | 'EXPIRING' | 'EXPIRED';
+
+/** 员工技能评定行（含岗位应达等级对比） */
+export interface EmployeeSkillItem {
+  id: string;
+  skillId: string;
+  skillCode: string;
+  skillNameZh: string;
+  skillNameVi: string;
+  category?: string | null;
+  level: number;
+  /** 当前等级对应的中/越文评定标准 */
+  levelDescZh?: string | null;
+  levelDescVi?: string | null;
+  assessedAt?: string | null;
+  /** 评定人显示名 */
+  assessedByName?: string | null;
+  remark?: string | null;
+  /** 岗位应达等级；员工未挂岗位或该岗位无此技能要求时为 null */
+  requiredLevel?: number | null;
+  /** 已评定等级低于岗位要求，需要补技能 */
+  gap: boolean;
+}
+
+/** 员工证书 */
+export interface CertificateItem {
+  id: string;
+  certName: string;
+  certNo?: string | null;
+  issuer?: string | null;
+  issueDate?: string | null;
+  expireDate?: string | null;
+  remark?: string | null;
+  /** 距到期天数：负数=已过期，null=无到期日（长期有效） */
+  daysLeft?: number | null;
+  status: CertificateStatus;
+}
+
+/** 到期提醒列表行（带员工与部门信息） */
+export interface ExpiringCertificateItem extends CertificateItem {
+  employeeId: string;
+  employeeNo: string;
+  displayName: string;
+  deptNameZh?: string | null;
+  deptNameVi?: string | null;
+}
+
+/** 到期提醒汇总（窗口天数累计口径） */
+export interface CertificateExpirySummary {
+  /** 已过期 */
+  expired: number;
+  /** 30 天内到期（含今天） */
+  within30: number;
+  /** 60 天内到期（累计） */
+  within60: number;
+  /** 90 天内到期（累计） */
+  within90: number;
+}
+
+export interface CertificateExpiryResult {
+  /** 提醒窗口天数 */
+  days: number;
+  summary: CertificateExpirySummary;
+  items: ExpiringCertificateItem[];
 }

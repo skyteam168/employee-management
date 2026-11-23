@@ -13,6 +13,7 @@ import userMessages from './user';
 import roleMessages from './role';
 import auditMessages from './audit';
 import skillMessages from './skill';
+import employeeSkillMessages from './employeeSkill';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -46,6 +47,7 @@ export const i18n = createI18n({
       ...userMessages['zh-CN'],
       ...auditMessages['zh-CN'],
       ...skillMessages['zh-CN'],
+      ...employeeSkillMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -55,6 +57,7 @@ export const i18n = createI18n({
       ...userMessages['vi-VN'],
       ...auditMessages['vi-VN'],
       ...skillMessages['vi-VN'],
+      ...employeeSkillMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -64,6 +67,7 @@ export const i18n = createI18n({
       ...userMessages['en-US'],
       ...auditMessages['en-US'],
       ...skillMessages['en-US'],
+      ...employeeSkillMessages['en-US'],
     },
   },
 });

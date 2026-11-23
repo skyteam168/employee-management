@@ -66,12 +66,12 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'WORKSHOP_MANAGER', nameZh: '车间经理', nameVi: 'Quản đốc xưởng', nameEn: 'Workshop Manager',
-    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:result:read', 'analytics:employee:read', 'system:dept:read'],
+    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'employee:certificate:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:result:read', 'analytics:employee:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'WS01' }, { type: ScopeType.DEPT, code: 'WS02' }],
   },
   {
     code: 'DEPT_SUPERVISOR', nameZh: '部门主管', nameVi: 'Trưởng bộ phận', nameEn: 'Dept. Supervisor',
-    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:result:read', 'system:dept:read'],
+    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:result:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'DP0101' }],
   },
   {
@@ -86,7 +86,7 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'EMPLOYEE', nameZh: '员工本人', nameVi: 'Nhân viên', nameEn: 'Employee',
-    description: '仅查看本人档案、参加考试与投票', patterns: ['employee:profile:read', 'employee:skill:read', 'exam:task:read', 'election:vote:cast'], scopes: [{ type: ScopeType.SELF }],
+    description: '仅查看本人档案、参加考试与投票', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'exam:task:read', 'election:vote:cast'], scopes: [{ type: ScopeType.SELF }],
   },
   {
     code: 'AUDITOR', nameZh: '审计只读', nameVi: 'Kiểm toán chỉ đọc', nameEn: 'Auditor',
@@ -96,19 +96,20 @@ const ROLE_SEEDS: RoleSeed[] = [
 
 type EmployeeSeed = {
   employeeNo: string; nameZh: string; nameVi: string; gender: Gender; deptCode: string;
-  employeeType: EmployeeType; positionName: string; hireDate: string; phone: string;
+  employeeType: EmployeeType; positionName: string; /** 关联岗位编码，用于技能要求对比 */ positionCode?: string;
+  hireDate: string; phone: string;
   idCardMask: string; currentTask: string;
 };
 
 const EMPLOYEE_SEEDS: EmployeeSeed[] = [
-  { employeeNo: 'NV0001', nameZh: '阮文安', nameVi: 'Nguyễn Văn An', gender: Gender.MALE, deptCode: 'TM010101', employeeType: EmployeeType.STAFF, positionName: '裁剪工', hireDate: '2021-03-15', phone: '0901234001', idCardMask: '001****2345', currentTask: '面料裁剪' },
-  { employeeNo: 'NV0002', nameZh: '陈氏平', nameVi: 'Trần Thị Bình', gender: Gender.FEMALE, deptCode: 'TM010101', employeeType: EmployeeType.STAFF, positionName: '裁剪工', hireDate: '2022-07-01', phone: '0901234002', idCardMask: '001****2346', currentTask: '裁片检验' },
-  { employeeNo: 'NV0003', nameZh: '黎文强', nameVi: 'Lê Văn Cường', gender: Gender.MALE, deptCode: 'TM010102', employeeType: EmployeeType.STAFF, positionName: '裁剪工', hireDate: '2020-11-20', phone: '0901234003', idCardMask: '001****2347', currentTask: '自动裁床操作' },
-  { employeeNo: 'NV0004', nameZh: '范氏容', nameVi: 'Phạm Thị Dung', gender: Gender.FEMALE, deptCode: 'TM010201', employeeType: EmployeeType.STAFF, positionName: '缝纫工', hireDate: '2023-01-09', phone: '0901234004', idCardMask: '001****2348', currentTask: '平车缝制' },
+  { employeeNo: 'NV0001', nameZh: '阮文安', nameVi: 'Nguyễn Văn An', gender: Gender.MALE, deptCode: 'TM010101', employeeType: EmployeeType.STAFF, positionName: '裁剪工', positionCode: 'P003', hireDate: '2021-03-15', phone: '0901234001', idCardMask: '001****2345', currentTask: '面料裁剪' },
+  { employeeNo: 'NV0002', nameZh: '陈氏平', nameVi: 'Trần Thị Bình', gender: Gender.FEMALE, deptCode: 'TM010101', employeeType: EmployeeType.STAFF, positionName: '裁剪工', positionCode: 'P003', hireDate: '2022-07-01', phone: '0901234002', idCardMask: '001****2346', currentTask: '裁片检验' },
+  { employeeNo: 'NV0003', nameZh: '黎文强', nameVi: 'Lê Văn Cường', gender: Gender.MALE, deptCode: 'TM010102', employeeType: EmployeeType.STAFF, positionName: '裁剪工', positionCode: 'P003', hireDate: '2020-11-20', phone: '0901234003', idCardMask: '001****2347', currentTask: '自动裁床操作' },
+  { employeeNo: 'NV0004', nameZh: '范氏容', nameVi: 'Phạm Thị Dung', gender: Gender.FEMALE, deptCode: 'TM010201', employeeType: EmployeeType.STAFF, positionName: '缝纫工', positionCode: 'P001', hireDate: '2023-01-09', phone: '0901234004', idCardMask: '001****2348', currentTask: '平车缝制' },
   { employeeNo: 'NV0005', nameZh: '黄文燕', nameVi: 'Hoàng Văn Em', gender: Gender.MALE, deptCode: 'TM020101', employeeType: EmployeeType.STAFF, positionName: '包装工', hireDate: '2023-05-06', phone: '0901234005', idCardMask: '001****2349', currentTask: '成衣折叠' },
-  { employeeNo: 'NV0006', nameZh: '邓文雄', nameVi: 'Đặng Văn Hùng', gender: Gender.MALE, deptCode: 'TM010101', employeeType: EmployeeType.CADRE, positionName: '班组长', hireDate: '2018-02-12', phone: '0901234006', idCardMask: '001****2350', currentTask: '班组排产与质量' },
+  { employeeNo: 'NV0006', nameZh: '邓文雄', nameVi: 'Đặng Văn Hùng', gender: Gender.MALE, deptCode: 'TM010101', employeeType: EmployeeType.CADRE, positionName: '班组长', positionCode: 'P005', hireDate: '2018-02-12', phone: '0901234006', idCardMask: '001****2350', currentTask: '班组排产与质量' },
   { employeeNo: 'NV0007', nameZh: '裴氏兰', nameVi: 'Bùi Thị Lan', gender: Gender.FEMALE, deptCode: 'ADM', employeeType: EmployeeType.CADRE, positionName: '人事专员', hireDate: '2019-08-19', phone: '0901234007', idCardMask: '001****2351', currentTask: '人事与考勤' },
-  { employeeNo: 'NV0008', nameZh: '武氏梅', nameVi: 'Vũ Thị Mai', gender: Gender.FEMALE, deptCode: 'TM010201', employeeType: EmployeeType.STAFF, positionName: '缝纫工', hireDate: '2024-04-02', phone: '0901234008', idCardMask: '001****2352', currentTask: '锁边' },
+  { employeeNo: 'NV0008', nameZh: '武氏梅', nameVi: 'Vũ Thị Mai', gender: Gender.FEMALE, deptCode: 'TM010201', employeeType: EmployeeType.STAFF, positionName: '缝纫工', positionCode: 'P001', hireDate: '2024-04-02', phone: '0901234008', idCardMask: '001****2352', currentTask: '锁边' },
 ];
 
 const DICT_SEEDS: { code: string; nameZh: string; nameVi: string; items: [string, string, string][] }[] = [
@@ -391,6 +392,93 @@ async function main() {
     });
   }
   console.log('  positions & skill matrix done');
+
+  // 员工主档挂岗位（技能页据此比对岗位应达等级）
+  for (const e of EMPLOYEE_SEEDS) {
+    if (!e.positionCode) continue;
+    const position = await prisma.position.findUnique({ where: { code: e.positionCode } });
+    if (!position) continue;
+    await prisma.employee.updateMany({
+      where: { employeeNo: e.employeeNo },
+      data: { positionId: position.id },
+    });
+  }
+
+  // ===== M1-06 员工技能评定与证书 =====
+  const hrUser = await prisma.user.findUnique({ where: { username: 'hr01' } });
+  const empIdByNo = new Map(
+    (await prisma.employee.findMany({ select: { id: true, employeeNo: true } })).map((e) => [
+      e.employeeNo,
+      e.id,
+    ]),
+  );
+  const skillIdByCode = new Map(
+    (await prisma.skill.findMany({ select: { id: true, code: true } })).map((s) => [s.code, s.id]),
+  );
+
+  // [员工工号, 技能编码, 等级]（故意留一条低于岗位要求，便于验证缺口标记）
+  const EMPLOYEE_SKILL_SEEDS: [string, string, number][] = [
+    ['NV0001', 'SK001', 3],
+    ['NV0001', 'SK004', 1],
+    ['NV0003', 'SK003', 3],
+    ['NV0003', 'SK004', 2],
+    ['NV0004', 'SK001', 2],
+    ['NV0006', 'SK001', 4],
+    ['NV0006', 'SK005', 3],
+    ['NV0008', 'SK002', 3],
+  ];
+  const ASSESSED_AT = new Date('2026-09-15T00:00:00.000Z');
+  for (const [employeeNo, skillCode, level] of EMPLOYEE_SKILL_SEEDS) {
+    const employeeId = empIdByNo.get(employeeNo);
+    const skillId = skillIdByCode.get(skillCode);
+    if (!employeeId || !skillId) continue;
+    await prisma.employeeSkill.upsert({
+      where: { employeeId_skillId: { employeeId, skillId } },
+      update: { level, assessedAt: ASSESSED_AT, assessedBy: hrUser?.id ?? null },
+      create: {
+        id: randomUUID(),
+        employeeId,
+        skillId,
+        level,
+        assessedAt: ASSESSED_AT,
+        assessedBy: hrUser?.id ?? null,
+      },
+    });
+  }
+
+  // 证书：[工号, 证书名, 证书编号, 发证机构, 到期日偏移天数(null=长期有效)]
+  const dayShift = (offset: number): Date => {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() + offset);
+    return d;
+  };
+  const CERT_SEEDS: [string, string, string, string, number | null][] = [
+    ['NV0001', '特种作业操作证（电工）', 'CERT-E-0001', '越南劳动荣军社会部', 20],
+    ['NV0002', '叉车操作证', 'CERT-F-0002', '越南劳动荣军社会部', -8],
+    ['NV0003', '特种设备作业证（裁剪设备）', 'CERT-M-0003', '设备厂商培训中心', 75],
+    ['NV0004', '焊接与热切割作业证', 'CERT-W-0004', '越南劳动荣军社会部', 55],
+    ['NV0006', '质量管理体系内审员', 'CERT-Q-0006', 'SGS Việt Nam', 200],
+    ['NV0007', '人力资源管理师（三级）', 'CERT-H-0007', '越南劳动荣军社会部', null],
+  ];
+  for (const [employeeNo, certName, certNo, issuer, offset] of CERT_SEEDS) {
+    const employeeId = empIdByNo.get(employeeNo);
+    if (!employeeId) continue;
+    const data = {
+      certName,
+      certNo,
+      issuer,
+      issueDate: dayShift(offset === null ? -365 : offset - 3 * 365),
+      expireDate: offset === null ? null : dayShift(offset),
+    };
+    const existing = await prisma.employeeCertificate.findFirst({ where: { employeeId, certNo } });
+    if (existing) {
+      await prisma.employeeCertificate.update({ where: { id: existing.id }, data });
+    } else {
+      await prisma.employeeCertificate.create({ data: { id: randomUUID(), employeeId, ...data } });
+    }
+  }
+  console.log('  employee skills & certificates done');
 
   console.log('SEED OK');
 }

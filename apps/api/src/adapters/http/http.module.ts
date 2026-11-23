@@ -3,6 +3,7 @@ import { AuthModule } from '../../modules/auth/auth.module';
 import { DeptModule } from '../../modules/dept/dept.module';
 import { DictModule } from '../../modules/dict/dict.module';
 import { EmployeeModule } from '../../modules/employee/employee.module';
+import { EmployeeSkillModule } from '../../modules/employee-skill/employee-skill.module';
 import { RoleModule } from '../../modules/role/role.module';
 import { SkillModule } from '../../modules/skill/skill.module';
 import { UserModule } from '../../modules/user/user.module';
@@ -15,6 +16,11 @@ import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
 } from './employee-profile.controller';
+import {
+  CertificateAlertController,
+  EmployeeCertificateController,
+  EmployeeSkillController,
+} from './employee-skill.controller';
 import { MetaController } from './meta.controller';
 import { RoleController } from './role.controller';
 import { SkillController, SkillMatrixController } from './skill.controller';
@@ -25,7 +31,16 @@ import { UserController } from './user.controller';
  * 未来 MCP 适配层复用同一批 Service，新增入口不改业务代码。
  */
 @Module({
-  imports: [AuthModule, UserModule, RoleModule, DeptModule, EmployeeModule, DictModule, SkillModule],
+  imports: [
+    AuthModule,
+    UserModule,
+    RoleModule,
+    DeptModule,
+    EmployeeModule,
+    DictModule,
+    SkillModule,
+    EmployeeSkillModule,
+  ],
   controllers: [
     AuthController,
     UserController,
@@ -38,6 +53,9 @@ import { UserController } from './user.controller';
     DictItemController,
     SkillController,
     SkillMatrixController,
+    EmployeeSkillController,
+    EmployeeCertificateController,
+    CertificateAlertController,
     AuditLogController,
     MetaController,
   ],

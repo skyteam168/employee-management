@@ -67,7 +67,7 @@
 - [x] M1-03 Excel 导出（按当前筛选、字段权限、导出审计）—— 已于 M0-16/M0-20 完成（二进制流 + 前端 Blob 下载）
 - [ ] M1-04 员工 360 视图（技能 + 考核 + 谈话 + 考试聚合）
 - [x] M1-05 技能库与等级（1–5 级定义、岗位要求矩阵）—— 2026-11-23 完成：迁移 `20261123010723_skill_position_matrix`、后端 9 个路由、前端 `/skills` 页与矩阵页签、冒烟 24 PASS
-- [ ] M1-06 员工技能录入、证书及有效期提醒
+- [x] M1-06 员工技能录入、证书及有效期提醒 —— 2026-11-23 完成：`/employees/:id/skills` 评定 upsert + 删除、`/employees/:id/certificates` CRUD、`/certificates/expiring` 到期提醒（过期/30/60/90 天汇总 + 部门筛选，按数据范围裁剪），后端判定到期状态与剩余天数；前端员工列表「技能证书」抽屉（双页签）+ `/certificates` 提醒页 + 三语词条；冒烟 33 PASS
 - [ ] M1-07 技能矩阵看板（车间 × 技能 × 人数热力图）
 
 ## M2 · 谈话记录 + 车间考核（未开始）
@@ -121,7 +121,7 @@
 |---|---|---|
 | M1-01 | 员工子表（教育/合同/调动/紧急联系人） | ✅ 已完成：后端 8 个 CRUD 路由 + 前端抽屉四页签，待领导验收 |
 | M1-05 | 技能库与岗位技能要求矩阵 | ✅ 已完成：技能 CRUD + 1–5 级定义整体保存 + 岗位矩阵，冒烟 24 PASS，待领导验收 |
-| M1 | 里程碑推进 | 下一个任务 M1-06 员工技能录入、证书及有效期提醒（矩阵已就绪，可直接引用 `PositionSkill` 算达标） |
+| M1 | 里程碑推进 | ✅ M1-06 完成：技能评定/证书 CRUD + 到期提醒页，冒烟 33 PASS，待领导验收；下一个任务 M1-04 员工 360 视图（技能/证书/考核/谈话已具备聚合来源） |
 
 ---
 
@@ -190,7 +190,10 @@
 | 2026-11-23 08:45 | seed 幂等性修复 | 复跑 seed 时部门 upsert 用本次随机 id 当 `parentId` 触发 P2003 → 改为先 upsert 取真实 id 再算 `path`/`parentId`；同时补 5 个岗位（P001–P005）、10 条岗位技能要求与 25 条 1–5 级评定标准（中/越） |
 | 2026-11-23 08:48 | M1-05 冒烟 | 新增 `scripts/smoke-skill-m1-05.ps1`：技能 CRUD、重复编码 409、等级不足 5 条 400、岗位矩阵保存/回读/清空/还原、未知技能 400、被引用删除 409、worker 写 403、mgr 可维护、审计留痕 —— **24 PASS / 0 FAIL** |
 | 2026-11-23 08:52 | M1-05 前端 | 新增 `api/skill.ts`、`views/skill/SkillList.vue`（技能库/岗位要求矩阵双页签）、`SkillFormDialog.vue`、`SkillLevelDialog.vue`、`SkillMatrixPanel.vue` 与 `locales/skill.ts` 三语词条，`view-registry` 登记 `/skills`；`pnpm --filter @em/web build` 通过 |
-| 2026-11-23 08:55 | M1-05 浏览器实测 | admin 登录后 `/skills` 页：5 项种子技能、等级数/岗位引用列正确；矩阵页 P001 平车工回显 SK001=3 级、SK004=2 级；等级定义弹窗 5 行中/越/英标准正常回显。发现冒烟脚本清空 P001 矩阵会覆盖种子 → 已加「备份+还原」步骤，冒烟保持 **24 PASS** |
+| 2026-11-23 09:10 | M1-06 后端与权限 | 新增 `modules/employee-skill/`（dto/repository/service）与 `employee-skill.controller.ts`：技能清单/评定 upsert/删除、证书 CRUD、`/certificates/expiring`（`days` + `deptId`，汇总过期/30/60/90 天）；权限码 `employee:certificate:read|update` 入 shared 并与 `core/permissions.ts` 对齐；数据范围复用 `DataScopeService.canAccessEmployee`；`pnpm build:shared` + `@em/api` 编译通过 |
+| 2026-11-23 09:15 | M1-06 seed | 车间主管角色补 `employee:certificate:*`（19 权限）；员工补 `positionCode` 便于按岗位算要求等级；新增 8 条技能评定与 5 张证书（过期/20 天/55 天/75 天/长期有效），按 `employeeNo`+`skill.code` 幂等 upsert |
+| 2026-11-23 09:20 | M1-06 冒烟 | 新增 `scripts/smoke-employee-skill-m1-06.ps1`：岗位要求缺口、等级标准回显、upsert 不重复、等级越界 400、未知技能/记录 404、证书状态判定（EXPIRING/EXPIRED）、到期日早于发证日 400、到期提醒窗口与部门筛选、员工仅见本人、越权 403、审计留痕 —— **33 PASS / 0 FAIL** |
+| 2026-11-23 09:25 | M1-06 前端 | 新增 `api/employeeSkill.ts`、`views/employee/EmployeeSkillDrawer.vue`（技能评定/证书双页签，录入/编辑/删除走权限码）、`views/certificate/CertificateExpiry.vue`（汇总卡片 + 窗口切换 + 状态标签）、`locales/employeeSkill.ts` 三语，`view-registry` 登记 `/certificates`，员工列表操作列加「技能证书」入口；`vue-tsc` 零错误、`vite build` 通过 |
 
 > 注：19:25 及之前的条目为上一轮会话写入，其后条目按本机当前时间记录（本机时钟在两次会话之间有回退，按发生先后排列）。
 
@@ -204,3 +207,4 @@
 | v1.1 | 2026-11-21 | M0-23 完成（角色多选改原生 checkbox + aria-label，新增 `RoleCheckboxGroup`）；M0 里程碑 100% | 补齐 M0-20 自验发现的可访问性缺陷，M0 全部任务收口 |
 | v1.2 | 2026-11-23 | 建立 git 仓库并完成 M0 基线提交；M1-01 员工子表（教育经历/合同/厂内调动/紧急联系人）后端 CRUD + 前端抽屉落地，冒烟 19 PASS；M1 进度 0% → 43% | 进入 M1，先把 M0 基线入库，再补齐员工档案子表 |
 | v1.3 | 2026-11-23 | M1-05 技能库与岗位要求矩阵落地（迁移 + 10 个路由 + `/skills` 页 + 三语词条），冒烟 24 PASS；seed 补岗位/矩阵/等级标准并修复幂等性；M1 进度 43% → 57% | 技能是 M1-06 录入与 M1-07 看板的前置，先把技能目录与岗位要求定下来 |
+| v1.4 | 2026-11-23 | M1-06 员工技能录入、证书及有效期提醒落地（技能评定与证书接口 + 到期提醒 + 前端抽屉与提醒页 + 三语词条），冒烟 33 PASS；M1 进度 57% → 71% | 技能库已就绪，需要把员工实际技能与证书管起来，并把到期风险提前暴露 |
