@@ -6,7 +6,7 @@
     destroy-on-close
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" v-loading="loading">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" v-loading="loading" @submit.prevent>
       <el-form-item :label="t('talk.form.employee')" prop="employeeId">
         <el-select
           v-model="form.employeeId"

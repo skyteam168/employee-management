@@ -315,7 +315,7 @@ async function removeCert(row: CertificateItem): Promise<void> {
   </el-drawer>
 
   <el-dialog v-model="skillDialog.visible" :title="t('empSkill.form.skillTitle')" width="520px">
-    <el-form ref="skillFormRef" :model="skillForm" :rules="skillRules" label-width="110px">
+    <el-form ref="skillFormRef" :model="skillForm" :rules="skillRules" label-width="110px" @submit.prevent>
       <el-form-item :label="t('empSkill.form.skill')" prop="skillId">
         <el-select v-model="skillForm.skillId" filterable :disabled="!!editingSkill" style="width: 100%">
           <el-option
@@ -354,7 +354,7 @@ async function removeCert(row: CertificateItem): Promise<void> {
     :title="editingCert ? t('empSkill.form.certEditTitle') : t('empSkill.form.certTitle')"
     width="560px"
   >
-    <el-form ref="certFormRef" :model="certForm" :rules="certRules" label-width="110px">
+    <el-form ref="certFormRef" :model="certForm" :rules="certRules" label-width="110px" @submit.prevent>
       <el-form-item :label="t('empSkill.form.certName')" prop="certName">
         <el-input v-model="certForm.certName" maxlength="160" />
       </el-form-item>

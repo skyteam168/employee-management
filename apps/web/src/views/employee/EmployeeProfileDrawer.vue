@@ -378,7 +378,7 @@ defineExpose({ reload: (kind: ProfileKind) => load(kind) });
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="formVisible" :title="formTitle" width="560px" append-to-body>
-      <el-form :model="form" label-width="110px">
+      <el-form :model="form" label-width="110px" @submit.prevent>
         <template v-if="formKind === 'educations'">
           <el-form-item :label="t('employee.profile.education.school')" required>
             <el-input v-model="form.school" maxlength="160" />

@@ -8,7 +8,7 @@
     :close-on-click-modal="false"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="115px" scroll-to-error>
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="115px" scroll-to-error @submit.prevent>
       <el-form-item :label="t('dept.form.parent')" prop="parentId">
         <el-tree-select
           v-model="form.parentId"

@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-23 09:25 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-23 09:34 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -22,7 +22,7 @@
 |---|---|---|---|---|
 | M0 | 骨架 + 认证 + RBAC + 数据范围 + 组织 + 字典 + 审计 + 员工档案基础 | 2 | 100% | ✅ |
 | M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 + 员工 360 视图 | 2 | 90% | 🔄 |
-| M2 | 谈话记录 + 车间考核 | 2 | 20% | 🔄 |
+| M2 | 谈话记录 + 车间考核 | 2 | 30% | 🔄 |
 | M3 | 题库 + 组卷 + 下发 + 作答 + 判分 | 3 | 0% | ⬜ |
 | M4 | 成绩统计分析 + 班组长评选 | 2 | 0% | ⬜ |
 | M5 | MCP / Agent 接入 | 2 | 0% | ⬜ |
@@ -79,6 +79,7 @@
 - [ ] M2-03 考核模板（指标、权重、评分区间）
 - [ ] M2-04 考核录入、复核、申诉
 - [ ] M2-05 考核结果与员工档案联动
+- [x] M2-06 表单回车误触原生提交缺陷修复 —— ✅ **2026-11-23 完成**。`views/talk/TalkFormDrawer.vue`、`views/dept/DeptFormDialog.vue`、`views/employee/EmployeeProfileDrawer.vue`、`views/employee/EmployeeSkillDrawer.vue`（2 处）、`views/skill/SkillFormDialog.vue` 共 6 处 `el-form` 补 `@submit.prevent`；`pnpm --filter @em/web build` 退出码 0；浏览器复测：新增抽屉员工搜索框回车后抽屉保持打开、输入值保留、URL 不再被追加提交参数
 
 ## M3 · 考试闭环（未开始）
 
@@ -128,7 +129,8 @@
 | M1-08 | 证书表单前端日期预校验 | ✅ 已完成：发证晚于到期时本地红字拦截并自动重算，浏览器实测通过，待领导验收 |
 | M1 | 里程碑推进 | 🔄 M1-01～M1-08 已全部交付（90%）；剩 M1-09 员工 360 B 段，依赖 M2/M3 的谈话、考核、考试模块落地 |
 | M2-01 | 谈话记录 | ✅ 已完成：`rec_talk` 三表 + `/talks` 六接口 + 附件上传下载 + 保密级别遮蔽 + `/talks` 页面三语，冒烟 34 PASS，admin 浏览器实测通过，待领导验收 |
-| M2 | 里程碑推进 | 🔄 M2-01 已交付（20%）；M2-02 谈话跟进事项为下一项（依赖 M2-01 主表，可直接开工） |
+| M2-06 | 表单回车缺陷修复 | ✅ 已完成：6 处 `el-form` 补 `@submit.prevent`（谈话/部门/员工档案/员工技能证/技能表单），构建通过，浏览器复测回车不再关闭抽屉，待领导验收 |
+| M2 | 里程碑推进 | 🔄 M2-01、M2-06 已交付（30%）；M2-02 谈话跟进事项为下一项（基于 M2-01 主表，可直接开工） |
 
 ---
 
@@ -149,6 +151,7 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 2026-11-23 09:34 | M2-06 收工 | 缺陷根因：`el-form` 渲染为原生 `<form>` 但未阻止 submit，回车触发 GET 提交导致抽屉销毁（`destroy-on-close`）且表单值作 query 拼到 URL。修复：全站缺保护的 6 处 `el-form` 补 `@submit.prevent`（其中 4 处属 M1/系统模块同类缺陷，一并修）。复测：新增抽屉回车后抽屉保持、值保留、URL 无新参数；`pnpm --filter @em/web build` 退出码 0 |
 | 2026-11-23 09:25 | M2-01 收工 | ①构建全绿：`pnpm build:shared` + `pnpm --filter @em/api build` + `pnpm --filter @em/web build` 退出码 0；②迁移 `20261123020629_talk_record_m2_01` 已应用，Prisma Client 6.19.3 重生成；③`scripts/smoke-talk-m2-01.ps1` **34 PASS / 0 FAIL**（列表字段口径、统计同口径、worker01 读写 403、机密正文与附件对无敏感权限账号置空、附件上传 201/下载内容一致/删除清零、mgr01 跨车间写 404、leader01 班组范围、乐观锁 409、软删后 404、审计留痕）；④admin 浏览器实测：指标卡 4/4/2/4 与列表同口径、关键字「纪律」筛选后统计同步降为 1、编辑保存并回显、中越英三语切换（越南语全量正确）、机密详情正文可见、审计日志可见 `talk` update/create/delete 记录；⑤发现缺陷：字典 `talk_type` 的 `labelEn`/`nameEn` 为 null（`prisma/seed.ts` 的 `DICT_SEEDS` 只写 zh/vi，所有字典同病），英语界面类型列回退中文 → 已记入建议任务；⑥角色侧以接口 403/404 结果 + 菜单权限机制（菜单来自后端 `/meta/menus` 按权限返回、路由 `registerMenuRoutes` 动态注册、按钮 `hasPermission` 控制）确认，mgr01/leader01/worker01 的界面替身行为无硬编码旁路 | 
 | 2026-11-23 09:06 | M2-01 开工登记 | 读 `task.md`/`rule.md`/`schema.prisma`/`docs/数据库设计.md`；确认谈话域已有权限码 4 条（`talk:record:*`）、错误码 `TALK_NOT_FOUND`(3001)、字典 `talk_type`、菜单路由 `/talks`，但 `rec_` 表与模块尚未建。口径确定：新表 `rec_talk` + `rec_talk_participant` + `rec_talk_attachment`（软删 + 版本号），数据范围由 `DataScopeService` 按员工部门拼装，保密级别三档（NORMAL/INTERNAL/CONFIDENTIAL），机密级正文与附件按 `employee:sensitive:read` 或创建人/谈话人放行 |
 | 2026-11-21 14:20 | 环境探测 | Node 24.22.2 / pnpm 10.6.5 / Docker 29.9.2（引擎未启动）/ 本机 3306 有 AppServ MySQL 8.0.17 |

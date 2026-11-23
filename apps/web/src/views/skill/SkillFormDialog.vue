@@ -6,7 +6,7 @@
     :close-on-click-modal="false"
     @update:model-value="emitClose"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="130px">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="130px" @submit.prevent>
       <el-form-item :label="t('skill.form.code')" prop="code">
         <el-input v-model="form.code" :disabled="isEdit" maxlength="50" />
         <div class="form-tip">{{ t('skill.form.codeTip') }}</div>
