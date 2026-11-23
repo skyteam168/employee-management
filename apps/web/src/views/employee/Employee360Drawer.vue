@@ -3,9 +3,9 @@
  * 员工 360 视图抽屉（M1-04 A 段）。
  *
  * 数据来自单个聚合接口 GET /employees/:id/360：
- * - 档案 / 技能 / 证书为真实数据（服务端已做数据范围与脱敏）；
- * - 考核 / 谈话 / 考试当前为 MODULE_PENDING（M2 / M3 未落地），页面显示占位，
- *   接口契约已定死，B 段（M1-09）接线后这里无需改结构；
+ * - 档案 / 技能 / 证书 / 考核结果为真实数据（服务端已做数据范围与脱敏）；
+ * - 考核结果自 M2-05 接入考核记录（只含已通过 / 申诉中，最近 5 条）；
+ * - 谈话 / 考试仍为 MODULE_PENDING，页面显示占位，契约不变，B 段（M1-09）接线后无需改结构；
  * - 区块级 FORBIDDEN 表示当前账号无该区块权限，只影响该区块。
  */
 import { computed, ref, watch } from 'vue';
@@ -108,16 +108,31 @@ const stats = computed(() => {
   ];
 });
 
-/** 三个未上线区块：状态由后端给出，当前恒为 MODULE_PENDING */
+/** 两个尚未接线的区块：状态由后端给出，当前仍为 MODULE_PENDING */
 const pendingBlocks = computed(() => {
   const v = view.value;
   if (!v) return [];
   return [
-    { key: 'appraisals', title: t('emp360.section.appraisals'), hint: t('emp360.pending.appraisals'), section: v.appraisals },
     { key: 'talks', title: t('emp360.section.talks'), hint: t('emp360.pending.talks'), section: v.talks },
     { key: 'exams', title: t('emp360.section.exams'), hint: t('emp360.pending.exams'), section: v.exams },
   ];
 });
+
+/** 考核块：等级与模板名按当前语言取，缺英/越文时回落中文 */
+function gradeLabel(item: { grade?: string | null; gradeNameZh?: string | null; gradeNameVi?: string | null; gradeNameEn?: string | null }): string {
+  return pickName(item.gradeNameZh, item.gradeNameVi, item.gradeNameEn) || item.grade || '—';
+}
+
+function templateLabel(item: { templateNameZh?: string | null; templateNameVi?: string | null; templateNameEn?: string | null }): string {
+  return pickName(item.templateNameZh, item.templateNameVi, item.templateNameEn) || '—';
+}
+
+/** 复核时间只展示到日（rule.md §8） */
+function dateLabel(iso?: string | null): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : iso.slice(0, 10);
+}
 
 /** 区块已通车但前端还没做专用列时的兜底展示（B 段接好后替换为专用列） */
 function genericLabel(item: unknown): string {
@@ -312,7 +327,57 @@ watch(
         </el-row>
 
         <el-row :gutter="12">
-          <el-col v-for="block in pendingBlocks" :key="block.key" :span="8">
+          <el-col :span="24">
+            <el-card shadow="never" class="block">
+              <template #header>
+                <span class="block-title">{{ t('emp360.section.appraisals') }}</span>
+                <el-tag v-if="view.appraisals.status === 'READY'" size="small" type="info">
+                  {{ t('emp360.appraisal.total', { total: view.appraisals.total }) }}
+                </el-tag>
+              </template>
+              <el-empty
+                v-if="view.appraisals.status === 'FORBIDDEN'"
+                :description="t('emp360.forbidden')"
+                :image-size="56"
+              />
+              <el-empty
+                v-else-if="view.appraisals.items.length === 0"
+                :description="t('emp360.empty.appraisals')"
+                :image-size="56"
+              />
+              <el-table v-else :data="view.appraisals.items" size="small" border max-height="300">
+                <el-table-column :label="t('emp360.appraisal.period')" width="130">
+                  <template #default="{ row }">{{ row.period }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.appraisal.template')" min-width="180">
+                  <template #default="{ row }">{{ templateLabel(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.appraisal.score')" width="110" align="center">
+                  <template #default="{ row }">{{ row.score }} / {{ row.maxScore ?? '—' }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.appraisal.grade')" width="100" align="center">
+                  <template #default="{ row }">{{ gradeLabel(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.appraisal.resultStatus')" width="110" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="row.status === 'APPEALING' ? 'warning' : 'success'" size="small">
+                      {{ t(`emp360.appraisal.result.${row.status}`) }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.appraisal.reviewer')" width="120">
+                  <template #default="{ row }">{{ row.reviewerName || row.assessorName || '—' }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.appraisal.reviewedAt')" width="120">
+                  <template #default="{ row }">{{ dateLabel(row.assessedAt) }}</template>
+                </el-table-column>
+              </el-table>
+            </el-card>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="12">
+          <el-col v-for="block in pendingBlocks" :key="block.key" :span="12">
             <el-card shadow="never" class="block">
               <template #header>
                 <span class="block-title">{{ block.title }}</span>

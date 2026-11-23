@@ -27,7 +27,17 @@
 
         <el-descriptions :column="2" border size="small" class="detail__desc">
           <el-descriptions-item :label="t('appraisal.record.column.employee')">
-            {{ record.employeeNo }} {{ record.employeeName }}
+            <span>{{ record.employeeNo }} {{ record.employeeName }}</span>
+            <el-button
+              v-if="canView360"
+              link
+              type="primary"
+              size="small"
+              class="detail__link"
+              @click="emit('open360', record.employeeId)"
+            >
+              {{ t('appraisal.record.detail.view360') }}
+            </el-button>
           </el-descriptions-item>
           <el-descriptions-item :label="t('appraisal.record.column.dept')">
             {{ pickName(record, 'deptNameZh', 'deptNameVi', 'deptNameEn') || '—' }}
@@ -247,10 +257,18 @@ import { useAuthStore } from '@/stores/auth';
 import { formatDateTime } from '@/utils/datetime';
 
 const props = defineProps<{ modelValue: boolean; recordId: string | null }>();
-const emit = defineEmits<{ 'update:modelValue': [boolean]; changed: []; edit: [string] }>();
+const emit = defineEmits<{
+  'update:modelValue': [boolean];
+  changed: [];
+  edit: [string];
+  /** 跳员工 360（M2-05）：只传员工 id，由父级取档案后开抽屉 */
+  open360: [string];
+}>();
 
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
+/** 360 视图需要员工档案查看权限；无权限时不显示入口，避免点了 403 */
+const canView360 = computed(() => authStore.hasPermission('employee:profile:read'));
 const visible = computed({
   get: () => props.modelValue,
   set: (value: boolean) => emit('update:modelValue', value),
@@ -471,6 +489,10 @@ watch(
 }
 .detail__desc {
   margin-bottom: 8px;
+}
+
+.detail__link {
+  margin-left: 8px;
 }
 .detail__title {
   margin: 18px 0 8px;

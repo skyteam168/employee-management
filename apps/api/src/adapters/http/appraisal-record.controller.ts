@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
+  AppraisalLatestItem,
   AppraisalRecordDetail,
   AppraisalRecordListItem,
   AppraisalRecordSummary,
@@ -23,6 +24,7 @@ import { RequirePermissions } from '../../core/decorators/require-permissions.de
 import { PERM } from '../../core/permissions';
 import { AppraisalRecordService } from '../../modules/appraisal/appraisal-record.service';
 import {
+  AppraisalLatestQueryDto,
   AppraisalRecordQueryDto,
   AppraisalRecordVersionDto,
   AppealAppraisalRecordDto,
@@ -60,6 +62,18 @@ export class AppraisalRecordController {
     @CurrentUser() auth: RequestAuth,
   ): Promise<AppraisalRecordSummary> {
     return this.service.summary(auth, query);
+  }
+
+  @Get('latest')
+  @RequirePermissions(PERM.APPRAISAL_RECORD_READ)
+  @ApiOperation({
+    summary: '员工最近一次考核结果（批量，员工列表「最近考核」；只含已通过/申诉中）',
+  })
+  latest(
+    @Query() query: AppraisalLatestQueryDto,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<AppraisalLatestItem[]> {
+    return this.service.latestByEmployees(auth, query.employeeIds);
   }
 
   @Get(':id')

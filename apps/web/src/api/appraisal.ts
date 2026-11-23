@@ -1,6 +1,7 @@
-/** 考核模板接口（rule.md §7.7：URL 只在本文件出现） */
+/** 考核模板与考核记录接口（rule.md §7.7：URL 只在本文件出现） */
 import type {
   AppraisalAppealResult,
+  AppraisalLatestItem,
   AppraisalRecordDetail,
   AppraisalRecordListItem,
   AppraisalRecordStatus,
@@ -134,6 +135,24 @@ export const appraisalRecordApi = {
   },
   summary(query: AppraisalRecordQuery = {}): Promise<AppraisalRecordSummary> {
     return http.get<AppraisalRecordSummary>('/appraisals/stats', { params: query });
+  },
+  /**
+   * 员工维度最近一次考核结果（M2-05）。
+   * 后端单次上限 50 个员工 id，员工列表一页可达 200，故按 50 一批并发取后合并。
+   */
+  async latest(employeeIds: string[]): Promise<AppraisalLatestItem[]> {
+    const ids = Array.from(new Set(employeeIds.filter((id) => !!id)));
+    if (ids.length === 0) return [];
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50));
+    const pages = await Promise.all(
+      batches.map((batch) =>
+        http.get<AppraisalLatestItem[]>('/appraisals/latest', {
+          params: { employeeIds: batch.join(',') },
+        }),
+      ),
+    );
+    return pages.flat();
   },
   detail(id: string): Promise<AppraisalRecordDetail> {
     return http.get<AppraisalRecordDetail>(`/appraisals/${id}`);

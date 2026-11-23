@@ -133,6 +133,7 @@ export const appraisalMessages = {
           totalScore: '总分',
           grade: '等级',
           eventScore: '总分 {before} → {after}',
+          view360: '查看 360',
         },
         message: {
           createSuccess: '考核记录已创建',
@@ -383,6 +384,7 @@ export const appraisalMessages = {
           totalScore: 'Tổng điểm',
           grade: 'Xếp loại',
           eventScore: 'Tổng điểm {before} → {after}',
+          view360: 'Xem 360°',
         },
         message: {
           createSuccess: 'Đã tạo phiếu đánh giá',
@@ -633,6 +635,7 @@ export const appraisalMessages = {
           totalScore: 'Total',
           grade: 'Grade',
           eventScore: 'Total {before} → {after}',
+          view360: 'View 360',
         },
         message: {
           createSuccess: 'Appraisal record created',

@@ -3,11 +3,13 @@ import { ERRORS } from '@em/shared';
 import type {
   AppraisalEventItem,
   AppraisalEventType,
+  AppraisalLatestItem,
   AppraisalRecordDetail,
   AppraisalRecordListItem,
   AppraisalRecordStatus,
   AppraisalRecordSummary,
   AppraisalScoreItem,
+  EmployeeAppraisalItem,
   PageResult,
 } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
@@ -38,6 +40,12 @@ const round2 = (value: number): number => Number(Number(value).toFixed(2));
 
 /** 可编辑状态：草稿与已驳回（驳回后允许修改重提） */
 const EDITABLE: AppraisalRecordStatus[] = ['DRAFT', 'REJECTED'];
+
+/**
+ * 员工档案里的「考核结果」：已通过 + 申诉中（M2-05）。
+ * 草稿 / 待复核 / 已驳回不是最终结果，不进档案与 360 视图。
+ */
+const RESULT_STATUSES: AppraisalRecordStatus[] = ['APPROVED', 'APPEALING'];
 
 /**
  * 车间考核录入（M2-04）。
@@ -71,6 +79,52 @@ export class AppraisalRecordService {
       appealing: base.byStatus.APPEALING ?? 0,
       avgScore: round2(base.avgScore),
     };
+  }
+
+  /**
+   * 员工档案 / 360 视图：该员工最近 limit 条考核结果（M2-05）。
+   * 只返回 APPROVED / APPEALING；数据范围由仓库强制拼装，越权员工查不到。
+   */
+  async listByEmployee(
+    auth: RequestAuth,
+    employeeId: string,
+    limit = 5,
+  ): Promise<{ total: number; items: EmployeeAppraisalItem[] }> {
+    const take = Math.min(Math.max(limit, 1), 20);
+    const { items, total } = await this.repo.pageEmployeeResults(
+      employeeId,
+      RESULT_STATUSES,
+      auth.scope,
+      take,
+    );
+    return { total, items: items.map((row) => this.toEmployeeAppraisalItem(row)) };
+  }
+
+  /**
+   * 员工列表「最近考核」批量取数（M2-05）：每个员工最多一条。
+   * 数据范围外、无考核结果的员工不返回，前端按 employeeId 合并。
+   */
+  async latestByEmployees(auth: RequestAuth, employeeIds: string[]): Promise<AppraisalLatestItem[]> {
+    const rows = await this.repo.latestEmployeeResults(employeeIds, RESULT_STATUSES, auth.scope);
+    return rows.map((row) => ({
+      employeeId: row.employeeId,
+      recordId: row.id,
+      code: row.code,
+      period: this.periodLabel(row.periodStart, row.periodEnd),
+      periodStart: this.formatDate(row.periodStart),
+      periodEnd: this.formatDate(row.periodEnd),
+      totalScore: Number(row.totalScore),
+      maxScore: Number(row.maxScore),
+      gradeLevel: row.gradeLevel,
+      gradeNameZh: row.gradeNameZh,
+      gradeNameVi: row.gradeNameVi,
+      gradeNameEn: row.gradeNameEn,
+      status: row.status,
+      templateNameZh: row.templateNameZh,
+      templateNameVi: row.templateNameVi,
+      templateNameEn: row.templateNameEn,
+      reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+    }));
   }
 
   async detail(auth: RequestAuth, id: string): Promise<AppraisalRecordDetail> {
@@ -497,6 +551,40 @@ export class AppraisalRecordService {
         (grade) => totalScore >= Number(grade.minScore) && totalScore <= Number(grade.maxScore),
       ) ?? null
     );
+  }
+
+  /** 员工档案视图的考核结果（M2-05）：字段口径与列表项一致，只保留档案需要的部分 */
+  private toEmployeeAppraisalItem(row: AppraisalRecordRow): EmployeeAppraisalItem {
+    return {
+      id: row.id,
+      code: row.code,
+      period: this.periodLabel(row.periodStart, row.periodEnd),
+      periodStart: this.formatDate(row.periodStart),
+      periodEnd: this.formatDate(row.periodEnd),
+      score: Number(row.totalScore),
+      maxScore: Number(row.maxScore),
+      grade: row.gradeLevel,
+      gradeNameZh: row.gradeNameZh,
+      gradeNameVi: row.gradeNameVi,
+      gradeNameEn: row.gradeNameEn,
+      status: row.status,
+      templateNameZh: row.templateNameZh,
+      templateNameVi: row.templateNameVi,
+      templateNameEn: row.templateNameEn,
+      assessedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+      assessorName: row.appraiserName,
+      reviewerName: row.reviewerName,
+      remark: row.remark,
+    };
+  }
+
+  /** 期间展示串：同月为 YYYY-MM，跨月为 START ~ END */
+  private periodLabel(start: Date, end: Date): string {
+    const startText = this.formatDate(start);
+    const endText = this.formatDate(end);
+    return startText.slice(0, 7) === endText.slice(0, 7)
+      ? startText.slice(0, 7)
+      : `${startText} ~ ${endText}`;
   }
 
   private toListItem(row: AppraisalRecordRow): AppraisalRecordListItem {

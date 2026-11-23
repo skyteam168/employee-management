@@ -370,15 +370,36 @@ export interface Employee360Section<T> {
   items: T[];
 }
 
-/** 考核记录（M2 数据源，M1-04 仅定契约） */
+/**
+ * 考核结果（员工档案 / 360 视图，M2-05 接真实数据）。
+ * 只含「考核结果」两种状态：APPROVED 已通过 / APPEALING 申诉中；
+ * 字称为模板快照，模板后续改动不会改变历史展示。
+ */
 export interface EmployeeAppraisalItem {
   id: string;
-  /** 考核周期，如 2026-11 */
+  /** 记录编号，形如 AR-2026-0001 */
+  code?: string;
+  /** 考核期间展示串：同月为 YYYY-MM，跨月为 START ~ END */
   period: string;
+  /** 考核期间起止 YYYY-MM-DD */
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  /** 加权总分 / 模板满分 */
   score: number;
+  maxScore?: number | null;
+  /** 等级编码与三语名称（模板快照） */
   grade?: string | null;
+  gradeNameZh?: string | null;
+  gradeNameVi?: string | null;
+  gradeNameEn?: string | null;
+  status?: AppraisalRecordStatus;
+  templateNameZh?: string | null;
+  templateNameVi?: string | null;
+  templateNameEn?: string | null;
+  /** 复核时间（ISO） */
   assessedAt?: string | null;
   assessorName?: string | null;
+  reviewerName?: string | null;
   remark?: string | null;
 }
 
@@ -841,6 +862,33 @@ export interface AppraisalRecordSummary {
   appealing: number;
   /** 已通过记录的平均总分，两位小数；无数据为 0 */
   avgScore: number;
+}
+
+/**
+ * 员工维度「最近一次考核结果」（GET /appraisals/latest 批量取数，M2-05）。
+ * 口径：APPROVED / APPEALING 中按 periodStart 倒序、同期间按 reviewedAt 倒序取首条；
+ * 数据范围与权限同时在服务端裁剪，故返回数组可能少于请求的 employeeId 个数。
+ */
+export interface AppraisalLatestItem {
+  employeeId: string;
+  recordId: string;
+  /** 记录编号，形如 AR-2026-0001 */
+  code: string;
+  /** 考核期间展示串：同月为 YYYY-MM，跨月为 START ~ END */
+  period: string;
+  periodStart: string;
+  periodEnd: string;
+  totalScore: number;
+  maxScore: number;
+  gradeLevel?: string | null;
+  gradeNameZh?: string | null;
+  gradeNameVi?: string | null;
+  gradeNameEn?: string | null;
+  status: AppraisalRecordStatus;
+  templateNameZh: string;
+  templateNameVi: string;
+  templateNameEn?: string | null;
+  reviewedAt?: string | null;
 }
 
 /** 前端录入时的指标得分（后端按模板指标校验） */

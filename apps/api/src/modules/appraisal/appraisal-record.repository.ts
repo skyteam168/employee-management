@@ -36,6 +36,8 @@ export type AppraisalTemplateRow = Prisma.AppraisalTemplateGetPayload<{
 export interface AppraisalListFilter {
   keyword?: string;
   status?: string;
+  /** 多状态筛选（M2-05 员工档案只取「已通过 / 申诉中」） */
+  statusIn?: AppraisalRecordStatus[];
   employeeId?: string;
   deptId?: string;
   templateId?: string;
@@ -133,6 +135,9 @@ export class AppraisalRecordRepository {
     if (filter.status) {
       and.push({ status: filter.status as NonNullable<Prisma.AppraisalRecordWhereInput['status']> });
     }
+    if (filter.statusIn && filter.statusIn.length > 0) {
+      and.push({ status: { in: filter.statusIn } });
+    }
     if (filter.from || filter.to) {
       and.push({
         periodStart: {
@@ -181,6 +186,64 @@ export class AppraisalRecordRepository {
       where: { AND: [{ id, deletedAt: null }, this.scopeWhere(scope)] },
       include: recordDetailInclude,
     });
+  }
+
+  /**
+   * 员工考核结果列表（员工档案 / 360 视图用）：只取给定状态，按期间倒序。
+   * 数据范围仍由 buildWhere 强制拼装，调用方无法绕过。
+   */
+  pageEmployeeResults(
+    employeeId: string,
+    statuses: AppraisalRecordStatus[],
+    scope: ResolvedScope,
+    take: number,
+  ): Promise<{ items: AppraisalRecordRow[]; total: number }> {
+    return this.page({ employeeId, statusIn: statuses, scope }, 1, take);
+  }
+
+  /**
+   * 批量取每个员工最近一次考核结果（M2-05 员工列表「最近考核」）。
+   * 先按员工聚合最大期间，再取该期间内的记录；同期间按复核时间 / 创建时间倒序，每人保留首条。
+   * 数据范围之外的员工自然查不到，由调用方决定不返回。
+   */
+  async latestEmployeeResults(
+    employeeIds: string[],
+    statuses: AppraisalRecordStatus[],
+    scope: ResolvedScope,
+  ): Promise<AppraisalRecordRow[]> {
+    if (employeeIds.length === 0) return [];
+
+    const base: Prisma.AppraisalRecordWhereInput = {
+      deletedAt: null,
+      employeeId: { in: employeeIds },
+      status: { in: statuses },
+    };
+    const groups = await this.prisma.appraisalRecord.groupBy({
+      by: ['employeeId'],
+      where: { AND: [base, this.scopeWhere(scope)] },
+      _max: { periodStart: true },
+    });
+    const latestPeriods = groups
+      .filter((row) => row._max.periodStart !== null)
+      .map((row) => ({ employeeId: row.employeeId, periodStart: row._max.periodStart as Date }));
+    if (latestPeriods.length === 0) return [];
+
+    const rows = await this.prisma.appraisalRecord.findMany({
+      where: {
+        AND: [{ deletedAt: null, status: { in: statuses }, OR: latestPeriods }, this.scopeWhere(scope)],
+      },
+      include: recordListInclude,
+      orderBy: [{ periodStart: 'desc' }, { reviewedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    const seen = new Set<string>();
+    const result: AppraisalRecordRow[] = [];
+    for (const row of rows) {
+      if (seen.has(row.employeeId)) continue;
+      seen.add(row.employeeId);
+      result.push(row);
+    }
+    return result;
   }
 
   /** 写操作只按 id 取（权限与数据范围由 service 用 findDetail 判断过） */

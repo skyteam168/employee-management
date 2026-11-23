@@ -199,6 +199,30 @@ export class AppraisalRecordQueryDto {
   to?: string;
 }
 
+/**
+ * 员工列表「最近考核」批量查询（M2-05）。
+ * 员工列表一页最多 100 条，这里上限 50 与前端按页取数保持一致。
+ */
+export class AppraisalLatestQueryDto {
+  @ApiProperty({
+    description: '员工 id 列表，逗号分隔，1～50 个',
+    example: '3f2b9c1e-...,8a1d0f7b-...',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0)
+      : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @IsUUID('all', { each: true })
+  employeeIds!: string[];
+}
+
 export class ReviewAppraisalRecordDto {
   @ApiProperty({ enum: REVIEW_DECISION, description: 'APPROVE 通过 / REJECT 驳回' })
   @IsIn(REVIEW_DECISION)

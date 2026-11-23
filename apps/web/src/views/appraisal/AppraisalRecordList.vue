@@ -191,7 +191,9 @@
       :record-id="detailId"
       @changed="loadAll"
       @edit="handleEditFromDetail"
+      @open360="open360"
     />
+    <Employee360Drawer v-model="view360Visible" :employee="view360Employee" />
   </div>
 </template>
 
@@ -209,6 +211,7 @@ import type {
   AppraisalRecordStatus,
   AppraisalRecordSummary,
   AppraisalTemplateListItem,
+  EmployeeDetail,
 } from '@em/shared';
 import {
   appraisalRecordApi,
@@ -217,8 +220,10 @@ import {
 } from '@/api/appraisal';
 import { useAuthStore } from '@/stores/auth';
 import { formatDateTime } from '@/utils/datetime';
+import employeeApi from '@/api/employee';
 import AppraisalRecordFormDrawer from './AppraisalRecordFormDrawer.vue';
 import AppraisalRecordDetailDrawer from './AppraisalRecordDetailDrawer.vue';
+import Employee360Drawer from '@/views/employee/Employee360Drawer.vue';
 
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
@@ -226,6 +231,19 @@ const authStore = useAuthStore();
 const canCreate = computed(() => authStore.hasPermission('appraisal:record:create'));
 const canUpdate = computed(() => authStore.hasPermission('appraisal:record:update'));
 const canDelete = computed(() => authStore.hasPermission('appraisal:record:delete'));
+
+/** 考核详情「查看 360」（M2-05）：考核记录只带 employeeId，这里先取档案再开抽屉 */
+const view360Visible = ref(false);
+const view360Employee = ref<EmployeeDetail | null>(null);
+
+async function open360(employeeId: string): Promise<void> {
+  try {
+    view360Employee.value = await employeeApi.detail(employeeId);
+    view360Visible.value = true;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : t('common.unknownError'));
+  }
+}
 
 const statusOptions: AppraisalRecordStatus[] = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'APPEALING'];
 

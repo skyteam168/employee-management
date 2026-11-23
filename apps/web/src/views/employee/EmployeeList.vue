@@ -180,6 +180,32 @@
           </template>
         </el-table-column>
         <el-table-column
+          v-if="canSeeAppraisal"
+          :label="t('employee.column.latestAppraisal')"
+          width="190"
+        >
+          <template #default="{ row }">
+            <template v-for="item in [appraisalOf(row.id)]" :key="row.id">
+              <div v-if="item" class="cell-appraisal">
+                <div class="cell-appraisal__main">
+                  <span class="cell-appraisal__score">{{ item.totalScore }} / {{ item.maxScore }}</span>
+                  <el-tag
+                    size="small"
+                    effect="plain"
+                    :type="item.status === 'APPEALING' ? 'warning' : 'success'"
+                  >
+                    {{ gradeLabel(item) || t('employee.appraisal.noGrade') }}
+                  </el-tag>
+                </div>
+                <span class="cell-appraisal__sub">
+                  {{ item.period }} · {{ t(`employee.appraisal.status.${item.status}`) }}
+                </span>
+              </div>
+            </template>
+            <span v-if="!appraisalOf(row.id)" class="cell-appraisal__empty">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column
           prop="hireDate"
           :label="t('employee.field.hireDate')"
           width="115"
@@ -280,8 +306,9 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Download, Plus, Refresh, Search, Upload, View } from '@element-plus/icons-vue';
-import type { DeptNode, EmployeeDetail, EmploymentStatus, EmployeeType } from '@em/shared';
+import type { AppraisalLatestItem, DeptNode, EmployeeDetail, EmploymentStatus, EmployeeType } from '@em/shared';
 import employeeApi from '@/api/employee';
+import { appraisalRecordApi } from '@/api/appraisal';
 import deptApi from '@/api/dept';
 import { useAppStore, useAuthStore } from '@/stores';
 import { saveBlob } from '@/utils/download';
@@ -314,6 +341,42 @@ const skillVisible = ref(false);
 const skillEmployee = ref<EmployeeDetail | null>(null);
 const view360Visible = ref(false);
 const view360Employee = ref<EmployeeDetail | null>(null);
+
+/**
+ * 最近考核（M2-05）：员工列表当前页批量取一次，按 employeeId 合并；
+ * 无考核查看权限的账号不展示该列，也不发请求（避免无意义的 403）。
+ */
+const canSeeAppraisal = computed(() => authStore.hasPermission('appraisal:record:read'));
+const latestAppraisal = ref<Record<string, AppraisalLatestItem>>({});
+
+function appraisalOf(employeeId: string): AppraisalLatestItem | null {
+  return latestAppraisal.value[employeeId] ?? null;
+}
+
+/** 等级名称按当前语言取，缺越/英文时回落中文，再回落等级编码 */
+async function loadLatestAppraisals(ids: string[]): Promise<void> {
+  if (!canSeeAppraisal.value || ids.length === 0) {
+    latestAppraisal.value = {};
+    return;
+  }
+  try {
+    const list = await appraisalRecordApi.latest(ids);
+    latestAppraisal.value = Object.fromEntries(list.map((item) => [item.employeeId, item]));
+  } catch {
+    // 考核块取数失败不影响员工列表主数据，列内显示 —
+    latestAppraisal.value = {};
+  }
+}
+
+function gradeLabel(item: AppraisalLatestItem): string {
+  const zh = item.gradeNameZh || item.gradeLevel || '';
+  const vi = item.gradeNameVi || item.gradeLevel || '';
+  const en = item.gradeNameEn || item.gradeLevel || '';
+  const locale = appStore.locale.toLowerCase();
+  if (locale.startsWith('vi')) return vi || zh;
+  if (locale.startsWith('en')) return en || zh;
+  return zh || vi;
+}
 
 function open360(row: EmployeeDetail): void {
   view360Employee.value = row;
@@ -389,6 +452,7 @@ async function fetchList(): Promise<void> {
     const result = await employeeApi.list(buildQuery());
     rows.value = result.items;
     total.value = result.total;
+    await loadLatestAppraisals(result.items.map((row) => row.id));
   } catch (error) {
     rows.value = [];
     total.value = 0;
@@ -551,6 +615,32 @@ onMounted(async () => {
 
 .cell-name__zh {
   font-size: 12px;
+  color: var(--fk-text-muted, #909399);
+}
+
+.cell-appraisal {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.cell-appraisal__main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell-appraisal__score {
+  font-weight: 500;
+  color: var(--fk-text-strong, #1f2d3d);
+}
+
+.cell-appraisal__sub {
+  font-size: 12px;
+  color: var(--fk-text-muted, #909399);
+}
+
+.cell-appraisal__empty {
   color: var(--fk-text-muted, #909399);
 }
 
