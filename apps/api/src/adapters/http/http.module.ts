@@ -4,6 +4,7 @@ import { DeptModule } from '../../modules/dept/dept.module';
 import { DictModule } from '../../modules/dict/dict.module';
 import { EmployeeModule } from '../../modules/employee/employee.module';
 import { RoleModule } from '../../modules/role/role.module';
+import { SkillModule } from '../../modules/skill/skill.module';
 import { UserModule } from '../../modules/user/user.module';
 import { AuditLogController } from './audit-log.controller';
 import { AuthController } from './auth.controller';
@@ -16,6 +17,7 @@ import {
 } from './employee-profile.controller';
 import { MetaController } from './meta.controller';
 import { RoleController } from './role.controller';
+import { SkillController, SkillMatrixController } from './skill.controller';
 import { UserController } from './user.controller';
 
 /**
@@ -23,7 +25,7 @@ import { UserController } from './user.controller';
  * 未来 MCP 适配层复用同一批 Service，新增入口不改业务代码。
  */
 @Module({
-  imports: [AuthModule, UserModule, RoleModule, DeptModule, EmployeeModule, DictModule],
+  imports: [AuthModule, UserModule, RoleModule, DeptModule, EmployeeModule, DictModule, SkillModule],
   controllers: [
     AuthController,
     UserController,
@@ -34,6 +36,8 @@ import { UserController } from './user.controller';
     EmployeeProfileOptionsController,
     DictController,
     DictItemController,
+    SkillController,
+    SkillMatrixController,
     AuditLogController,
     MetaController,
   ],

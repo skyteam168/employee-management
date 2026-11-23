@@ -98,6 +98,7 @@ model Position {
   updatedAt DateTime @updatedAt
 
   employees Employee[] @relation("EmployeePosition")
+  skillRequirements PositionSkill[]
 
   @@index([deptId])
   @@map("sys_position")
@@ -452,6 +453,7 @@ model Skill {
 
   levels         SkillLevel[]
   employeeSkills EmployeeSkill[]
+  positionRequirements PositionSkill[]
 
   @@index([category])
   @@map("hr_skill")
@@ -464,9 +466,26 @@ model SkillLevel {
   level   Int
   descZh  String @db.VarChar(255)
   descVi  String @db.VarChar(255)
+  descEn  String? @db.VarChar(255)
 
   @@unique([skillId, level])
   @@map("hr_skill_level")
+}
+
+/// 岗位技能要求矩阵（M1-05）：岗位 × 技能 → 应达等级
+model PositionSkill {
+  id            String   @id @default(uuid()) @db.Char(36)
+  positionId    String   @db.Char(36)
+  position      Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  skillId       String   @db.Char(36)
+  skill         Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  requiredLevel Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([positionId, skillId])
+  @@index([skillId])
+  @@map("hr_position_skill")
 }
 
 model EmployeeSkill {

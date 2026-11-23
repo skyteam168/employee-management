@@ -151,17 +151,21 @@ async function main() {
   const deptPathByCode = new Map<string, string>();
   const deptLevelByCode = new Map<string, number>();
   for (const d of DEPT_SEEDS) {
-    const parentPath = d.parentCode ? deptPathByCode.get(d.parentCode)! : '/';
+    // 先 upsert 拿到库里的真实 id，再算 path / parentId —— 直接拿种子里的随机 id
+    // 会导致二次执行时 parentId 指向不存在的行（M1-05 复跑 seed 时踩到 P2003）
+    const parentId = d.parentCode ? deptIdByCode.get(d.parentCode) ?? null : null;
     const level = d.parentCode ? (deptLevelByCode.get(d.parentCode) ?? 1) + 1 : 1;
-    const path = `${parentPath}${d.id}/`;
-    deptIdByCode.set(d.code, d.id);
+    const saved = await prisma.dept.upsert({
+      where: { code: d.code },
+      update: { nameZh: d.nameZh, nameVi: d.nameVi, nameEn: d.nameEn ?? null, type: d.type, parentId, level, sortOrder: d.sortOrder },
+      create: { id: d.id, code: d.code, nameZh: d.nameZh, nameVi: d.nameVi, nameEn: d.nameEn ?? null, type: d.type, parentId, path: '/', level, sortOrder: d.sortOrder },
+    });
+    const parentPath = d.parentCode ? deptPathByCode.get(d.parentCode)! : '/';
+    const path = `${parentPath}${saved.id}/`;
+    if (saved.path !== path) await prisma.dept.update({ where: { id: saved.id }, data: { path } });
+    deptIdByCode.set(d.code, saved.id);
     deptPathByCode.set(d.code, path);
     deptLevelByCode.set(d.code, level);
-    await prisma.dept.upsert({
-      where: { code: d.code },
-      update: { nameZh: d.nameZh, nameVi: d.nameVi, nameEn: d.nameEn ?? null, type: d.type, parentId: d.parentCode ? deptIdByCode.get(d.parentCode)! : null, path, level, sortOrder: d.sortOrder },
-      create: { id: d.id, code: d.code, nameZh: d.nameZh, nameVi: d.nameVi, nameEn: d.nameEn ?? null, type: d.type, parentId: d.parentCode ? deptIdByCode.get(d.parentCode)! : null, path, level, sortOrder: d.sortOrder },
-    });
   }
   console.log(`  depts: ${DEPT_SEEDS.length}`);
 
@@ -291,24 +295,102 @@ async function main() {
     ['SK004', '面料识别', 'Nhận biết vải', '质量'],
     ['SK005', '成衣检验', 'Kiểm tra thành phẩm', '质量'],
   ];
+  // 1–5 级评定标准（M1-05）：[中文标准, 越南语标准]
+  const LEVEL_STANDARDS: Record<string, [string, string][]> = {
+    SK001: [
+      ['入门：能识读工艺卡，在指导下完成直线缝合', 'Cơ bản: đọc phiếu công nghệ, may đường thẳng có hướng dẫn'],
+      ['初级：独立完成直线与简单弧线缝合，返修率 ≤5%', 'Sơ cấp: may độc lập đường thẳng và cong đơn giản, tỷ lệ làm lại ≤5%'],
+      ['中级：独立完成多道工序，日产量达标准工时 100%', 'Trung cấp: làm độc lập nhiều công đoạn, sản lượng đạt 100% định mức'],
+      ['高级：能调机，处理断线、跳针等常见异常', 'Cao cấp: biết chỉnh máy, xử lý đứt chỉ, nhảy mũi'],
+      ['专家：能带徒、编写操作要点并参与工艺改进', 'Chuyên gia: kèm cặp, viết điểm kỹ thuật và cải tiến công nghệ'],
+    ],
+    SK002: [
+      ['入门：了解锁边机结构与安全操作', 'Cơ bản: hiểu cấu tạo máy vắt sổ và an toàn vận hành'],
+      ['初级：独立完成直线锁边，边缘整齐不脱线', 'Sơ cấp: vắt sổ đường thẳng độc lập, mép gọn không tuột chỉ'],
+      ['中级：能按款式调整针距与差动，独立换线', 'Trung cấp: chỉnh bước kim, vi sai theo mã hàng, tự thay chỉ'],
+      ['高级：处理跳针、断线、卷边等异常', 'Cao cấp: xử lý nhảy mũi, đứt chỉ, cuộn mép'],
+      ['专家：带徒与工序改善，参与设备参数标准制定', 'Chuyên gia: kèm cặp, cải tiến công đoạn, xây dựng chuẩn tham số máy'],
+    ],
+    SK003: [
+      ['入门：了解裁床安全规程与排料基本概念', 'Cơ bản: hiểu quy định an toàn máy cắt và khái niệm giác sơ đồ'],
+      ['初级：能按样板铺布、上机执行裁片程序', 'Sơ cấp: trải vải theo rập, chạy chương trình cắt'],
+      ['中级：独立完成排料优化，材料利用率达标', 'Trung cấp: giác sơ đồ độc lập, đạt định mức sử dụng vải'],
+      ['高级：能修改裁片参数，处理断刀与偏移', 'Cao cấp: sửa tham số chi tiết, xử lý gãy dao và lệch'],
+      ['专家：主导新款排料方案与裁床工艺标准', 'Chuyên gia: chủ trì phương án giác sơ đồ mã mới và chuẩn công nghệ cắt'],
+    ],
+    SK004: [
+      ['入门：能区分常用针织与梭织面料', 'Cơ bản: phân biệt vải dệt kim và dệt thoi thông dụng'],
+      ['初级：按手感与组织识别常见面料成分', 'Sơ cấp: nhận biết thành phần vải theo cảm giác và kiểu dệt'],
+      ['中级：能判断面料疵点与色差等级', 'Trung cấp: đánh giá lỗi vải và cấp độ lệch màu'],
+      ['高级：能出具面料检验判定与处理意见', 'Cao cấp: kết luận kiểm tra vải và đề xuất xử lý'],
+      ['专家：建立面料判定标准并培训检验人员', 'Chuyên gia: xây dựng chuẩn đánh giá vải và đào tạo nhân viên'],
+    ],
+    SK005: [
+      ['入门：了解 AQL 抽样与成衣检验流程', 'Cơ bản: hiểu lấy mẫu AQL và quy trình kiểm hàng'],
+      ['初级：按检验清单完成外观检验', 'Sơ cấp: kiểm ngoại quan theo bảng kiểm'],
+      ['中级：独立判定尺寸与外观缺陷等级', 'Trung cấp: tự đánh giá lỗi kích thước và ngoại quan'],
+      ['高级：处理客诉件，追溯缺陷产生原因', 'Cao cấp: xử lý hàng khiếu nại, truy nguyên nhân lỗi'],
+      ['专家：制定检验标准，主导质量改善项目', 'Chuyên gia: xây dựng tiêu chuẩn kiểm, chủ trì dự án cải tiến chất lượng'],
+    ],
+  };
+
   for (const [code, zh, vi, category] of SKILL_SEEDS) {
     const skill = await prisma.skill.upsert({
       where: { code },
       update: { nameZh: zh, nameVi: vi, category },
       create: { id: randomUUID(), code, nameZh: zh, nameVi: vi, category },
     });
+    const standards = LEVEL_STANDARDS[code];
     for (let lv = 1; lv <= 5; lv++) {
+      const [descZh, descVi] = standards?.[lv - 1] ?? [`${zh} ${lv} 级`, `${vi} cấp ${lv}`];
       await prisma.skillLevel.upsert({
         where: { skillId_level: { skillId: skill.id, level: lv } },
-        update: {},
-        create: {
-          id: randomUUID(), skillId: skill.id, level: lv,
-          descZh: `${zh} ${lv} 级`, descVi: `${vi} cấp ${lv}`,
-        },
+        update: { descZh, descVi },
+        create: { id: randomUUID(), skillId: skill.id, level: lv, descZh, descVi },
       });
     }
   }
   console.log('  dicts & skills done');
+
+  // 岗位与岗位技能要求（M1-05：技能矩阵需要岗位维度）
+  const POSITION_SEEDS: [string, string, string, string, string][] = [
+    ['P001', '平车工', 'Công nhân may bằng', 'Sewing Machine Operator', 'WS01'],
+    ['P002', '锁边工', 'Công nhân vắt sổ', 'Overlock Operator', 'WS01'],
+    ['P003', '裁剪工', 'Công nhân cắt', 'Cutting Operator', 'WS02'],
+    ['P004', '质检员', 'Nhân viên QC', 'QC Inspector', 'WS02'],
+    ['P005', '班组长', 'Tổ trưởng', 'Team Leader', 'WS01'],
+  ];
+  for (const [code, zh, vi, en, deptCode] of POSITION_SEEDS) {
+    const dept = await prisma.dept.findUnique({ where: { code: deptCode } });
+    await prisma.position.upsert({
+      where: { code },
+      update: { nameZh: zh, nameVi: vi, nameEn: en, deptId: dept?.id ?? null, status: 1 },
+      create: {
+        id: randomUUID(), code, nameZh: zh, nameVi: vi, nameEn: en,
+        deptId: dept?.id ?? null, status: 1,
+      },
+    });
+  }
+
+  // 岗位技能要求示例矩阵（岗位 × 技能 → 应达等级）
+  const MATRIX_SEEDS: [string, string, number][] = [
+    ['P001', 'SK001', 3], ['P001', 'SK004', 2],
+    ['P002', 'SK002', 3], ['P002', 'SK004', 2],
+    ['P003', 'SK003', 3], ['P003', 'SK004', 2],
+    ['P004', 'SK005', 4], ['P004', 'SK004', 4],
+    ['P005', 'SK001', 4], ['P005', 'SK005', 3],
+  ];
+  for (const [posCode, skillCode, level] of MATRIX_SEEDS) {
+    const position = await prisma.position.findUnique({ where: { code: posCode } });
+    const skill = await prisma.skill.findUnique({ where: { code: skillCode } });
+    if (!position || !skill) continue;
+    await prisma.positionSkill.upsert({
+      where: { positionId_skillId: { positionId: position.id, skillId: skill.id } },
+      update: { requiredLevel: level },
+      create: { id: randomUUID(), positionId: position.id, skillId: skill.id, requiredLevel: level },
+    });
+  }
+  console.log('  positions & skill matrix done');
 
   console.log('SEED OK');
 }

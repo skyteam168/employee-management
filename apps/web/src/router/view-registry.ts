@@ -13,6 +13,7 @@ const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
   '/system/users': () => import('@/views/system/UserList.vue'),
   '/system/roles': () => import('@/views/system/RoleList.vue'),
   '/system/audit': () => import('@/views/system/AuditLog.vue'),
+  '/skills': () => import('@/views/skill/SkillList.vue'),
 };
 
 export function isViewBuilt(routePath: string): boolean {

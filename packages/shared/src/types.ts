@@ -168,7 +168,9 @@ export interface AuditLogItem {
 
 // ===== 语言 =====
 export type AppLocale = 'zh-CN' | 'vi-VN' | 'en-US';
-export const APP_LOCALES: AppLocale[] = ['zh-CN', 'vi-VN', 'en-US'];// ===== 员工子表（M1-01）=====
+export const APP_LOCALES: AppLocale[] = ['zh-CN', 'vi-VN', 'en-US'];
+
+// ===== 员工子表（M1-01）=====
 export type ContractStatus = 'ACTIVE' | 'EXPIRED' | 'TERMINATED';
 
 export interface EmployeeEducationItem {
@@ -226,4 +228,61 @@ export interface DeptOption {
   nameZh: string;
   nameVi: string;
   type: DeptType;
+}// ===== 技能库与岗位要求矩阵（M1-05）=====
+
+/** 技能库列表项（含引用计数，删除前据此提示） */
+export interface SkillItem {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  /** 分类，如「裁剪」「质量」 */
+  category?: string | null;
+  status: number;
+  /** 已定义的等级条数（正常为 5） */
+  levelCount: number;
+  /** 已评定该技能的员工数 */
+  employeeCount: number;
+  /** 引用该技能的岗位要求条数 */
+  requirementCount: number;
+  updatedAt: string;
+}
+
+/** 单条等级定义（1–5 级） */
+export interface SkillLevelItem {
+  level: number;
+  descZh: string;
+  descVi: string;
+  descEn?: string | null;
+}
+
+export interface SkillDetail extends SkillItem {
+  levels: SkillLevelItem[];
+}
+
+/** 岗位下拉项（矩阵左侧选择用） */
+export interface PositionOption {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  deptId?: string | null;
+  level: number;
+  status: number;
+}
+
+/** 岗位技能要求行 */
+export interface PositionSkillItem {
+  skillId: string;
+  skillCode: string;
+  skillNameZh: string;
+  skillNameVi: string;
+  category?: string | null;
+  requiredLevel: number;
+}
+
+export interface PositionSkillMatrix {
+  position: PositionOption;
+  items: PositionSkillItem[];
 }

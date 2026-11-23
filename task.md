@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-23 08:05 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-23 08:55 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -21,7 +21,7 @@
 | 里程碑 | 内容 | 周数 | 进度 | 状态 |
 |---|---|---|---|---|
 | M0 | 骨架 + 认证 + RBAC + 数据范围 + 组织 + 字典 + 审计 + 员工档案基础 | 2 | 100% | ✅ |
-| M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 | 2 | 43% | 🔄 |
+| M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 | 2 | 57% | 🔄 |
 | M2 | 谈话记录 + 车间考核 | 2 | 0% | ⬜ |
 | M3 | 题库 + 组卷 + 下发 + 作答 + 判分 | 3 | 0% | ⬜ |
 | M4 | 成绩统计分析 + 班组长评选 | 2 | 0% | ⬜ |
@@ -66,7 +66,7 @@
 - [x] M1-02 Excel 导入（模板下载、逐行校验、错误回执）—— 已于 M0-20 提前完成并冒烟通过
 - [x] M1-03 Excel 导出（按当前筛选、字段权限、导出审计）—— 已于 M0-16/M0-20 完成（二进制流 + 前端 Blob 下载）
 - [ ] M1-04 员工 360 视图（技能 + 考核 + 谈话 + 考试聚合）
-- [ ] M1-05 技能库与等级（1–5 级定义、岗位要求矩阵）
+- [x] M1-05 技能库与等级（1–5 级定义、岗位要求矩阵）—— 2026-11-23 完成：迁移 `20261123010723_skill_position_matrix`、后端 9 个路由、前端 `/skills` 页与矩阵页签、冒烟 24 PASS
 - [ ] M1-06 员工技能录入、证书及有效期提醒
 - [ ] M1-07 技能矩阵看板（车间 × 技能 × 人数热力图）
 
@@ -120,7 +120,8 @@
 | 编号 | 任务 | 下一步动作 |
 |---|---|---|
 | M1-01 | 员工子表（教育/合同/调动/紧急联系人） | ✅ 已完成：后端 8 个 CRUD 路由 + 前端抽屉四页签，待领导验收 |
-| M1 | 里程碑推进 | 下一个任务 M1-04 员工 360 视图（依赖 M1-05/06 技能数据，建议先做 M1-05） |
+| M1-05 | 技能库与岗位技能要求矩阵 | ✅ 已完成：技能 CRUD + 1–5 级定义整体保存 + 岗位矩阵，冒烟 24 PASS，待领导验收 |
+| M1 | 里程碑推进 | 下一个任务 M1-06 员工技能录入、证书及有效期提醒（矩阵已就绪，可直接引用 `PositionSkill` 算达标） |
 
 ---
 
@@ -185,6 +186,11 @@
 | 2026-11-23 08:00 | M1-01 员工子表后端 | 新增 `employee-profile.dto.ts` / `employee-profile.repository.ts` / `employee-profile.service.ts` / `employee-profile.controller.ts`，8 个 CRUD 路由（教育经历/合同/厂内调动/紧急联系人）挂 `@RequirePermissions` + `@Audit`，数据范围校验复用 `DataScopeService`；调动写入同步主档部门并自增 version；`pnpm build:shared` 与 `@em/api build` 通过 |
 | 2026-11-23 08:00 | M1-01 员工子表前端 | 新增 `api/employeeProfile.ts` + `views/employee/EmployeeProfileDrawer.vue`（四页签 + 新增/编辑弹窗 + 删除二次确认，`canWrite` 走 `employee:profile:update`），`EmployeeList.vue` 操作列加「子档案」入口，三语词条补齐；`pnpm --filter @em/web build` 通过 |
 | 2026-11-23 08:00 | M1-01 冒烟与浏览器实测 | 新增 `scripts/smoke-employee-profile-m1-01.ps1`：四类子表 CRUD、数据范围 403、无写权限 403、部门不存在 404、审计留痕、调动同步主档部门、重复删除 404 —— **19 PASS / 0 FAIL**；浏览器实测抽屉内新增/回显/删除教育经历闭环通过 |
+| 2026-11-23 08:40 | M1-05 数据模型与后端 | `schema.prisma` 新增 `PositionSkill`（`hr_position_skill`，`@@unique([positionId, skillId])`）与 `SkillLevel.descEn`；迁移 `20261123010723_skill_position_matrix` 已应用；新增 `modules/skill/`（dto/repository/service）与 `skill.controller.ts`（`/skills` 7 路由 + `/skill-matrix` 3 路由），全部挂 `@RequirePermissions`（`employee:skill:read` / `employee:skill:update`）与 `@Audit`；`pnpm --filter @em/api build` 通过 |
+| 2026-11-23 08:45 | seed 幂等性修复 | 复跑 seed 时部门 upsert 用本次随机 id 当 `parentId` 触发 P2003 → 改为先 upsert 取真实 id 再算 `path`/`parentId`；同时补 5 个岗位（P001–P005）、10 条岗位技能要求与 25 条 1–5 级评定标准（中/越） |
+| 2026-11-23 08:48 | M1-05 冒烟 | 新增 `scripts/smoke-skill-m1-05.ps1`：技能 CRUD、重复编码 409、等级不足 5 条 400、岗位矩阵保存/回读/清空/还原、未知技能 400、被引用删除 409、worker 写 403、mgr 可维护、审计留痕 —— **24 PASS / 0 FAIL** |
+| 2026-11-23 08:52 | M1-05 前端 | 新增 `api/skill.ts`、`views/skill/SkillList.vue`（技能库/岗位要求矩阵双页签）、`SkillFormDialog.vue`、`SkillLevelDialog.vue`、`SkillMatrixPanel.vue` 与 `locales/skill.ts` 三语词条，`view-registry` 登记 `/skills`；`pnpm --filter @em/web build` 通过 |
+| 2026-11-23 08:55 | M1-05 浏览器实测 | admin 登录后 `/skills` 页：5 项种子技能、等级数/岗位引用列正确；矩阵页 P001 平车工回显 SK001=3 级、SK004=2 级；等级定义弹窗 5 行中/越/英标准正常回显。发现冒烟脚本清空 P001 矩阵会覆盖种子 → 已加「备份+还原」步骤，冒烟保持 **24 PASS** |
 
 > 注：19:25 及之前的条目为上一轮会话写入，其后条目按本机当前时间记录（本机时钟在两次会话之间有回退，按发生先后排列）。
 
@@ -197,3 +203,4 @@
 | v1.0 | 2026-11-21 | 建立任务台账，拆解 M0–M6 | 按 rule.md v1.0 架构落地 |
 | v1.1 | 2026-11-21 | M0-23 完成（角色多选改原生 checkbox + aria-label，新增 `RoleCheckboxGroup`）；M0 里程碑 100% | 补齐 M0-20 自验发现的可访问性缺陷，M0 全部任务收口 |
 | v1.2 | 2026-11-23 | 建立 git 仓库并完成 M0 基线提交；M1-01 员工子表（教育经历/合同/厂内调动/紧急联系人）后端 CRUD + 前端抽屉落地，冒烟 19 PASS；M1 进度 0% → 43% | 进入 M1，先把 M0 基线入库，再补齐员工档案子表 |
+| v1.3 | 2026-11-23 | M1-05 技能库与岗位要求矩阵落地（迁移 + 10 个路由 + `/skills` 页 + 三语词条），冒烟 24 PASS；seed 补岗位/矩阵/等级标准并修复幂等性；M1 进度 43% → 57% | 技能是 M1-06 录入与 M1-07 看板的前置，先把技能目录与岗位要求定下来 |

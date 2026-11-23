@@ -22,6 +22,9 @@ export const PERM = {
   EMPLOYEE_EXPORT: code('employee:profile:export'),
   EMPLOYEE_SENSITIVE_READ: code('employee:sensitive:read'),
 
+  SKILL_READ: code('employee:skill:read'),
+  SKILL_UPDATE: code('employee:skill:update'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),
