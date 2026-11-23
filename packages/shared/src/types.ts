@@ -655,3 +655,77 @@ export interface TalkFollowUpSummary {
   dueSoon: number;
   done: number;
 }
+// ===================== 考核模板（M2-03） =====================
+
+/**
+ * 考核模板：全厂配置（不参与数据范围裁剪）。
+ * 结构三件套——指标（含权重，合计必须 100%）、模板满分、评分区间（等级分值带，必须连续覆盖 0～满分）。
+ */
+export type AppraisalTemplateStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+
+export interface AppraisalTemplateIndicatorItem {
+  id: string;
+  /** 指标名称三语并出，前端按当前语言取 */
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  /** 权重百分比，0.01 精度 */
+  weight: number;
+  /** 指标满分 */
+  maxScore: number;
+  sortOrder: number;
+  remark?: string | null;
+}
+
+export interface AppraisalTemplateGradeItem {
+  id: string;
+  /** 等级编码：A/B/C/D 或自定义，模板内唯一 */
+  level: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  /** 评分区间 [minScore, maxScore]，含端点 */
+  minScore: number;
+  maxScore: number;
+  sortOrder: number;
+}
+
+export interface AppraisalTemplateListItem {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  status: AppraisalTemplateStatus;
+  maxScore: number;
+  /** 指标权重合计（服务端汇总） */
+  totalWeight: number;
+  indicatorCount: number;
+  gradeCount: number;
+  version: number;
+  /** ISO 时间串 */
+  updatedAt: string;
+}
+
+export interface AppraisalTemplateDetail extends AppraisalTemplateListItem {
+  descZh?: string | null;
+  descVi?: string | null;
+  descEn?: string | null;
+  remark?: string | null;
+  indicators: AppraisalTemplateIndicatorItem[];
+  grades: AppraisalTemplateGradeItem[];
+  /** 结构是否满足启用条件（权重合计 100 且评分区间连续覆盖 0～满分） */
+  structureValid: boolean;
+  /** 结构问题清单（服务端给出的可读原因，前端原样展示） */
+  structureIssues: string[];
+}
+
+/** 模板统计（与列表同口径，随筛选条件联动） */
+export interface AppraisalTemplateSummary {
+  total: number;
+  draft: number;
+  active: number;
+  archived: number;
+  /** 已启用模板的指标条数合计 */
+  activeIndicators: number;
+}

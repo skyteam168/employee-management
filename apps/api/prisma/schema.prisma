@@ -718,3 +718,90 @@ model TalkFollowUp {
   @@index([ownerId, status])
   @@map("rec_talk_follow_up")
 }
+
+/// 考核模板状态：草稿 / 启用 / 归档
+enum AppraisalTemplateStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+/// 考核模板（M2-03）：指标 + 权重 + 评分区间。
+/// 模板是全厂配置，不参与数据范围裁剪；权重合计与评分区间连续性由服务端强校验。
+model AppraisalTemplate {
+  id   String @id @default(uuid()) @db.Char(36)
+  /// 模板编号（业务唯一键，形如 AP-2026-01）
+  code String @unique @db.VarChar(32)
+
+  nameZh String  @db.VarChar(120)
+  nameVi String  @db.VarChar(120)
+  nameEn String? @db.VarChar(120)
+  descZh String? @db.VarChar(500)
+  descVi String? @db.VarChar(500)
+  descEn String? @db.VarChar(500)
+
+  status      AppraisalTemplateStatus @default(DRAFT)
+  /// 模板满分（默认 100，评分区间必须落在 0～该值内并连续覆盖）
+  maxScore    Decimal                 @default(100) @db.Decimal(6, 2)
+  /// 权重合计（指标维护时同步汇总写入，便于列表展示与审计对照）
+  totalWeight Decimal                 @default(0) @db.Decimal(5, 2)
+  remark      String?                 @db.VarChar(500)
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  indicators AppraisalTemplateIndicator[]
+  grades     AppraisalTemplateGrade[]
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("rec_appraisal_template")
+}
+
+/// 模板指标明细：三语名称 + 权重 + 指标满分
+model AppraisalTemplateIndicator {
+  id         String            @id @default(uuid()) @db.Char(36)
+  templateId String            @db.Char(36)
+  template   AppraisalTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  nameZh String  @db.VarChar(120)
+  nameVi String  @db.VarChar(120)
+  nameEn String? @db.VarChar(120)
+
+  /// 权重（百分比，0.01 精度；同一模板下合计必须 = 100）
+  weight    Decimal @db.Decimal(5, 2)
+  /// 指标满分（该指标可得分上限，> 0）
+  maxScore  Decimal @db.Decimal(6, 2)
+  sortOrder Int     @default(0)
+  remark    String? @db.VarChar(255)
+
+  @@index([templateId])
+  @@map("rec_appraisal_template_indicator")
+}
+
+/// 模板评分区间：等级 + 三语名称 + 分值带 [minScore, maxScore]
+model AppraisalTemplateGrade {
+  id         String            @id @default(uuid()) @db.Char(36)
+  templateId String            @db.Char(36)
+  template   AppraisalTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  /// 等级编码（A/B/C/D 或自定义，同一模板内唯一）
+  level  String  @db.VarChar(16)
+  nameZh String  @db.VarChar(64)
+  nameVi String  @db.VarChar(64)
+  nameEn String? @db.VarChar(64)
+
+  /// 评分区间（含端点，0.01 精度）
+  minScore  Decimal @db.Decimal(6, 2)
+  maxScore  Decimal @db.Decimal(6, 2)
+  sortOrder Int     @default(0)
+
+  @@unique([templateId, level])
+  @@index([templateId])
+  @@map("rec_appraisal_template_grade")
+}

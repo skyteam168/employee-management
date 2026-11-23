@@ -1,4 +1,4 @@
-/** 语言与国家列表 + vue-i18n 实例（rule.md §7.5 / §8）。 */
+﻿/** 语言与国家列表 + vue-i18n 实例（rule.md §7.5 / §8）。 */
 import { createI18n } from 'vue-i18n';
 import type { AppLocale } from '@em/shared';
 import elementEn from 'element-plus/es/locale/lang/en';
@@ -16,6 +16,7 @@ import skillMessages from './skill';
 import employeeSkillMessages from './employeeSkill';
 import employee360Messages from './employee360';
 import talkMessages from './talk';
+import appraisalMessages from './appraisal';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -52,6 +53,7 @@ export const i18n = createI18n({
       ...employeeSkillMessages['zh-CN'],
       ...employee360Messages['zh-CN'],
       ...talkMessages['zh-CN'],
+      ...appraisalMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -64,6 +66,7 @@ export const i18n = createI18n({
       ...employeeSkillMessages['vi-VN'],
       ...employee360Messages['vi-VN'],
       ...talkMessages['vi-VN'],
+      ...appraisalMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -76,6 +79,7 @@ export const i18n = createI18n({
       ...employeeSkillMessages['en-US'],
       ...employee360Messages['en-US'],
       ...talkMessages['en-US'],
+      ...appraisalMessages['en-US'],
     },
   },
 });

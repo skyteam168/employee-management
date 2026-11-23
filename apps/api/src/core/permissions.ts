@@ -35,6 +35,9 @@ export const PERM = {
   TALK_FOLLOWUP_READ: code('talk:followup:read'),
   TALK_FOLLOWUP_UPDATE: code('talk:followup:update'),
 
+  APPRAISAL_TEMPLATE_READ: code('appraisal:template:read'),
+  APPRAISAL_TEMPLATE_MANAGE: code('appraisal:template:manage'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),

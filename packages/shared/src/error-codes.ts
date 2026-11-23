@@ -37,6 +37,10 @@ export const ERRORS = {
   TALK_FOLLOW_UP_NOT_FOUND: { code: 3004, httpStatus: 404, messageZh: '跟进事项不存在', messageVi: 'Không tìm thấy việc cần theo dõi', messageEn: 'Talk follow-up not found' },
   APPRAISAL_NOT_FOUND: { code: 3101, httpStatus: 404, messageZh: '考核记录不存在', messageVi: 'Không tìm thấy đánh giá', messageEn: 'Appraisal not found' },
   APPRAISAL_STATUS_INVALID: { code: 3102, httpStatus: 400, messageZh: '考核状态不允许该操作', messageVi: 'Trạng thái đánh giá không hợp lệ', messageEn: 'Invalid appraisal status' },
+  APPRAISAL_TEMPLATE_NOT_FOUND: { code: 3103, httpStatus: 404, messageZh: '考核模板不存在', messageVi: 'Không tìm thấy mẫu đánh giá', messageEn: 'Appraisal template not found' },
+  APPRAISAL_TEMPLATE_CODE_EXISTS: { code: 3104, httpStatus: 409, messageZh: '模板编号已存在', messageVi: 'Mã mẫu đã tồn tại', messageEn: 'Template code already exists' },
+  APPRAISAL_TEMPLATE_WEIGHT_INVALID: { code: 3105, httpStatus: 400, messageZh: '指标权重合计必须为 100%', messageVi: 'Tổng trọng số chỉ tiêu phải bằng 100%', messageEn: 'Indicator weights must sum to 100%' },
+  APPRAISAL_TEMPLATE_GRADE_INVALID: { code: 3106, httpStatus: 400, messageZh: '评分区间不合法', messageVi: 'Khoảng điểm không hợp lệ', messageEn: 'Invalid score ranges' },
 
   // 考试
   EXAM_QUESTION_NOT_FOUND: { code: 4001, httpStatus: 404, messageZh: '题目不存在', messageVi: 'Không tìm thấy câu hỏi', messageEn: 'Question not found' },

@@ -480,6 +480,83 @@ async function main() {
   }
   console.log('  employee skills & certificates done');
 
+  // 考核模板（M2-03）：一条启用 + 一条草稿，覆盖权重与评分区间的正常口径
+  const TEMPLATE_SEEDS = [
+    {
+      code: 'AP-2026-MONTHLY',
+      nameZh: '月度综合考核',
+      nameVi: 'Đánh giá tổng hợp hàng tháng',
+      nameEn: 'Monthly comprehensive appraisal',
+      descZh: '面向一线员工的月度综合考核，覆盖质量、效率、安全纪律与团队协作',
+      descVi: 'Đánh giá tổng hợp hàng tháng cho công nhân trực tiếp',
+      descEn: 'Monthly appraisal for front-line workers',
+      status: 'ACTIVE' as const,
+      maxScore: 100,
+      remark: '每月 5 日前完成上月考核',
+      indicators: [
+        { nameZh: '工作质量', nameVi: 'Chất lượng công việc', nameEn: 'Work quality', weight: 40, maxScore: 40, sortOrder: 1 },
+        { nameZh: '工作效率', nameVi: 'Hiệu suất công việc', nameEn: 'Work efficiency', weight: 30, maxScore: 30, sortOrder: 2 },
+        { nameZh: '安全与纪律', nameVi: 'An toàn và kỷ luật', nameEn: 'Safety & discipline', weight: 20, maxScore: 20, sortOrder: 3 },
+        { nameZh: '团队协作', nameVi: 'Hợp tác nhóm', nameEn: 'Teamwork', weight: 10, maxScore: 10, sortOrder: 4 },
+      ],
+      grades: [
+        { level: 'A', nameZh: '优秀', nameVi: 'Xuất sắc', nameEn: 'Excellent', minScore: 90, maxScore: 100, sortOrder: 1 },
+        { level: 'B', nameZh: '良好', nameVi: 'Tốt', nameEn: 'Good', minScore: 75, maxScore: 89.99, sortOrder: 2 },
+        { level: 'C', nameZh: '合格', nameVi: 'Đạt', nameEn: 'Pass', minScore: 60, maxScore: 74.99, sortOrder: 3 },
+        { level: 'D', nameZh: '待改进', nameVi: 'Cần cải thiện', nameEn: 'Needs improvement', minScore: 0, maxScore: 59.99, sortOrder: 4 },
+      ],
+    },
+    {
+      code: 'AP-2026-PROBATION',
+      nameZh: '试用期考核',
+      nameVi: 'Đánh giá thời gian thử việc',
+      nameEn: 'Probation appraisal',
+      descZh: '新员工试用期满转正前的技能与态度评估',
+      descVi: 'Đánh giá kỹ năng và thái độ trước khi hết thử việc',
+      descEn: 'Skill and attitude check before probation ends',
+      status: 'DRAFT' as const,
+      maxScore: 100,
+      remark: '待 HR 评审后启用',
+      indicators: [
+        { nameZh: '技能掌握', nameVi: 'Nắm vững kỹ năng', nameEn: 'Skill mastery', weight: 50, maxScore: 50, sortOrder: 1 },
+        { nameZh: '学习态度', nameVi: 'Thái độ học hỏi', nameEn: 'Learning attitude', weight: 30, maxScore: 30, sortOrder: 2 },
+        { nameZh: '出勤', nameVi: 'Chuyên cần', nameEn: 'Attendance', weight: 20, maxScore: 20, sortOrder: 3 },
+      ],
+      grades: [
+        { level: 'PASS', nameZh: '合格', nameVi: 'Đạt', nameEn: 'Pass', minScore: 60, maxScore: 100, sortOrder: 1 },
+        { level: 'FAIL', nameZh: '不合格', nameVi: 'Không đạt', nameEn: 'Fail', minScore: 0, maxScore: 59.99, sortOrder: 2 },
+      ],
+    },
+  ];
+  for (const item of TEMPLATE_SEEDS) {
+    const existing = await prisma.appraisalTemplate.findFirst({ where: { code: item.code } });
+    if (existing) {
+      // 已存在则跳过子表重建，避免把演示中改过的模板结构覆盖回去
+      continue;
+    }
+    await prisma.appraisalTemplate.create({
+      data: {
+        id: randomUUID(),
+        code: item.code,
+        nameZh: item.nameZh,
+        nameVi: item.nameVi,
+        nameEn: item.nameEn,
+        descZh: item.descZh,
+        descVi: item.descVi,
+        descEn: item.descEn,
+        status: item.status,
+        maxScore: item.maxScore,
+        totalWeight: item.indicators.reduce((sum, ind) => sum + ind.weight, 0),
+        remark: item.remark,
+        createdBy: hrUser?.id ?? null,
+        updatedBy: hrUser?.id ?? null,
+        indicators: { create: item.indicators },
+        grades: { create: item.grades },
+      },
+    });
+  }
+  console.log('  appraisal templates done');
+
   console.log('SEED OK');
 }
 

@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
+import { AppraisalModule } from '../../modules/appraisal/appraisal.module';
 import { AuthModule } from '../../modules/auth/auth.module';
 import { DeptModule } from '../../modules/dept/dept.module';
 import { DictModule } from '../../modules/dict/dict.module';
@@ -10,6 +11,7 @@ import { SkillBoardModule } from '../../modules/skill-board/skill-board.module';
 import { SkillModule } from '../../modules/skill/skill.module';
 import { TalkModule } from '../../modules/talk/talk.module';
 import { UserModule } from '../../modules/user/user.module';
+import { AppraisalTemplateController } from './appraisal-template.controller';
 import { AuditLogController } from './audit-log.controller';
 import { AuthController } from './auth.controller';
 import { DeptController } from './dept.controller';
@@ -49,6 +51,7 @@ import { UserController } from './user.controller';
     EmployeeSkillModule,
     Employee360Module,
     TalkModule,
+    AppraisalModule,
   ],
   controllers: [
     AuthController,
@@ -68,6 +71,7 @@ import { UserController } from './user.controller';
     EmployeeCertificateController,
     CertificateAlertController,
     TalkController,
+    AppraisalTemplateController,
     AuditLogController,
     MetaController,
   ],
