@@ -8,6 +8,7 @@ import { Employee360Module } from '../../modules/employee-360/employee-360.modul
 import { RoleModule } from '../../modules/role/role.module';
 import { SkillBoardModule } from '../../modules/skill-board/skill-board.module';
 import { SkillModule } from '../../modules/skill/skill.module';
+import { TalkModule } from '../../modules/talk/talk.module';
 import { UserModule } from '../../modules/user/user.module';
 import { AuditLogController } from './audit-log.controller';
 import { AuthController } from './auth.controller';
@@ -28,6 +29,7 @@ import { MetaController } from './meta.controller';
 import { RoleController } from './role.controller';
 import { SkillBoardController } from './skill-board.controller';
 import { SkillController, SkillMatrixController } from './skill.controller';
+import { TalkController } from './talk.controller';
 import { UserController } from './user.controller';
 
 /**
@@ -46,6 +48,7 @@ import { UserController } from './user.controller';
     SkillBoardModule,
     EmployeeSkillModule,
     Employee360Module,
+    TalkModule,
   ],
   controllers: [
     AuthController,
@@ -64,6 +67,7 @@ import { UserController } from './user.controller';
     EmployeeSkillController,
     EmployeeCertificateController,
     CertificateAlertController,
+    TalkController,
     AuditLogController,
     MetaController,
   ],

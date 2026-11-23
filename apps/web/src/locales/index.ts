@@ -15,6 +15,7 @@ import auditMessages from './audit';
 import skillMessages from './skill';
 import employeeSkillMessages from './employeeSkill';
 import employee360Messages from './employee360';
+import talkMessages from './talk';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -50,6 +51,7 @@ export const i18n = createI18n({
       ...skillMessages['zh-CN'],
       ...employeeSkillMessages['zh-CN'],
       ...employee360Messages['zh-CN'],
+      ...talkMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -61,6 +63,7 @@ export const i18n = createI18n({
       ...skillMessages['vi-VN'],
       ...employeeSkillMessages['vi-VN'],
       ...employee360Messages['vi-VN'],
+      ...talkMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -72,6 +75,7 @@ export const i18n = createI18n({
       ...skillMessages['en-US'],
       ...employeeSkillMessages['en-US'],
       ...employee360Messages['en-US'],
+      ...talkMessages['en-US'],
     },
   },
 });

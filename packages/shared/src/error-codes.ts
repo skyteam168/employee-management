@@ -32,6 +32,8 @@ export const ERRORS = {
 
   // 谈话 / 考核
   TALK_NOT_FOUND: { code: 3001, httpStatus: 404, messageZh: '谈话记录不存在', messageVi: 'Không tìm thấy biên bản', messageEn: 'Talk record not found' },
+  TALK_ATTACHMENT_NOT_FOUND: { code: 3002, httpStatus: 404, messageZh: '谈话附件不存在', messageVi: 'Không tìm thấy tệp đính kèm', messageEn: 'Talk attachment not found' },
+  TALK_CONTENT_RESTRICTED: { code: 3003, httpStatus: 403, messageZh: '机密谈话内容无权查看', messageVi: 'Không có quyền xem nội dung mật', messageEn: 'Confidential content restricted' },
   APPRAISAL_NOT_FOUND: { code: 3101, httpStatus: 404, messageZh: '考核记录不存在', messageVi: 'Không tìm thấy đánh giá', messageEn: 'Appraisal not found' },
   APPRAISAL_STATUS_INVALID: { code: 3102, httpStatus: 400, messageZh: '考核状态不允许该操作', messageVi: 'Trạng thái đánh giá không hợp lệ', messageEn: 'Invalid appraisal status' },
 

@@ -28,6 +28,11 @@ export const PERM = {
   CERT_READ: code('employee:certificate:read'),
   CERT_UPDATE: code('employee:certificate:update'),
 
+  TALK_READ: code('talk:record:read'),
+  TALK_CREATE: code('talk:record:create'),
+  TALK_UPDATE: code('talk:record:update'),
+  TALK_DELETE: code('talk:record:delete'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),

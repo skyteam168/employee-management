@@ -508,4 +508,94 @@ export interface SkillBoardView {
   workshops: SkillBoardWorkshopRow[];
   /** 统计生成日期 YYYY-MM-DD（前端展示口径用） */
   generatedDate: string;
+}// ===================== 谈话记录（M2-01） =====================
+
+/**
+ * 保密级别：
+ * - NORMAL 普通：范围内可见全部内容
+ * - INTERNAL 内部：范围内可见全部内容，界面加「内部」标识
+ * - CONFIDENTIAL 机密：范围内仅可见摘要（日期/类型/主题/谈话人），
+ *   正文与附件只对「具备 employee:sensitive:read」或「记录创建人 / 谈话人」开放，
+ *   其余账号拿到 contentRestricted=true、content=null、attachments=[]
+ */
+export type TalkSecrecy = 'NORMAL' | 'INTERNAL' | 'CONFIDENTIAL';
+
+/** 参与人角色：谈话人 / 参与人 / 记录人 */
+export type TalkParticipantRole = 'TALKER' | 'PARTICIPANT' | 'RECORDER';
+
+export interface TalkParticipantItem {
+  id: string;
+  role: TalkParticipantRole;
+  name: string;
+  /** 参与人为本厂员工时记录员工 id */
+  employeeId?: string | null;
+  /** 参与人为系统账号时记录用户 id */
+  userId?: string | null;
+  sortOrder: number;
+}
+
+export interface TalkAttachmentItem {
+  id: string;
+  fileName: string;
+  mimeType?: string | null;
+  /** 字节数 */
+  size: number;
+  uploadedAt: string;
+}
+
+/** 谈话类型字典标签（三语并出，前端按当前语言取，避免后端猜语言） */
+export interface TalkTypeLabel {
+  type: string;
+  typeLabelZh: string;
+  typeLabelVi: string;
+  typeLabelEn?: string | null;
+}
+
+/** 列表行：不含正文，避免列表接口把全文带出来 */
+export interface TalkListItem extends TalkTypeLabel {
+  id: string;
+  employeeId: string;
+  employeeNo: string;
+  employeeName: string;
+  deptId?: string | null;
+  /** 部门名（中文 / 越南语，前端按当前语言取） */
+  deptNameZh?: string | null;
+  deptNameVi?: string | null;
+  /** 谈话日期 YYYY-MM-DD */
+  talkAt: string;
+  secrecy: TalkSecrecy;
+  topic: string;
+  talkerName?: string | null;
+  participantCount: number;
+  attachmentCount: number;
+  /** 机密记录且当前账号无权看正文 */
+  contentRestricted: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 详情：在列表行基础上带正文、参与人、附件 */
+export interface TalkDetail extends TalkListItem {
+  content?: string | null;
+  talkerId?: string | null;
+  participants: TalkParticipantItem[];
+  attachments: TalkAttachmentItem[];
+}
+
+export interface TalkSummary {
+  /** 范围内谈话记录总数 */
+  total: number;
+  /** 本自然月记录数 */
+  monthTotal: number;
+  /** 机密级别记录数 */
+  confidential: number;
+  /** 涉及员工数（去重） */
+  employeeCount: number;
+  /** 按类型的分布，按数量倒序 */
+  typeBreakdown: TalkTypeLabelCount[];
+}
+
+export interface TalkTypeLabelCount extends TalkTypeLabel {
+  count: number;
 }

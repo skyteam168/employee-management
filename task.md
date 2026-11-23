@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-23 09:01 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-23 09:25 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -22,7 +22,7 @@
 |---|---|---|---|---|
 | M0 | 骨架 + 认证 + RBAC + 数据范围 + 组织 + 字典 + 审计 + 员工档案基础 | 2 | 100% | ✅ |
 | M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 + 员工 360 视图 | 2 | 90% | 🔄 |
-| M2 | 谈话记录 + 车间考核 | 2 | 0% | ⬜ |
+| M2 | 谈话记录 + 车间考核 | 2 | 20% | 🔄 |
 | M3 | 题库 + 组卷 + 下发 + 作答 + 判分 | 3 | 0% | ⬜ |
 | M4 | 成绩统计分析 + 班组长评选 | 2 | 0% | ⬜ |
 | M5 | MCP / Agent 接入 | 2 | 0% | ⬜ |
@@ -72,9 +72,9 @@
 - [x] M1-08 证书表单前端预校验 —— 2026-11-23 完成：`EmployeeSkillDrawer.vue` 增 `validateExpireDate` 自定义规则（到期早于发证即本地红字拦截、不发请求），改发证日期后自动重算到期校验（防止先填到期再改发证绕过），三语词条 `empSkill.form.expireBeforeIssue`；浏览器实测发证 2026-12-01 / 到期 2026-01-01 提交被拦「到期日期不能早于发证日期」、未落库
 - [ ] M1-09 员工 360 视图 B 段：把考核 / 谈话 / 考试接进聚合（依赖 M2-01 谈话记录、M2-04 考核录入、M3-06 判分落地；M1-04 A 段已把契约定死为 `Employee360Section<T>`（`status: READY/FORBIDDEN/MODULE_PENDING` + `total` + `items`）并预留空态结构，届时只改 `Employee360Service` 取数与前端三块占位卡，不动接口路径与字段）
 
-## M2 · 谈话记录 + 车间考核（未开始）
+## M2 · 谈话记录 + 车间考核（进行中）
 
-- [ ] M2-01 谈话记录（类型、参与人、内容、附件、保密级别）
+- [x] M2-01 谈话记录（类型、参与人、内容、附件、保密级别）—— ✅ **2026-11-23 完成**（09:06 开工登记）。**交付**：①迁移 `20261123020629_talk_record_m2_01` 建 `rec_talk` / `rec_talk_participant` / `rec_talk_attachment`（uuid 主键、审计字段、软删、`version` 乐观锁、`secrecy` 三档）；②后端 `modules/talk/`（dto / repository / service / module）+ `adapters/http/talk.controller.ts`，6 个路由：`GET /talks`（分页 + 员工/部门/类型/保密级别/日期区间/关键字）、`GET /talks/stats`、`GET /talks/:id`、`POST /talks`、`PATCH /talks/:id`、`DELETE /talks/:id`，附件 `POST /talks/:id/attachments`、`GET /talks/attachments/:id/download`、`DELETE /talks/attachments/:id`；数据范围经 `DataScopeService` 拼装、机密正文与附件按 `employee:sensitive:read` + 创建人/谈话人判定，其余返回 `contentRestricted` 摘要；写操作 `@Audit`；③`LocalStorageService`（`uploads/` 落盘 + `sys_file` 元数据）；④shared 契约（列表项/详情/查询/入参/附件项）+ 错误码 `TALK_NOT_FOUND`(3001) / `TALK_ATTACHMENT_NOT_FOUND`(3002) / `TALK_CONTENT_RESTRICTED`(3003)；⑤前端 `apps/web/src/views/talk/`（指标卡 + 筛选 + 列表 + 新建/编辑抽屉 + 详情抽屉含附件上传下载删除）+ `api/talk.ts` + `api/dict.ts` + `locales/talk.ts` 三语 + 路由登记；⑥`prisma/seed-talk.ts` 演示数据 4 条（幂等）；⑦`scripts/smoke-talk-m2-01.ps1` **34 PASS**；⑧admin 浏览器实测通过（列表/统计同口径、关键字筛选联动统计、编辑保存回显、中越英三语切换、机密详情正文可见、审计日志 `talk` 模块 update/create/delete 留痕）。**遗留**：字典 `talk_type` 的 `labelEn` / `nameEn` 为空（seed 只写了 zh/vi，全局字典同病），导致英语界面类型列回退中文 → 另立任务处理。原验收标准：**验收标准**：①新表 `rec_talk` / `rec_talk_participant` / `rec_talk_attachment`（软删 + 审计字段 + 版本号，rule.md §5）；②`GET/POST/PATCH/DELETE /talks` + 列表分页筛选（员工、部门、类型、保密级别、日期区间、关键字），数据范围经 `DataScopeService` 强制拼装；③谈话类型取字典 `talk_type`，参与人支持多行（谈话人/参与人/记录人），附件上传下载走本地存储 + `sys_file`；④保密级别三档，`CONFIDENTIAL` 的正文与附件仅具备 `employee:sensitive:read` 或记录创建人/谈话人可见，其余返回 `contentRestricted` 摘要；⑤权限码 `talk:record:read/create/update/delete`，写操作带 `@Audit`；⑥前端 `/talks` 页面（指标卡 + 筛选 + 列表 + 新建/编辑抽屉 + 详情抽屉），中越英三语齐备；⑦冒烟脚本全 PASS，多角色浏览器实测通过
 - [ ] M2-02 谈话跟进事项（责任人、截止日期、逾期提醒）
 - [ ] M2-03 考核模板（指标、权重、评分区间）
 - [ ] M2-04 考核录入、复核、申诉
@@ -127,6 +127,8 @@
 | M1-07 | 技能矩阵看板（车间 × 技能 × 人数热力图） | ✅ 已完成：`GET /skill-board` 聚合接口 + `/skills` 第三页签热力图（双色阶口径、指标卡、合计行列、三语），冒烟 28 PASS，浏览器实测通过，待领导验收 |
 | M1-08 | 证书表单前端日期预校验 | ✅ 已完成：发证晚于到期时本地红字拦截并自动重算，浏览器实测通过，待领导验收 |
 | M1 | 里程碑推进 | 🔄 M1-01～M1-08 已全部交付（90%）；剩 M1-09 员工 360 B 段，依赖 M2/M3 的谈话、考核、考试模块落地 |
+| M2-01 | 谈话记录 | ✅ 已完成：`rec_talk` 三表 + `/talks` 六接口 + 附件上传下载 + 保密级别遮蔽 + `/talks` 页面三语，冒烟 34 PASS，admin 浏览器实测通过，待领导验收 |
+| M2 | 里程碑推进 | 🔄 M2-01 已交付（20%）；M2-02 谈话跟进事项为下一项（依赖 M2-01 主表，可直接开工） |
 
 ---
 
@@ -147,6 +149,8 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 2026-11-23 09:25 | M2-01 收工 | ①构建全绿：`pnpm build:shared` + `pnpm --filter @em/api build` + `pnpm --filter @em/web build` 退出码 0；②迁移 `20261123020629_talk_record_m2_01` 已应用，Prisma Client 6.19.3 重生成；③`scripts/smoke-talk-m2-01.ps1` **34 PASS / 0 FAIL**（列表字段口径、统计同口径、worker01 读写 403、机密正文与附件对无敏感权限账号置空、附件上传 201/下载内容一致/删除清零、mgr01 跨车间写 404、leader01 班组范围、乐观锁 409、软删后 404、审计留痕）；④admin 浏览器实测：指标卡 4/4/2/4 与列表同口径、关键字「纪律」筛选后统计同步降为 1、编辑保存并回显、中越英三语切换（越南语全量正确）、机密详情正文可见、审计日志可见 `talk` update/create/delete 记录；⑤发现缺陷：字典 `talk_type` 的 `labelEn`/`nameEn` 为 null（`prisma/seed.ts` 的 `DICT_SEEDS` 只写 zh/vi，所有字典同病），英语界面类型列回退中文 → 已记入建议任务；⑥角色侧以接口 403/404 结果 + 菜单权限机制（菜单来自后端 `/meta/menus` 按权限返回、路由 `registerMenuRoutes` 动态注册、按钮 `hasPermission` 控制）确认，mgr01/leader01/worker01 的界面替身行为无硬编码旁路 | 
+| 2026-11-23 09:06 | M2-01 开工登记 | 读 `task.md`/`rule.md`/`schema.prisma`/`docs/数据库设计.md`；确认谈话域已有权限码 4 条（`talk:record:*`）、错误码 `TALK_NOT_FOUND`(3001)、字典 `talk_type`、菜单路由 `/talks`，但 `rec_` 表与模块尚未建。口径确定：新表 `rec_talk` + `rec_talk_participant` + `rec_talk_attachment`（软删 + 版本号），数据范围由 `DataScopeService` 按员工部门拼装，保密级别三档（NORMAL/INTERNAL/CONFIDENTIAL），机密级正文与附件按 `employee:sensitive:read` 或创建人/谈话人放行 |
 | 2026-11-21 14:20 | 环境探测 | Node 24.22.2 / pnpm 10.6.5 / Docker 29.9.2（引擎未启动）/ 本机 3306 有 AppServ MySQL 8.0.17 |
 | 2026-11-21 14:22 | 确认开发库方案 | 采用 Docker 独立 MySQL（3307），不动现有 3306 实例 |
 | 2026-11-21 14:30 | 建立 monorepo 根配置 | package.json / pnpm-workspace.yaml / .gitignore ✅ |

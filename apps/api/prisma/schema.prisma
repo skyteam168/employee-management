@@ -59,15 +59,15 @@ model Dept {
   parent   Dept?   @relation("DeptTree", fields: [parentId], references: [id])
   children Dept[]  @relation("DeptTree")
 
-  code    String  @unique @db.VarChar(50)
-  nameZh  String  @db.VarChar(120)
-  nameVi  String  @db.VarChar(160)
-  nameEn  String? @db.VarChar(120)
-  type    DeptType
+  code      String   @unique @db.VarChar(50)
+  nameZh    String   @db.VarChar(120)
+  nameVi    String   @db.VarChar(160)
+  nameEn    String?  @db.VarChar(120)
+  type      DeptType
   /// 形如 /rootId/workshopId/，用于子树前缀查询（rule.md §4.3）
-  path    String  @db.VarChar(600)
-  level   Int     @default(1)
-  sortOrder Int   @default(0)
+  path      String   @db.VarChar(600)
+  level     Int      @default(1)
+  sortOrder Int      @default(0)
 
   leaderEmployeeId String? @db.Char(36)
   status           Int     @default(1)
@@ -85,10 +85,10 @@ model Dept {
 }
 
 model Position {
-  id     String @id @default(uuid()) @db.Char(36)
-  code   String @unique @db.VarChar(50)
-  nameZh String @db.VarChar(120)
-  nameVi String @db.VarChar(160)
+  id     String  @id @default(uuid()) @db.Char(36)
+  code   String  @unique @db.VarChar(50)
+  nameZh String  @db.VarChar(120)
+  nameVi String  @db.VarChar(160)
   nameEn String? @db.VarChar(120)
   deptId String? @db.Char(36)
   level  Int     @default(1)
@@ -97,7 +97,7 @@ model Position {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  employees Employee[] @relation("EmployeePosition")
+  employees         Employee[]      @relation("EmployeePosition")
   skillRequirements PositionSkill[]
 
   @@index([deptId])
@@ -244,15 +244,15 @@ model DictItem {
 }
 
 model FileObject {
-  id           String  @id @default(uuid()) @db.Char(36)
-  bucket       String  @db.VarChar(60) @default("local")
-  objectKey    String  @db.VarChar(255)
-  originalName String  @db.VarChar(255)
-  mimeType     String? @db.VarChar(120)
-  size         Int     @default(0)
-  sha256       String? @db.Char(64)
-  bizType      String? @db.VarChar(50)
-  uploadedBy   String? @db.Char(36)
+  id           String   @id @default(uuid()) @db.Char(36)
+  bucket       String   @default("local") @db.VarChar(60)
+  objectKey    String   @db.VarChar(255)
+  originalName String   @db.VarChar(255)
+  mimeType     String?  @db.VarChar(120)
+  size         Int      @default(0)
+  sha256       String?  @db.Char(64)
+  bizType      String?  @db.VarChar(50)
+  uploadedBy   String?  @db.Char(36)
   createdAt    DateTime @default(now())
 
   @@index([bizType])
@@ -260,21 +260,21 @@ model FileObject {
 }
 
 model AuditLog {
-  id         String  @id @default(uuid()) @db.Char(36)
-  traceId    String? @db.VarChar(64)
-  userId     String? @db.Char(36)
-  username   String? @db.VarChar(64)
-  module     String  @db.VarChar(50)
-  action     String  @db.VarChar(60)
-  targetType String? @db.VarChar(50)
-  targetId   String? @db.VarChar(64)
-  method     String? @db.VarChar(10)
-  path       String? @db.VarChar(255)
-  ip         String? @db.VarChar(64)
-  userAgent  String? @db.VarChar(255)
+  id         String   @id @default(uuid()) @db.Char(36)
+  traceId    String?  @db.VarChar(64)
+  userId     String?  @db.Char(36)
+  username   String?  @db.VarChar(64)
+  module     String   @db.VarChar(50)
+  action     String   @db.VarChar(60)
+  targetType String?  @db.VarChar(50)
+  targetId   String?  @db.VarChar(64)
+  method     String?  @db.VarChar(10)
+  path       String?  @db.VarChar(255)
+  ip         String?  @db.VarChar(64)
+  userAgent  String?  @db.VarChar(255)
   /// 变更摘要（已脱敏，不含敏感原文）
   payload    Json?
-  success    Boolean @default(true)
+  success    Boolean  @default(true)
   errorCode  Int?
   durationMs Int?
   createdAt  DateTime @default(now())
@@ -288,13 +288,13 @@ model AuditLog {
 // ===================== 员工主档 =====================
 
 model Employee {
-  id       String  @id @default(uuid()) @db.Char(36)
+  id         String @id @default(uuid()) @db.Char(36)
   /// 工号（业务唯一键）
   employeeNo String @unique @db.VarChar(40)
 
-  nameZh String? @db.VarChar(120)
-  nameVi String  @db.VarChar(160)
-  nameEn String? @db.VarChar(120)
+  nameZh           String? @db.VarChar(120)
+  nameVi           String  @db.VarChar(160)
+  nameEn           String? @db.VarChar(120)
   /// 去声调后的越南名，用于搜索排序
   nameViNormalized String? @db.VarChar(160)
   displayName      String  @db.VarChar(160)
@@ -311,8 +311,8 @@ model Employee {
   idIssuePlace  String?   @db.VarChar(200)
   maritalStatus String?   @db.VarChar(30)
 
-  deptId String @db.Char(36)
-  dept   Dept   @relation("EmployeeDept", fields: [deptId], references: [id])
+  deptId       String  @db.Char(36)
+  dept         Dept    @relation("EmployeeDept", fields: [deptId], references: [id])
   /// 冗余的三级归属，便于按车间/部门/班组统计与数据范围过滤
   workshopId   String? @db.Char(36)
   departmentId String? @db.Char(36)
@@ -361,6 +361,7 @@ model Employee {
   emergencies  EmployeeEmergency[]
   skills       EmployeeSkill[]
   certificates EmployeeCertificate[]
+  talks        TalkRecord[]
 
   @@index([deptId])
   @@index([workshopId])
@@ -374,50 +375,50 @@ model Employee {
 }
 
 model EmployeeEducation {
-  id         String   @id @default(uuid()) @db.Char(36)
-  employeeId String   @db.Char(36)
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  school     String   @db.VarChar(160)
-  major      String?  @db.VarChar(120)
-  degree     String?  @db.VarChar(60)
+  id         String    @id @default(uuid()) @db.Char(36)
+  employeeId String    @db.Char(36)
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  school     String    @db.VarChar(160)
+  major      String?   @db.VarChar(120)
+  degree     String?   @db.VarChar(60)
   startDate  DateTime? @db.Date
   endDate    DateTime? @db.Date
-  graduated  Boolean  @default(true)
-  remark     String?  @db.VarChar(255)
-  createdAt  DateTime @default(now())
+  graduated  Boolean   @default(true)
+  remark     String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now())
 
   @@index([employeeId])
   @@map("hr_employee_education")
 }
 
 model EmployeeContract {
-  id           String   @id @default(uuid()) @db.Char(36)
-  employeeId   String   @db.Char(36)
-  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  contractNo   String   @db.VarChar(60)
-  contractType String   @db.VarChar(40)
-  startDate    DateTime @db.Date
+  id           String    @id @default(uuid()) @db.Char(36)
+  employeeId   String    @db.Char(36)
+  employee     Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  contractNo   String    @db.VarChar(60)
+  contractType String    @db.VarChar(40)
+  startDate    DateTime  @db.Date
   endDate      DateTime? @db.Date
   signDate     DateTime? @db.Date
   /// ACTIVE / EXPIRED / TERMINATED
-  status       String   @db.VarChar(20) @default("ACTIVE")
-  remark       String?  @db.VarChar(255)
-  createdAt    DateTime @default(now())
+  status       String    @default("ACTIVE") @db.VarChar(20)
+  remark       String?   @db.VarChar(255)
+  createdAt    DateTime  @default(now())
 
   @@index([employeeId])
   @@map("hr_employee_contract")
 }
 
 model EmployeeTransfer {
-  id          String   @id @default(uuid()) @db.Char(36)
-  employeeId  String   @db.Char(36)
-  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  fromDeptId  String?  @db.Char(36)
-  toDeptId    String   @db.Char(36)
+  id           String   @id @default(uuid()) @db.Char(36)
+  employeeId   String   @db.Char(36)
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  fromDeptId   String?  @db.Char(36)
+  toDeptId     String   @db.Char(36)
   transferDate DateTime @db.Date
-  reason      String?  @db.VarChar(255)
-  remark      String?  @db.VarChar(255)
-  createdAt   DateTime @default(now())
+  reason       String?  @db.VarChar(255)
+  remark       String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
 
   @@index([employeeId])
   @@map("hr_employee_transfer")
@@ -440,19 +441,19 @@ model EmployeeEmergency {
 // ===================== 技能 =====================
 
 model Skill {
-  id        String  @id @default(uuid()) @db.Char(36)
-  code      String  @unique @db.VarChar(50)
-  nameZh    String  @db.VarChar(120)
-  nameVi    String  @db.VarChar(160)
-  nameEn    String? @db.VarChar(120)
-  category  String? @db.VarChar(60)
-  status    Int     @default(1)
+  id       String  @id @default(uuid()) @db.Char(36)
+  code     String  @unique @db.VarChar(50)
+  nameZh   String  @db.VarChar(120)
+  nameVi   String  @db.VarChar(160)
+  nameEn   String? @db.VarChar(120)
+  category String? @db.VarChar(60)
+  status   Int     @default(1)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  levels         SkillLevel[]
-  employeeSkills EmployeeSkill[]
+  levels               SkillLevel[]
+  employeeSkills       EmployeeSkill[]
   positionRequirements PositionSkill[]
 
   @@index([category])
@@ -460,12 +461,12 @@ model Skill {
 }
 
 model SkillLevel {
-  id      String @id @default(uuid()) @db.Char(36)
-  skillId String @db.Char(36)
-  skill   Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  id      String  @id @default(uuid()) @db.Char(36)
+  skillId String  @db.Char(36)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
   level   Int
-  descZh  String @db.VarChar(255)
-  descVi  String @db.VarChar(255)
+  descZh  String  @db.VarChar(255)
+  descVi  String  @db.VarChar(255)
   descEn  String? @db.VarChar(255)
 
   @@unique([skillId, level])
@@ -489,16 +490,16 @@ model PositionSkill {
 }
 
 model EmployeeSkill {
-  id         String   @id @default(uuid()) @db.Char(36)
-  employeeId String   @db.Char(36)
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  skillId    String   @db.Char(36)
-  skill      Skill    @relation(fields: [skillId], references: [id])
-  level      Int      @default(1)
+  id         String    @id @default(uuid()) @db.Char(36)
+  employeeId String    @db.Char(36)
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  skillId    String    @db.Char(36)
+  skill      Skill     @relation(fields: [skillId], references: [id])
+  level      Int       @default(1)
   assessedAt DateTime? @db.Date
-  assessedBy String?  @db.Char(36)
-  remark     String?  @db.VarChar(255)
-  updatedAt  DateTime @updatedAt
+  assessedBy String?   @db.Char(36)
+  remark     String?   @db.VarChar(255)
+  updatedAt  DateTime  @updatedAt
 
   @@unique([employeeId, skillId])
   @@index([skillId])
@@ -506,17 +507,17 @@ model EmployeeSkill {
 }
 
 model EmployeeCertificate {
-  id         String   @id @default(uuid()) @db.Char(36)
-  employeeId String   @db.Char(36)
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  certName   String   @db.VarChar(160)
-  certNo     String?  @db.VarChar(80)
-  issuer     String?  @db.VarChar(160)
+  id         String    @id @default(uuid()) @db.Char(36)
+  employeeId String    @db.Char(36)
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  certName   String    @db.VarChar(160)
+  certNo     String?   @db.VarChar(80)
+  issuer     String?   @db.VarChar(160)
   issueDate  DateTime? @db.Date
   expireDate DateTime? @db.Date
-  fileId     String?  @db.Char(36)
-  remark     String?  @db.VarChar(255)
-  createdAt  DateTime @default(now())
+  fileId     String?   @db.Char(36)
+  remark     String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now())
 
   @@index([employeeId])
   @@index([expireDate])
@@ -526,17 +527,17 @@ model EmployeeCertificate {
 // ===================== Agent / MCP 接入 =====================
 
 model AgentClient {
-  id               String   @id @default(uuid()) @db.Char(36)
-  clientId         String   @unique @db.VarChar(64)
-  clientSecretHash String   @db.VarChar(120)
-  name             String   @db.VarChar(120)
-  description      String?  @db.VarChar(255)
+  id               String    @id @default(uuid()) @db.Char(36)
+  clientId         String    @unique @db.VarChar(64)
+  clientSecretHash String    @db.VarChar(120)
+  name             String    @db.VarChar(120)
+  description      String?   @db.VarChar(255)
   /// 数据范围不得超过 owner（rule.md §10.3）
-  ownerUserId      String   @db.Char(36)
-  status           Int      @default(1)
+  ownerUserId      String    @db.Char(36)
+  status           Int       @default(1)
   lastUsedAt       DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   toolGrants AgentToolGrant[]
   callLogs   McpCallLog[]
@@ -546,36 +547,128 @@ model AgentClient {
 }
 
 model AgentToolGrant {
-  id            String      @id @default(uuid()) @db.Char(36)
-  agentClientId String      @db.Char(36)
-  agentClient   AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
-  toolName      String      @db.VarChar(80)
+  id                   String      @id @default(uuid()) @db.Char(36)
+  agentClientId        String      @db.Char(36)
+  agentClient          AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
+  toolName             String      @db.VarChar(80)
   /// READ / WRITE
-  mode          String      @db.VarChar(10) @default("READ")
-  allowSensitive Boolean    @default(false)
-  requiresConfirmation Boolean @default(false)
-  createdAt     DateTime    @default(now())
+  mode                 String      @default("READ") @db.VarChar(10)
+  allowSensitive       Boolean     @default(false)
+  requiresConfirmation Boolean     @default(false)
+  createdAt            DateTime    @default(now())
 
   @@unique([agentClientId, toolName])
   @@map("agent_tool_grant")
 }
 
 model McpCallLog {
-  id            String      @id @default(uuid()) @db.Char(36)
-  agentClientId String      @db.Char(36)
-  agentClient   AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
-  toolName      String      @db.VarChar(80)
+  id             String      @id @default(uuid()) @db.Char(36)
+  agentClientId  String      @db.Char(36)
+  agentClient    AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
+  toolName       String      @db.VarChar(80)
   /// 入参摘要（已脱敏）
   requestSummary Json?
-  resultCount   Int?
-  maskedFields  String?     @db.VarChar(255)
-  latencyMs     Int?
-  success       Boolean     @default(true)
-  errorCode     Int?
-  traceId       String?     @db.VarChar(64)
-  createdAt     DateTime    @default(now())
+  resultCount    Int?
+  maskedFields   String?     @db.VarChar(255)
+  latencyMs      Int?
+  success        Boolean     @default(true)
+  errorCode      Int?
+  traceId        String?     @db.VarChar(64)
+  createdAt      DateTime    @default(now())
 
   @@index([agentClientId, createdAt])
   @@index([toolName, createdAt])
   @@map("mcp_call_log")
+}
+
+// ===================== 谈话记录（M2-01） =====================
+
+/// 保密级别：普通 / 内部 / 机密。
+/// 机密（CONFIDENTIAL）的正文与附件仅对「具备 employee:sensitive:read」或「记录创建人 / 谈话人」开放，
+/// 其余账号只能看到日期、类型、主题等摘要字段（接口返回 contentRestricted=true）。
+enum TalkSecrecy {
+  NORMAL
+  INTERNAL
+  CONFIDENTIAL
+}
+
+/// 参与人角色：谈话人 / 参与人 / 记录人
+enum TalkParticipantRole {
+  TALKER
+  PARTICIPANT
+  RECORDER
+}
+
+model TalkRecord {
+  id         String   @id @default(uuid()) @db.Char(36)
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// 谈话日期（业务日期只到日精度）
+  talkAt  DateTime    @db.Date
+  /// 谈话类型：取字典 talk_type 的 itemKey（ONBOARD/ROUTINE/DISCIPLINE/EXIT/CARE）
+  type    String      @db.VarChar(30)
+  secrecy TalkSecrecy @default(NORMAL)
+  topic   String      @db.VarChar(255)
+  content String?     @db.Text
+
+  /// 谈话人（User）与姓名快照，避免账号改名后历史记录失真
+  talkerId   String? @db.Char(36)
+  talkerName String? @db.VarChar(64)
+
+  /// 员工部门快照：写入时取 Employee.deptId，作为数据范围过滤与历史回溯依据
+  deptId String? @db.Char(36)
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  participants TalkParticipant[]
+  attachments  TalkAttachment[]
+
+  @@index([employeeId, talkAt])
+  @@index([deptId])
+  @@index([talkAt])
+  @@index([type])
+  @@index([secrecy])
+  @@map("rec_talk")
+}
+
+model TalkParticipant {
+  id     String     @id @default(uuid()) @db.Char(36)
+  talkId String     @db.Char(36)
+  talk   TalkRecord @relation(fields: [talkId], references: [id], onDelete: Cascade)
+
+  role       TalkParticipantRole @default(PARTICIPANT)
+  /// 参与人姓名（外部人员也允许只填姓名）
+  name       String              @db.VarChar(64)
+  /// 若参与人是本厂员工 / 系统账号，记录对应 id 便于追溯
+  employeeId String?             @db.Char(36)
+  userId     String?             @db.Char(36)
+  sortOrder  Int                 @default(0)
+
+  @@index([talkId])
+  @@map("rec_talk_participant")
+}
+
+model TalkAttachment {
+  id     String     @id @default(uuid()) @db.Char(36)
+  talkId String     @db.Char(36)
+  talk   TalkRecord @relation(fields: [talkId], references: [id], onDelete: Cascade)
+
+  /// 指向 sys_file（FileObject）
+  fileId     String   @db.Char(36)
+  objectKey  String   @db.VarChar(255)
+  fileName   String   @db.VarChar(255)
+  mimeType   String?  @db.VarChar(120)
+  size       Int      @default(0)
+  uploadedBy String?  @db.Char(36)
+  createdAt  DateTime @default(now())
+
+  @@index([talkId])
+  @@map("rec_talk_attachment")
 }
