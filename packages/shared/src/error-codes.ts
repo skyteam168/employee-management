@@ -56,6 +56,9 @@ export const ERRORS = {
   EXAM_TASK_NOT_FOUND: { code: 4005, httpStatus: 404, messageZh: '考试任务不存在', messageVi: 'Không tìm thấy kỳ thi', messageEn: 'Exam task not found' },
   EXAM_TASK_CLOSED: { code: 4006, httpStatus: 409, messageZh: '考试已结束或未开始', messageVi: 'Kỳ thi đã đóng hoặc chưa bắt đầu', messageEn: 'Exam task closed' },
   EXAM_ATTEMPT_NOT_FOUND: { code: 4007, httpStatus: 404, messageZh: '作答记录不存在', messageVi: 'Không tìm thấy bài làm', messageEn: 'Attempt not found' },
+  EXAM_QUESTION_CODE_EXISTS: { code: 4008, httpStatus: 409, messageZh: '题目编号已存在', messageVi: 'Mã câu hỏi đã tồn tại', messageEn: 'Question code already exists' },
+  EXAM_QUESTION_OPTION_INVALID: { code: 4009, httpStatus: 400, messageZh: '选项或答案与题型不匹配（单选恰 1 个正确、多选至少 2 个、判断固定两项）', messageVi: 'Phương án hoặc đáp án không khớp loại câu hỏi', messageEn: 'Options or answer do not match the question type' },
+  EXAM_QUESTION_RUBRIC_INVALID: { code: 4010, httpStatus: 400, messageZh: '实操评分项分值合计必须等于题目分值且至少 1 项', messageVi: 'Tổng điểm tiêu chí thực hành phải bằng điểm câu hỏi', messageEn: 'Practical rubric total must equal the question score' },
 
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },

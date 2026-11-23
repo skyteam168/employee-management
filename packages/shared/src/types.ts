@@ -897,3 +897,85 @@ export interface AppraisalScoreInput {
   score: number;
   remark?: string;
 }
+
+// ===================== 题库（M3-01） =====================
+
+/**
+ * 题库：全厂共享配置（不参与数据范围裁剪）。
+ * 六类题型，答案口径见后端 service 校验：选择题用选项 isCorrect，填空题按空顺序，简答存参考答案，实操用评分表。
+ */
+export type ExamQuestionType =
+  | 'SINGLE_CHOICE'
+  | 'MULTIPLE_CHOICE'
+  | 'TRUE_FALSE'
+  | 'FILL_BLANK'
+  | 'SHORT_ANSWER'
+  | 'PRACTICAL';
+
+export interface ExamQuestionOptionItem {
+  id?: string;
+  /** 选项键 A/B/C…，同一题目内唯一 */
+  key: string;
+  textZh: string;
+  textVi: string;
+  textEn?: string | null;
+  isCorrect: boolean;
+  sortOrder: number;
+}
+
+export interface ExamQuestionRubricItem {
+  id?: string;
+  itemZh: string;
+  itemVi: string;
+  itemEn?: string | null;
+  /** 分项分值，同一题目合计必须等于题目分值 */
+  maxScore: number;
+  criteriaZh?: string | null;
+  criteriaVi?: string | null;
+  sortOrder: number;
+}
+
+export interface ExamQuestionListItem {
+  id: string;
+  code: string;
+  type: ExamQuestionType;
+  /** 题干原文（列表里由前端按当前语言截断展示） */
+  contentZh: string;
+  contentVi: string;
+  contentEn?: string | null;
+  /** 本题默认分值 */
+  score: number;
+  /** 选项数（非选择题为 0） */
+  optionCount: number;
+  /** 评分项数（非实操题为 0） */
+  rubricCount: number;
+  updatedAt: string;
+}
+
+export interface ExamQuestionDetail extends ExamQuestionListItem {
+  /** 填空题标准答案，按空顺序 */
+  fillAnswers: string[];
+  /** 简答题参考答案 */
+  answerZh?: string | null;
+  answerVi?: string | null;
+  analysisZh?: string | null;
+  analysisVi?: string | null;
+  remark?: string | null;
+  /** 乐观锁版本号 */
+  version: number;
+  options: ExamQuestionOptionItem[];
+  rubrics: ExamQuestionRubricItem[];
+}
+
+export interface ExamQuestionSummary {
+  /** 与列表同口径的总题数 */
+  total: number;
+  /** 各题型题数，六类齐全（无题为 0） */
+  byType: Record<ExamQuestionType, number>;
+  /** 实操题数 */
+  practical: number;
+  /** 评分项合计与题目分值不符的实操题数（数据体检，正常应为 0） */
+  rubricMismatch: number;
+  /** 平均默认分值，两位小数 */
+  avgScore: number;
+}

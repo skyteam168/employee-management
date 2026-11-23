@@ -6,6 +6,7 @@ import { DictModule } from '../../modules/dict/dict.module';
 import { EmployeeModule } from '../../modules/employee/employee.module';
 import { EmployeeSkillModule } from '../../modules/employee-skill/employee-skill.module';
 import { Employee360Module } from '../../modules/employee-360/employee-360.module';
+import { ExamModule } from '../../modules/exam/exam.module';
 import { RoleModule } from '../../modules/role/role.module';
 import { SkillBoardModule } from '../../modules/skill-board/skill-board.module';
 import { SkillModule } from '../../modules/skill/skill.module';
@@ -19,6 +20,7 @@ import { DeptController } from './dept.controller';
 import { DictController, DictItemController } from './dict.controller';
 import { EmployeeController } from './employee.controller';
 import { Employee360Controller } from './employee-360.controller';
+import { ExamQuestionController } from './exam-question.controller';
 import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
@@ -53,6 +55,7 @@ import { UserController } from './user.controller';
     Employee360Module,
     TalkModule,
     AppraisalModule,
+    ExamModule,
   ],
   controllers: [
     AuthController,
@@ -74,6 +77,7 @@ import { UserController } from './user.controller';
     TalkController,
     AppraisalTemplateController,
     AppraisalRecordController,
+    ExamQuestionController,
     AuditLogController,
     MetaController,
   ],

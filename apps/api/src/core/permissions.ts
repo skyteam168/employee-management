@@ -44,6 +44,11 @@ export const PERM = {
   APPRAISAL_RECORD_APPEAL: code('appraisal:record:appeal'),
   APPRAISAL_RECORD_DELETE: code('appraisal:record:delete'),
 
+  EXAM_QUESTION_READ: code('exam:question:read'),
+  EXAM_QUESTION_CREATE: code('exam:question:create'),
+  EXAM_QUESTION_UPDATE: code('exam:question:update'),
+  EXAM_QUESTION_DELETE: code('exam:question:delete'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),

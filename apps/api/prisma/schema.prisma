@@ -969,3 +969,104 @@ model AppraisalEvent {
   @@index([recordId, createdAt])
   @@map("rec_appraisal_event")
 }
+
+// ===================== 题库（M3-01） =====================
+
+/// 题型：单选 / 多选 / 判断 / 填空 / 简答 / 实操
+enum ExamQuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_BLANK
+  SHORT_ANSWER
+  PRACTICAL
+}
+
+/// 题目（M3-01）：全厂题库，不参与数据范围裁剪；中越双语必填、英语选填。
+/// 答案口径——选择题用选项 isCorrect 标记（单选恰好 1 个 / 多选 ≥2 个 / 判断固定两项恰 1 个），
+/// 填空题按空顺序存标准答案（`|` 分隔），简答题存参考答案，实操题用评分表（分项合计 = 题目分值）。
+model ExamQuestion {
+  id String @id @default(uuid()) @db.Char(36)
+  /// 题目编号（业务唯一键，形如 Q-2026-0001）
+  code String @unique @db.VarChar(32)
+
+  type ExamQuestionType
+
+  /// 题干（中越必填，英选填）
+  contentZh String  @db.Text
+  contentVi String  @db.Text
+  contentEn String? @db.Text
+
+  /// 填空题标准答案：按空顺序、以 `|` 分隔（前端按数组维护）
+  fillAnswers String? @db.Text
+  /// 简答题参考答案（中越）
+  answerZh String? @db.Text
+  answerVi String? @db.Text
+
+  /// 解析（中越，选填）
+  analysisZh String? @db.Text
+  analysisVi String? @db.Text
+
+  /// 本题默认分值（组卷时可按卷调整，见 M3-03）
+  score Decimal @default(5) @db.Decimal(6, 2)
+
+  remark String? @db.VarChar(500)
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  options ExamQuestionOption[]
+  rubrics ExamQuestionRubric[]
+
+  @@index([type])
+  @@index([deletedAt])
+  @@map("exam_question")
+}
+
+/// 选择题选项（单选 / 多选 / 判断）：判断题固定两项由服务端生成
+model ExamQuestionOption {
+  id         String       @id @default(uuid()) @db.Char(36)
+  questionId String       @db.Char(36)
+  question   ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  /// 选项键 A/B/C/D…（同一题目内唯一）
+  optionKey String @db.VarChar(8)
+
+  textZh String  @db.VarChar(500)
+  textVi String  @db.VarChar(500)
+  textEn String? @db.VarChar(500)
+
+  /// 是否为正确选项
+  isCorrect Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  @@unique([questionId, optionKey])
+  @@index([questionId])
+  @@map("exam_question_option")
+}
+
+/// 实操题评分表（M3-01）：评分项 + 分项分值 + 评分标准，分项分值合计必须等于题目分值
+model ExamQuestionRubric {
+  id         String       @id @default(uuid()) @db.Char(36)
+  questionId String       @db.Char(36)
+  question   ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  itemZh String  @db.VarChar(200)
+  itemVi String  @db.VarChar(200)
+  itemEn String? @db.VarChar(200)
+
+  maxScore Decimal @db.Decimal(6, 2)
+
+  criteriaZh String? @db.VarChar(500)
+  criteriaVi String? @db.VarChar(500)
+
+  sortOrder Int @default(0)
+
+  @@index([questionId])
+  @@map("exam_question_rubric")
+}
