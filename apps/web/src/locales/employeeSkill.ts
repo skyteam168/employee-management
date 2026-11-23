@@ -46,6 +46,7 @@ export const employeeSkillMessages = {
         issueDate: '发证日期',
         expireDate: '到期日期',
         expireHint: '不填表示长期有效',
+        expireBeforeIssue: '到期日期不能早于发证日期',
       },
       message: {
         saved: '已保存',
@@ -135,6 +136,7 @@ export const employeeSkillMessages = {
         issueDate: 'Ngày cấp',
         expireDate: 'Ngày hết hạn',
         expireHint: 'Để trống nếu không thời hạn',
+        expireBeforeIssue: 'Ngày hết hạn không được trước ngày cấp',
       },
       message: {
         saved: 'Đã lưu',
@@ -222,6 +224,7 @@ export const employeeSkillMessages = {
         issueDate: 'Issued on',
         expireDate: 'Expires on',
         expireHint: 'Leave empty for no expiry',
+        expireBeforeIssue: 'Expiry date cannot be earlier than the issue date',
       },
       message: {
         saved: 'Saved',

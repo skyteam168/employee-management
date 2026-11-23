@@ -429,3 +429,83 @@ export interface Employee360View {
   /** 聚合生成时间（ISO） */
   generatedAt: string;
 }
+
+// ===== 技能矩阵看板（M1-07）=====
+
+/** 看板单元格：1–5 级人数分布 + 持有人数 + 平均等级 */
+export interface SkillBoardCell {
+  /** 各级人数，长度固定 5：levelCounts[0] = 1 级人数 */
+  levelCounts: number[];
+  /** 持有人数（levelCounts 之和） */
+  holders: number;
+  /** 平均等级（保留两位小数）；无评定记录时为 null */
+  avgLevel: number | null;
+}
+
+/** 看板技能列（列头 + 全车间合计，用于排序与列合计行） */
+export interface SkillBoardSkillColumn {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  category?: string | null;
+  /** 所有车间合计持有人数 */
+  totalHolders: number;
+  /** 所有车间合计各级人数（长度 5） */
+  levelCounts: number[];
+}
+
+/** 看板车间行（行头 + 该车间单元格） */
+export interface SkillBoardWorkshopRow {
+  /** 车间 id；null 表示员工未挂车间的归集行 */
+  workshopId: string | null;
+  workshopCode?: string | null;
+  workshopNameZh: string;
+  workshopNameVi: string;
+  /** 该车间在数据范围内的在职员工数（覆盖率分母） */
+  employeeCount: number;
+  /** 其中至少有一条技能评定的员工数 */
+  assessedEmployeeCount: number;
+  /** 已评定人数占比（0–100，保留一位小数） */
+  coverageRate: number;
+  /** 存在技能缺口（已评定等级低于岗位应达等级）的员工数 */
+  gapEmployeeCount: number;
+  /** 与 skills 同序 */
+  cells: SkillBoardCell[];
+}
+
+/** 看板汇总 */
+export interface SkillBoardSummary {
+  /** 范围内在职员工数 */
+  employeeCount: number;
+  /** 有技能评定的员工数 */
+  assessedEmployeeCount: number;
+  /** 覆盖率 0–100（保留一位小数） */
+  coverageRate: number;
+  /** 技能列数 */
+  skillCount: number;
+  /** 评定记录条数 */
+  assessmentCount: number;
+  /** 存在技能缺口的员工数 */
+  gapEmployeeCount: number;
+  /** 车间行数（含「未归属车间」行） */
+  workshopCount: number;
+}
+
+/** 单元格着色口径：持有人数 / 平均等级 */
+export type SkillBoardMetric = 'HOLDERS' | 'AVG_LEVEL';
+
+/**
+ * 技能矩阵看板（GET /skill-board）。
+ * 统计口径：当前账号数据范围内的在职员工（试用 + 在职），按员工主档的车间归属（workshopId）聚合。
+ */
+export interface SkillBoardView {
+  summary: SkillBoardSummary;
+  /** 技能列，按分类 + 编码排序 */
+  skills: SkillBoardSkillColumn[];
+  /** 车间行，按车间排序 +（若有）未归属车间行置底 */
+  workshops: SkillBoardWorkshopRow[];
+  /** 统计生成日期 YYYY-MM-DD（前端展示口径用） */
+  generatedDate: string;
+}

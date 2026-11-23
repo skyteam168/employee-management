@@ -6,6 +6,7 @@ import { EmployeeModule } from '../../modules/employee/employee.module';
 import { EmployeeSkillModule } from '../../modules/employee-skill/employee-skill.module';
 import { Employee360Module } from '../../modules/employee-360/employee-360.module';
 import { RoleModule } from '../../modules/role/role.module';
+import { SkillBoardModule } from '../../modules/skill-board/skill-board.module';
 import { SkillModule } from '../../modules/skill/skill.module';
 import { UserModule } from '../../modules/user/user.module';
 import { AuditLogController } from './audit-log.controller';
@@ -25,6 +26,7 @@ import {
 } from './employee-skill.controller';
 import { MetaController } from './meta.controller';
 import { RoleController } from './role.controller';
+import { SkillBoardController } from './skill-board.controller';
 import { SkillController, SkillMatrixController } from './skill.controller';
 import { UserController } from './user.controller';
 
@@ -41,6 +43,7 @@ import { UserController } from './user.controller';
     EmployeeModule,
     DictModule,
     SkillModule,
+    SkillBoardModule,
     EmployeeSkillModule,
     Employee360Module,
   ],
@@ -57,6 +60,7 @@ import { UserController } from './user.controller';
     DictItemController,
     SkillController,
     SkillMatrixController,
+    SkillBoardController,
     EmployeeSkillController,
     EmployeeCertificateController,
     CertificateAlertController,

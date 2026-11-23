@@ -173,8 +173,28 @@ const certForm = reactive<CertificatePayload>({
 });
 const certRules: FormRules = {
   certName: [{ required: true, message: t('empSkill.form.certName'), trigger: 'blur' }],
+  expireDate: [{ validator: validateExpireDate, trigger: 'change' }],
 };
 const editingCert = ref<CertificateItem | null>(null);
+
+/** M1-08：发证日期晚于到期日期时本地拦截，不再等后端 400「参数校验失败」 */
+function validateExpireDate(
+  _rule: unknown,
+  value: string,
+  callback: (error?: Error) => void,
+): void {
+  if (!value || !certForm.issueDate) {
+    callback();
+    return;
+  }
+  // YYYY-MM-DD 字典序即时间序
+  callback(value < certForm.issueDate ? new Error(t('empSkill.form.expireBeforeIssue')) : undefined);
+}
+
+/** 改发证日期后重算到期日期的校验，否则先填到期、再改发证的顺序可以绕过 */
+function onIssueDateChange(): void {
+  if (certForm.expireDate) void certFormRef.value?.validateField('expireDate').catch(() => undefined);
+}
 
 function openCertForm(row?: CertificateItem): void {
   editingCert.value = row ?? null;
@@ -345,9 +365,15 @@ async function removeCert(row: CertificateItem): Promise<void> {
         <el-input v-model="certForm.issuer" maxlength="160" />
       </el-form-item>
       <el-form-item :label="t('empSkill.form.issueDate')">
-        <el-date-picker v-model="certForm.issueDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        <el-date-picker
+          v-model="certForm.issueDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          style="width: 100%"
+          @change="onIssueDateChange"
+        />
       </el-form-item>
-      <el-form-item :label="t('empSkill.form.expireDate')">
+      <el-form-item :label="t('empSkill.form.expireDate')" prop="expireDate">
         <el-date-picker v-model="certForm.expireDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
         <div class="form-hint">{{ t('empSkill.form.expireHint') }}</div>
       </el-form-item>

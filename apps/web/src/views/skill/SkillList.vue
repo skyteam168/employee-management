@@ -101,6 +101,10 @@
         <el-tab-pane :label="t('skill.tabs.matrix')" name="matrix" lazy>
           <SkillMatrixPanel :skills="skills" :can-write="canWrite" @saved="loadSkills" />
         </el-tab-pane>
+
+        <el-tab-pane :label="t('skill.tabs.board')" name="board" lazy>
+          <SkillBoardPanel />
+        </el-tab-pane>
       </el-tabs>
     </el-card>
 
@@ -116,6 +120,7 @@ import { useI18n } from 'vue-i18n';
 import type { SkillItem } from '@em/shared';
 import { skillApi } from '@/api/skill';
 import { useAuthStore } from '@/stores';
+import SkillBoardPanel from './SkillBoardPanel.vue';
 import SkillFormDialog from './SkillFormDialog.vue';
 import SkillLevelDialog from './SkillLevelDialog.vue';
 import SkillMatrixPanel from './SkillMatrixPanel.vue';
@@ -124,7 +129,7 @@ const { t } = useI18n();
 const authStore = useAuthStore();
 const canWrite = computed(() => authStore.hasPermission('employee:skill:update'));
 
-const activeTab = ref<'library' | 'matrix'>('library');
+const activeTab = ref<'library' | 'matrix' | 'board'>('library');
 const loading = ref(false);
 const skills = ref<SkillItem[]>([]);
 const categories = ref<string[]>([]);
