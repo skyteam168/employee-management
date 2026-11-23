@@ -76,7 +76,7 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'TEAM_LEADER', nameZh: '班组长', nameVi: 'Tổ trưởng', nameEn: 'Team Leader',
-    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'appraisal:record:read', 'appraisal:record:create', 'exam:task:read', 'exam:result:read', 'election:vote:cast'],
+    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'exam:task:read', 'exam:result:read', 'election:vote:cast'],
     scopes: [{ type: ScopeType.DEPT, code: 'TM010101' }],
   },
   {

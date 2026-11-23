@@ -355,13 +355,15 @@ model Employee {
 
   user User?
 
-  educations   EmployeeEducation[]
-  contracts    EmployeeContract[]
-  transfers    EmployeeTransfer[]
-  emergencies  EmployeeEmergency[]
-  skills       EmployeeSkill[]
-  certificates EmployeeCertificate[]
-  talks        TalkRecord[]
+  educations       EmployeeEducation[]
+  contracts        EmployeeContract[]
+  transfers        EmployeeTransfer[]
+  emergencies      EmployeeEmergency[]
+  skills           EmployeeSkill[]
+  certificates     EmployeeCertificate[]
+  talks            TalkRecord[]
+  /// 作为跟进事项责任人的谈话待办（M2-02）
+  followUpsAsOwner TalkFollowUp[]        @relation("TalkFollowUpOwner")
 
   @@index([deptId])
   @@index([workshopId])
@@ -629,6 +631,7 @@ model TalkRecord {
 
   participants TalkParticipant[]
   attachments  TalkAttachment[]
+  followUps    TalkFollowUp[]
 
   @@index([employeeId, talkAt])
   @@index([deptId])
@@ -671,4 +674,47 @@ model TalkAttachment {
 
   @@index([talkId])
   @@map("rec_talk_attachment")
+}
+
+/// 跟进事项状态：待办 / 已完成
+enum TalkFollowUpStatus {
+  PENDING
+  DONE
+}
+
+/// 谈话跟进事项（M2-02）：谈话记录下的待办，责任人 + 截止日期 + 逾期提醒。
+/// 数据范围继承所属谈话记录（员工任职部门），逾期与否由后端按 dueDate 与当天比较得出。
+model TalkFollowUp {
+  id     String     @id @default(uuid()) @db.Char(36)
+  talkId String     @db.Char(36)
+  talk   TalkRecord @relation(fields: [talkId], references: [id], onDelete: Cascade)
+
+  /// 事项描述
+  title String @db.VarChar(255)
+
+  /// 责任人（本厂员工）；外部或已离职责任人允许只留姓名快照
+  ownerId   String?   @db.Char(36)
+  owner     Employee? @relation("TalkFollowUpOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  ownerName String?   @db.VarChar(64)
+
+  /// 截止日期（业务日期只到日精度，rule.md §8）
+  dueDate DateTime @db.Date
+
+  status TalkFollowUpStatus @default(PENDING)
+  /// 完成时间（status=DONE 时写入；撤销完成时清空）
+  doneAt DateTime?
+  remark String?            @db.Text
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([talkId])
+  @@index([status, dueDate])
+  @@index([ownerId, status])
+  @@map("rec_talk_follow_up")
 }

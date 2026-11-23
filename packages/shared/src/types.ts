@@ -599,3 +599,59 @@ export interface TalkSummary {
 export interface TalkTypeLabelCount extends TalkTypeLabel {
   count: number;
 }
+
+// ===================== 谈话跟进事项（M2-02） =====================
+
+/** 跟进事项状态：待办 / 已完成 */
+export type TalkFollowUpStatus = 'PENDING' | 'DONE';
+
+/**
+ * 跟进事项（列表行与详情同结构）。
+ * 数据范围继承所属谈话记录；逾期口径统一由后端按 dueDate 与服务器当天（UTC 日精度）比较得出，
+ * 前端只做渲染，不再自行计算，避免前后端口径漂移。
+ */
+export interface TalkFollowUpItem {
+  id: string;
+  /** 所属谈话记录 */
+  talkId: string;
+  talkTopic: string;
+  /** 谈话日期 YYYY-MM-DD */
+  talkAt: string;
+  /** 被谈话员工 */
+  employeeId: string;
+  employeeNo: string;
+  employeeName: string;
+  deptId?: string | null;
+  deptNameZh?: string | null;
+  deptNameVi?: string | null;
+  /** 事项描述 */
+  title: string;
+  /** 责任人（本厂员工，可空） */
+  ownerId?: string | null;
+  ownerNo?: string | null;
+  ownerName?: string | null;
+  /** 截止日期 YYYY-MM-DD */
+  dueDate: string;
+  status: TalkFollowUpStatus;
+  /** 完成时间（ISO） */
+  doneAt?: string | null;
+  remark?: string | null;
+  /** 逾期天数：待办且已过截止日为 >0，其余为 0 */
+  overdueDays: number;
+  /** 距截止日剩余天数：当天为 0，已过期为负 */
+  daysLeft: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 跟进待办统计（与待办列表同口径，随筛选条件联动） */
+export interface TalkFollowUpSummary {
+  total: number;
+  pending: number;
+  /** 待办且已过截止日 */
+  overdue: number;
+  /** 待办且 7 天内到期（含当天） */
+  dueSoon: number;
+  done: number;
+}

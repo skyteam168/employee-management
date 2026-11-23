@@ -4,6 +4,9 @@ import type {
   PageResult,
   TalkAttachmentItem,
   TalkDetail,
+  TalkFollowUpItem,
+  TalkFollowUpStatus,
+  TalkFollowUpSummary,
   TalkListItem,
   TalkSecrecy,
   TalkSummary,
@@ -15,6 +18,16 @@ import type { RequestAuth } from '../../core/context/auth-context';
 import { DataScopeService } from '../../core/data-scope/data-scope.service';
 import { DictService } from '../dict/dict.service';
 import type { CreateTalkDto, TalkQueryDto, UpdateTalkDto } from './dto/talk.dto';
+import type {
+  CreateFollowUpDto,
+  FollowUpQueryDto,
+  UpdateFollowUpDto,
+} from './dto/talk-follow-up.dto';
+import {
+  TalkFollowUpRepository,
+  type FollowUpFilter,
+  type FollowUpRow,
+} from './talk-follow-up.repository';
 import {
   TalkRepository,
   type TalkDetailRow,
@@ -57,6 +70,7 @@ export class TalkService {
     private readonly dictService: DictService,
     private readonly dataScope: DataScopeService,
     private readonly storage: LocalStorageService,
+    private readonly followUps: TalkFollowUpRepository,
   ) {}
 
   async list(auth: RequestAuth, query: TalkQueryDto): Promise<PageResult<TalkListItem>> {
@@ -230,6 +244,133 @@ export class TalkService {
     return { ok: true };
   }
 
+  // ---------- 跟进事项（M2-02） ----------
+
+  /** 某条谈话记录下的跟进事项（详情抽屉） */
+  async listFollowUpsByTalk(auth: RequestAuth, talkId: string): Promise<TalkFollowUpItem[]> {
+    const talk = await this.repo.findDetail(talkId, auth.scope);
+    if (!talk) throw new BizException(ERRORS.TALK_NOT_FOUND, `talk ${talkId}`);
+    // 机密谈话的跟进事项与正文同口径：无内容权限者不可见
+    this.assertContentAccess(auth, talk);
+    const filter = this.followUpFilter(auth, { talkId });
+    const rows = await this.followUps.findManyByTalk(talkId, filter);
+    return rows.map((row) => this.toFollowUpItem(row, filter.today));
+  }
+
+  /** 跟进待办分页列表（跨谈话记录，可筛状态 / 逾期 / 责任人） */
+  async listFollowUps(
+    auth: RequestAuth,
+    query: FollowUpQueryDto,
+  ): Promise<PageResult<TalkFollowUpItem>> {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    const filter = this.followUpFilter(auth, query);
+    const { items, total } = await this.followUps.list(filter, page, pageSize);
+    return {
+      items: items.map((row) => this.toFollowUpItem(row, filter.today)),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  /** 跟进待办统计：与列表同 where，随筛选条件联动 */
+  async followUpSummary(auth: RequestAuth, query: FollowUpQueryDto): Promise<TalkFollowUpSummary> {
+    const filter = this.followUpFilter(auth, query);
+    return this.followUps.summary(filter);
+  }
+
+  async createFollowUp(
+    auth: RequestAuth,
+    talkId: string,
+    dto: CreateFollowUpDto,
+  ): Promise<TalkFollowUpItem> {
+    const talk = await this.repo.findDetail(talkId, auth.scope);
+    if (!talk) throw new BizException(ERRORS.TALK_NOT_FOUND, `talk ${talkId}`);
+    this.assertContentAccess(auth, talk);
+
+    const owner = dto.ownerId ? await this.assertFollowUpOwner(auth, dto.ownerId) : null;
+    const status: TalkFollowUpStatus = dto.status ?? 'PENDING';
+    const row = await this.followUps.create(
+      talkId,
+      {
+        title: dto.title.trim(),
+        ownerId: owner?.id ?? null,
+        ownerName: owner?.displayName ?? null,
+        dueDate: this.parseDate(dto.dueDate),
+        status,
+        doneAt: status === 'DONE' ? new Date() : null,
+        remark: dto.remark?.trim() || null,
+      },
+      { userId: auth.userId },
+    );
+    return this.toFollowUpItem(row, this.todayUtc());
+  }
+
+  async updateFollowUp(
+    auth: RequestAuth,
+    talkId: string,
+    id: string,
+    dto: UpdateFollowUpDto,
+  ): Promise<TalkFollowUpItem> {
+    const filter = this.followUpFilter(auth, { talkId });
+    const existing = await this.followUps.findOne(talkId, id, filter);
+    if (!existing) throw new BizException(ERRORS.TALK_FOLLOW_UP_NOT_FOUND, `follow-up ${id}`);
+    // 机密谈话遮蔽已在 findOne 的 where 里生效，这里再兜一层内容权限
+    this.assertContentAccess(auth, existing.talk);
+
+    const owner =
+      dto.ownerId === undefined
+        ? existing.ownerId
+          ? {
+              id: existing.ownerId,
+              displayName: existing.owner?.displayName ?? existing.ownerName ?? '',
+            }
+          : null
+        : dto.ownerId
+          ? await this.assertFollowUpOwner(auth, dto.ownerId)
+          : null;
+
+    const status: TalkFollowUpStatus = dto.status ?? (existing.status as TalkFollowUpStatus);
+    const doneAt = status === 'DONE' ? existing.doneAt ?? new Date() : null;
+
+    const count = await this.followUps.update(
+      talkId,
+      id,
+      dto.version,
+      {
+        title: dto.title?.trim() ?? existing.title,
+        ownerId: owner?.id ?? null,
+        ownerName: owner?.displayName || null,
+        dueDate: dto.dueDate ? this.parseDate(dto.dueDate) : existing.dueDate,
+        status,
+        doneAt,
+        remark: dto.remark === undefined ? existing.remark : dto.remark.trim() || null,
+      },
+      filter,
+      { userId: auth.userId },
+    );
+    if (count === 0) {
+      throw new BizException(
+        ERRORS.SYS_CONFLICT,
+        `follow-up ${id} update conflict (version ${dto.version})`,
+      );
+    }
+    const row = await this.followUps.findOne(talkId, id, filter);
+    if (!row) throw new BizException(ERRORS.TALK_FOLLOW_UP_NOT_FOUND, `follow-up ${id}`);
+    return this.toFollowUpItem(row, this.todayUtc());
+  }
+
+  async deleteFollowUp(auth: RequestAuth, talkId: string, id: string): Promise<{ ok: true }> {
+    const filter = this.followUpFilter(auth, { talkId });
+    const existing = await this.followUps.findOne(talkId, id, filter);
+    if (!existing) throw new BizException(ERRORS.TALK_FOLLOW_UP_NOT_FOUND, `follow-up ${id}`);
+    this.assertContentAccess(auth, existing.talk);
+    const count = await this.followUps.softDelete(talkId, id, filter, { userId: auth.userId });
+    if (count === 0) throw new BizException(ERRORS.TALK_FOLLOW_UP_NOT_FOUND, `follow-up ${id}`);
+    return { ok: true };
+  }
+
   // ---------- 内部 ----------
 
   private toFilter(auth: RequestAuth, query: TalkQueryDto): TalkListFilter {
@@ -287,7 +428,10 @@ export class TalkService {
     return row.createdBy === auth.userId || row.talkerId === auth.userId;
   }
 
-  private assertContentAccess(auth: RequestAuth, row: TalkDetailRow): void {
+  private assertContentAccess(
+    auth: RequestAuth,
+    row: { id: string; secrecy: string; createdBy: string | null; talkerId: string | null },
+  ): void {
     if (!this.canSeeContent(auth, this.canSensitive(auth), row)) {
       throw new BizException(ERRORS.TALK_CONTENT_RESTRICTED, `talk ${row.id} confidential`);
     }
@@ -418,5 +562,73 @@ export class TalkService {
 
   private formatDate(value: Date | null): string {
     return value ? value.toISOString().slice(0, 10) : '';
+  }
+
+  /** 跟进事项：把查询参数与账号上下文收成一个仓储 filter（逾期以 UTC 当天零点为界） */
+  private followUpFilter(
+    auth: RequestAuth,
+    query: Partial<FollowUpQueryDto> & { talkId?: string },
+  ): FollowUpFilter {
+    return {
+      talkId: query.talkId,
+      employeeId: query.employeeId,
+      ownerId: query.ownerId,
+      status: query.status,
+      overdue: query.overdue,
+      dueFrom: query.dueFrom ? this.parseDate(query.dueFrom) : undefined,
+      dueTo: query.dueTo ? new Date(this.parseDate(query.dueTo).getTime() + 86_399_999) : undefined,
+      keyword: query.keyword?.trim() || undefined,
+      today: this.todayUtc(),
+      scope: auth.scope,
+      viewer: { userId: auth.userId, canSensitive: this.canSensitive(auth) },
+    };
+  }
+
+  /** 服务器当天零点（UTC 日精度），逾期与剩余天数全部以它为基准 */
+  private todayUtc(): Date {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  }
+
+  private toFollowUpItem(row: FollowUpRow, today: Date): TalkFollowUpItem {
+    const employee = row.talk.employee;
+    const diffDays = Math.round((row.dueDate.getTime() - today.getTime()) / 86_400_000);
+    return {
+      id: row.id,
+      talkId: row.talkId,
+      talkTopic: row.talk.topic,
+      talkAt: this.formatDate(row.talk.talkAt),
+      employeeId: row.talk.employeeId,
+      employeeNo: employee?.employeeNo ?? '',
+      employeeName: employee?.displayName ?? '',
+      deptId: row.talk.deptId ?? employee?.deptId ?? null,
+      deptNameZh: employee?.dept?.nameZh ?? null,
+      deptNameVi: employee?.dept?.nameVi ?? null,
+      title: row.title,
+      ownerId: row.ownerId,
+      ownerNo: row.owner?.employeeNo ?? null,
+      ownerName: row.owner?.displayName ?? row.ownerName,
+      dueDate: this.formatDate(row.dueDate),
+      status: row.status as TalkFollowUpStatus,
+      doneAt: row.doneAt ? row.doneAt.toISOString() : null,
+      remark: row.remark,
+      overdueDays: row.status === 'PENDING' && diffDays < 0 ? -diffDays : 0,
+      daysLeft: diffDays,
+      version: row.version,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  /** 责任人必须是数据范围内员工；前端只能传 employeeId，范围由后端拼装 */
+  private async assertFollowUpOwner(
+    auth: RequestAuth,
+    employeeId: string,
+  ): Promise<{ id: string; displayName: string }> {
+    const employee = await this.repo.findEmployee(employeeId);
+    if (!employee || !this.dataScope.canAccessEmployee(auth.scope, employee.id, employee.deptId)) {
+      throw new BizException(ERRORS.EMP_NOT_FOUND, `owner ${employeeId}`);
+    }
+    return { id: employee.id, displayName: employee.displayName };
   }
 }

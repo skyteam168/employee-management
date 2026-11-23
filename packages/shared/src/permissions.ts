@@ -55,6 +55,8 @@ const ROWS: Row[] = [
   ['talk:record:create', '新增谈话记录', 'Tạo biên bản trao đổi', 'Create talk record', 'BUTTON', 201, 'talk:record:read'],
   ['talk:record:update', '编辑谈话记录', 'Sửa biên bản trao đổi', 'Update talk record', 'BUTTON', 202, 'talk:record:read'],
   ['talk:record:delete', '删除谈话记录', 'Xóa biên bản trao đổi', 'Delete talk record', 'BUTTON', 203, 'talk:record:read'],
+  ['talk:followup:read', '跟进待办查看', 'Xem việc cần theo dõi', 'View talk follow-ups', 'MENU', 204, 'talk:record:read', '/talk-follow-ups', 'task'],
+  ['talk:followup:update', '跟进事项维护', 'Cập nhật việc theo dõi', 'Update talk follow-ups', 'BUTTON', 205, 'talk:followup:read'],
 
   // ===== 车间考核 =====
   ['appraisal:template:read', '考核模板查看', 'Xem mẫu đánh giá', 'View appraisal templates', 'MENU', 300, undefined, '/appraisal/templates', 'task'],

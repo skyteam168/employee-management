@@ -15,13 +15,18 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import type { PageResult, TalkAttachmentItem, TalkDetail, TalkListItem, TalkSummary } from '@em/shared';
+import type { PageResult, TalkAttachmentItem, TalkDetail, TalkFollowUpItem, TalkFollowUpSummary, TalkListItem, TalkSummary } from '@em/shared';
 import { Audit } from '../../core/decorators/audit.decorator';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
 import { RequirePermissions } from '../../core/decorators/require-permissions.decorator';
 import type { RequestAuth } from '../../core/context/auth-context';
 import { PERM } from '../../core/permissions';
 import { CreateTalkDto, TalkQueryDto, UpdateTalkDto } from '../../modules/talk/dto/talk.dto';
+import {
+  CreateFollowUpDto,
+  FollowUpQueryDto,
+  UpdateFollowUpDto,
+} from '../../modules/talk/dto/talk-follow-up.dto';
 import { TALK_ATTACHMENT_MAX_SIZE, TalkService } from '../../modules/talk/talk.service';
 
 /**
@@ -72,6 +77,26 @@ export class TalkController {
       `attachment; filename="attachment"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
     );
     res.send(buffer);
+  }
+
+  @Get('follow-ups')
+  @RequirePermissions(PERM.TALK_FOLLOWUP_READ)
+  @ApiOperation({ summary: '跟进待办分页列表（可筛状态 / 逾期 / 责任人，口径与统计一致）' })
+  listFollowUps(
+    @Query() query: FollowUpQueryDto,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<PageResult<TalkFollowUpItem>> {
+    return this.talkService.listFollowUps(auth, query);
+  }
+
+  @Get('follow-ups/summary')
+  @RequirePermissions(PERM.TALK_FOLLOWUP_READ)
+  @ApiOperation({ summary: '跟进待办统计（待办 / 逾期 / 7 天内到期 / 已完成）' })
+  followUpSummary(
+    @Query() query: FollowUpQueryDto,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<TalkFollowUpSummary> {
+    return this.talkService.followUpSummary(auth, query);
   }
 
   @Get(':id')
@@ -147,5 +172,52 @@ export class TalkController {
     @CurrentUser() auth: RequestAuth,
   ): Promise<{ ok: true }> {
     return this.talkService.removeAttachment(auth, id, attachmentId);
+  }
+
+  @Get(':id/follow-ups')
+  @RequirePermissions(PERM.TALK_FOLLOWUP_READ)
+  @ApiOperation({ summary: '某条谈话记录下的跟进事项（机密谈话按内容权限管控）' })
+  listTalkFollowUps(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<TalkFollowUpItem[]> {
+    return this.talkService.listFollowUpsByTalk(auth, id);
+  }
+
+  @Post(':id/follow-ups')
+  @RequirePermissions(PERM.TALK_FOLLOWUP_UPDATE)
+  @Audit('talk', 'followup-create')
+  @ApiOperation({ summary: '新建跟进事项（责任人 + 截止日期）' })
+  createFollowUp(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateFollowUpDto,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<TalkFollowUpItem> {
+    return this.talkService.createFollowUp(auth, id, dto);
+  }
+
+  @Patch(':id/follow-ups/:followUpId')
+  @RequirePermissions(PERM.TALK_FOLLOWUP_UPDATE)
+  @Audit('talk', 'followup-update')
+  @ApiOperation({ summary: '编辑跟进事项 / 标记完成（乐观锁：传 version）' })
+  updateFollowUp(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('followUpId', new ParseUUIDPipe()) followUpId: string,
+    @Body() dto: UpdateFollowUpDto,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<TalkFollowUpItem> {
+    return this.talkService.updateFollowUp(auth, id, followUpId, dto);
+  }
+
+  @Delete(':id/follow-ups/:followUpId')
+  @RequirePermissions(PERM.TALK_FOLLOWUP_UPDATE)
+  @Audit('talk', 'followup-delete')
+  @ApiOperation({ summary: '删除跟进事项（软删除）' })
+  deleteFollowUp(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('followUpId', new ParseUUIDPipe()) followUpId: string,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<{ ok: true }> {
+    return this.talkService.deleteFollowUp(auth, id, followUpId);
   }
 }

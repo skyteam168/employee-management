@@ -3,6 +3,9 @@ import type {
   PageResult,
   TalkAttachmentItem,
   TalkDetail,
+  TalkFollowUpItem,
+  TalkFollowUpStatus,
+  TalkFollowUpSummary,
   TalkListItem,
   TalkParticipantRole,
   TalkSecrecy,
@@ -48,6 +51,33 @@ export interface TalkPayload {
   version?: number;
 }
 
+export interface TalkFollowUpQuery {
+  page?: number;
+  pageSize?: number;
+  talkId?: string;
+  /** 被谈话员工 */
+  employeeId?: string;
+  /** 责任人 */
+  ownerId?: string;
+  status?: TalkFollowUpStatus;
+  /** true 只看逾期，false 只看未逾期 */
+  overdue?: boolean;
+  /** YYYY-MM-DD */
+  dueFrom?: string;
+  dueTo?: string;
+  keyword?: string;
+}
+
+/** 新建/编辑跟进事项（日期 YYYY-MM-DD，编辑必传 version） */
+export interface TalkFollowUpPayload {
+  title: string;
+  ownerId?: string | null;
+  dueDate: string;
+  status?: TalkFollowUpStatus;
+  remark?: string;
+  version?: number;
+}
+
 export const talkApi = {
   list(query: TalkQuery): Promise<PageResult<TalkListItem>> {
     return http.get<PageResult<TalkListItem>>('/talks', { params: query });
@@ -86,5 +116,30 @@ export const talkApi = {
       params: { talkId },
       responseType: 'blob',
     });
+  },
+
+  // ---------- 跟进事项（M2-02） ----------
+
+  followUpList(query: TalkFollowUpQuery = {}): Promise<PageResult<TalkFollowUpItem>> {
+    return http.get<PageResult<TalkFollowUpItem>>('/talks/follow-ups', { params: query });
+  },
+  followUpSummary(query: TalkFollowUpQuery = {}): Promise<TalkFollowUpSummary> {
+    return http.get<TalkFollowUpSummary>('/talks/follow-ups/summary', { params: query });
+  },
+  followUpsByTalk(talkId: string): Promise<TalkFollowUpItem[]> {
+    return http.get<TalkFollowUpItem[]>(`/talks/${talkId}/follow-ups`);
+  },
+  createFollowUp(talkId: string, payload: TalkFollowUpPayload): Promise<TalkFollowUpItem> {
+    return http.post<TalkFollowUpItem>(`/talks/${talkId}/follow-ups`, payload);
+  },
+  updateFollowUp(
+    talkId: string,
+    followUpId: string,
+    payload: TalkFollowUpPayload,
+  ): Promise<TalkFollowUpItem> {
+    return http.patch<TalkFollowUpItem>(`/talks/${talkId}/follow-ups/${followUpId}`, payload);
+  },
+  deleteFollowUp(talkId: string, followUpId: string): Promise<{ ok: true }> {
+    return http.delete<{ ok: true }>(`/talks/${talkId}/follow-ups/${followUpId}`);
   },
 };

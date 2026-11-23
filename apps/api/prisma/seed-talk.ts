@@ -3,7 +3,7 @@
  * 用法：cd apps/api && npx tsx prisma/seed-talk.ts
  * 只用演示账号数据，不重置任何口令；生产环境不要执行。
  */
-import { PrismaClient, TalkParticipantRole, TalkSecrecy } from '@prisma/client';
+import { PrismaClient, TalkFollowUpStatus, TalkParticipantRole, TalkSecrecy } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -78,6 +78,48 @@ const TALK_SEEDS: TalkSeed[] = [
   },
 ];
 
+const FOLLOW_UP_SEEDS: Array<{
+  topic: string;
+  title: string;
+  ownerNo: string;
+  dueOffset: number;
+  status: TalkFollowUpStatus;
+  remark: string;
+}> = [
+  {
+    topic: '连续迟到纪律谈话',
+    title: '提交 11 月考勤改进承诺书',
+    ownerNo: 'NV0008',
+    dueOffset: -3,
+    status: 'PENDING',
+    remark: '人事复核后归档',
+  },
+  {
+    topic: '连续迟到纪律谈话',
+    title: '每周一到岗情况回访',
+    ownerNo: 'NV0006',
+    dueOffset: 3,
+    status: 'PENDING',
+    remark: '班组长口头回访并记录',
+  },
+  {
+    topic: '家庭情况关怀跟进',
+    title: '确认早班排班执行情况',
+    ownerNo: 'NV0007',
+    dueOffset: -1,
+    status: 'DONE',
+    remark: '已按新班次执行，无异常',
+  },
+  {
+    topic: '四季度例行沟通',
+    title: '安排裁片检验技能复训',
+    ownerNo: 'NV0001',
+    dueOffset: 6,
+    status: 'PENDING',
+    remark: '与培训中心对接排期',
+  },
+];
+
 async function main(): Promise<void> {
   let created = 0;
   let skipped = 0;
@@ -144,6 +186,50 @@ async function main(): Promise<void> {
   }
 
   console.log(`谈话记录演示数据：新建 ${created} 条，已存在跳过 ${skipped} 条`);
+
+  // ---- 跟进事项演示数据（M2-02），按「谈话主题 + 事项」幂等，截止日期相对今天 ----
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  let fuCreated = 0;
+  let fuSkipped = 0;
+  for (const fu of FOLLOW_UP_SEEDS) {
+    const talk = await prisma.talkRecord.findFirst({
+      where: { topic: fu.topic, deletedAt: null },
+      select: { id: true },
+    });
+    if (!talk) {
+      console.warn(`跳过跟进事项：谈话主题「${fu.topic}」不存在`);
+      continue;
+    }
+    const exists = await prisma.talkFollowUp.findFirst({
+      where: { talkId: talk.id, title: fu.title },
+      select: { id: true },
+    });
+    if (exists) {
+      fuSkipped += 1;
+      continue;
+    }
+    const owner = await prisma.employee.findFirst({
+      where: { employeeNo: fu.ownerNo, deletedAt: null },
+      select: { id: true, displayName: true },
+    });
+    const dueDate = new Date(today);
+    dueDate.setUTCDate(dueDate.getUTCDate() + fu.dueOffset);
+    await prisma.talkFollowUp.create({
+      data: {
+        talkId: talk.id,
+        title: fu.title,
+        ownerId: owner?.id ?? null,
+        ownerName: owner?.displayName ?? null,
+        dueDate,
+        status: fu.status,
+        doneAt: fu.status === 'DONE' ? new Date() : null,
+        remark: fu.remark,
+      },
+    });
+    fuCreated += 1;
+  }
+  console.log(`跟进事项演示数据：新建 ${fuCreated} 条，已存在跳过 ${fuSkipped} 条`);
 }
 
 main()

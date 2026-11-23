@@ -32,6 +32,8 @@ export const PERM = {
   TALK_CREATE: code('talk:record:create'),
   TALK_UPDATE: code('talk:record:update'),
   TALK_DELETE: code('talk:record:delete'),
+  TALK_FOLLOWUP_READ: code('talk:followup:read'),
+  TALK_FOLLOWUP_UPDATE: code('talk:followup:update'),
 
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),

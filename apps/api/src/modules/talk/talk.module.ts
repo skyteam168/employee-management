@@ -3,6 +3,7 @@ import { LocalStorageService } from '../../common/storage/local-storage.service'
 import { DataScopeService } from '../../core/data-scope/data-scope.service';
 import { DictModule } from '../dict/dict.module';
 import { TalkRepository } from './talk.repository';
+import { TalkFollowUpRepository } from './talk-follow-up.repository';
 import { TalkService } from './talk.service';
 
 /**
@@ -11,7 +12,7 @@ import { TalkService } from './talk.service';
  */
 @Module({
   imports: [DictModule],
-  providers: [DataScopeService, LocalStorageService, TalkRepository, TalkService],
+  providers: [DataScopeService, LocalStorageService, TalkRepository, TalkFollowUpRepository, TalkService],
   exports: [TalkService],
 })
 export class TalkModule {}
