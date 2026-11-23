@@ -1,6 +1,7 @@
 <!--
   题库列表（M3-01）
   - 指标卡与列表同口径：后端同一个 where（关键字 + 题型），指标随筛选联动；
+  - 指标卡副标题各讲本卡口径：实操题卡显示实操题平均分值，评分表异常卡仅在异常时给提示；
   - 六类题型在列表里用标签区分，题干中越双语同时展示（考场按当前语言取用）；
   - 新增/编辑走右侧抽屉，按题型动态呈现选项 / 填空答案 / 参考答案 / 实操评分表。
 -->
@@ -235,16 +236,18 @@ const metricCards = computed(() => {
       key: 'practical',
       label: t('exam.question.metric.practical'),
       value: data ? String(data.practical) : '—',
-      hint: data ? `${t('exam.question.metric.avgScore')} ${data.avgScore}` : '',
+      // 副标题只讲本卡口径：当前筛选范围内实操题的平均分值（不再复用全库均分，避免与相邻卡同值重复）
+      hint: data && data.practical > 0
+        ? `${t('exam.question.metric.avgPracticalScore')} ${data.avgPracticalScore}`
+        : '',
       tone: '',
     },
     {
       key: 'mismatch',
       label: t('exam.question.metric.mismatch'),
       value: data ? String(data.rubricMismatch) : '—',
-      hint: data && data.rubricMismatch > 0
-        ? t('exam.question.form.rubric.mismatch')
-        : `${t('exam.question.metric.avgScore')} ${data?.avgScore ?? '—'}`,
+      // 无异常时不回退显示全库均分：那会与实操题卡副标题重复
+      hint: data && data.rubricMismatch > 0 ? t('exam.question.form.rubric.mismatch') : '',
       tone: data && data.rubricMismatch > 0 ? 'is-warn' : '',
     },
   ];

@@ -14,6 +14,7 @@ export const examMessages = {
           practical: '实操题',
           mismatch: '评分表异常',
           avgScore: '平均分值',
+          avgPracticalScore: '实操题平均分值',
         },
         filter: {
           keyword: '编号 / 题干关键字',
@@ -126,6 +127,7 @@ export const examMessages = {
           practical: 'Câu thực hành',
           mismatch: 'Bảng điểm bất thường',
           avgScore: 'Điểm trung bình',
+          avgPracticalScore: 'Điểm trung bình câu thực hành',
         },
         filter: {
           keyword: 'Mã / từ khóa nội dung',
@@ -238,6 +240,7 @@ export const examMessages = {
           practical: 'Practical questions',
           mismatch: 'Rubric anomalies',
           avgScore: 'Average score',
+          avgPracticalScore: 'Practical avg score',
         },
         filter: {
           keyword: 'Code / content keyword',

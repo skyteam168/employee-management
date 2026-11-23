@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-23 11:16 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-23 11:26 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -90,6 +90,7 @@
 - [ ] M3-05 作答端（PC + 平板 H5）、断线续答
 - [ ] M3-06 客观题自动判分、主观题人工阅卷
 - [ ] M3-07 防作弊（切屏记录、题目乱序、选项乱序）
+- [x] M3-08 题库「实操题」指标卡副标题修正 —— ✅ **2026-11-23 11:26 完成**（11:20 开工登记，来源：M3-01 点验记录的 P3 待改进项）。**问题**：`ExamQuestionList.vue` 实操题卡副标题复用全库 `avgScore`，无筛选时与相邻「评分表异常」卡同值（均 10.56），信息重复。**交付**：①`ExamQuestionSummary` 增 `avgPracticalScore`（与列表同一个 where，只统 `type=PRACTICAL` 的默认分值均值，两位小数），repository/service 逐层透传；②实操题卡副标题改「实操题平均分值 25」，筛选范围内无实操题时留空；③「评分表异常」卡无异常时不再回退显示全库均分（留空），两卡彻底不重复；④三语词条新增 `exam.question.metric.avgPracticalScore`（实操题平均分值 / Điểm trung bình câu thực hành / Practical avg score）；⑤**顺带修正同类缺陷**：原 `summary` 把 `type` 覆盖在 `where` 之后，题型筛选为非实操类时 `rubricMismatch` / 实操均分仍按全库实操题算（`type=SINGLE_CHOICE` 下实操均分误返 25），现改为筛选非实操题型时实操集合置空。**验证**：`@em/shared` / `@em/api`（nest build）/ `@em/web`（vue-tsc + build）全绿；接口复验三条筛选——无筛选 `avgPracticalScore=25`、`type=PRACTICAL` 25、`type=SINGLE_CHOICE` 0（`practical=0`）；前端构建产物已含新分支，界面目视复验待领导登录后进行。**产出路径**：`packages/shared/src/types.ts`、`apps/api/src/modules/exam/exam-question.repository.ts`、`exam-question.service.ts`、`apps/web/src/views/exam/ExamQuestionList.vue`、`apps/web/src/locales/exam.ts`
 
 ## M4 · 统计分析与班组长评选（未开始）
 
@@ -136,6 +137,7 @@
 | M2-05 | 考核结果与员工档案联动 | ✅ **2026-11-23 10:44 完成**（10:36 开工登记）。**交付**：①`GET /appraisals/latest?employeeIds=` 批量取每个员工最近一次考核结果（≤50 个 id、越权静默不返回）；②员工 360 考核块接真数据（仅 APPROVED/APPEALING、最近 5 条、`total` 为结果总数、无权限`FORBIDDEN`）；③员工列表「最近考核」列（无权限隐藏）与考核详情「查看 360」入口（无档案权限隐藏）；④`scripts/smoke-appraisal-link-m2-05.ps1` **30 PASS / 0 FAIL**，`@em/web type-check` + `build` 全绿，admin 浏览器实测通过（含中越双语），待领导验收 |
 | M2 | 里程碑推进 | 🔄 M2-01、M2-02、M2-03、M2-04、M2-05、M2-06 已全部交付（M2 进度 100%），待领导验收 |
 | M3-01 | 题库（六题型 + 实操评分表） | ✅ **2026-11-23 11:05 完成**（10:52 开工登记）：三表迁移 + `/exam-questions` 六接口 + `/exam/questions` 页 + 9 道演示题 + 冒烟 36 PASS；**11:16 admin 浏览器界面点验通过**（列表/关键字筛选/新增抽屉/单选与实操编辑抽屉/删除二次确认/三语切换），待领导验收；下一步 M3-02 知识点/难度/审核发布 |
+| M3-08 | 题库实操题指标卡副标题修正 | ✅ 2026-11-23 11:26 完成：stats 增 `avgPracticalScore`（实操题均分），实操题卡副标题改显该题型均分、「评分表异常」卡无异常时留空；顺带修正题型筛选非实操类时实操统计越界的缺陷；shared/api/web 构建全绿，待领导验收 |
 
 ---
 
@@ -156,6 +158,8 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 2026-11-23 11:20 | M3-08 开工登记 | 按 task.md 规则登记开工（来源：M3-01 点验记录的 P3 待改进项）：实操题指标卡副标题复用全库 `avgScore`，无筛选时与「评分表异常」卡同值重复。口径：①`/exam-questions/stats` 增 `avgPracticalScore`，与列表同一个 where，只统计 `type=PRACTICAL` 的默认分值均值、两位小数；②前端实操题卡副标题改「实操题平均分值 X」，范围内无实操题留空；③「评分表异常」卡无异常时不再回退显示全库均分。改造面：`shared/types.ts`、`exam-question.repository.ts`、`exam-question.service.ts`、`ExamQuestionList.vue`、`locales/exam.ts`，无新增迁移与接口路径 |
+| 2026-11-23 11:26 | M3-08 收工 | 接口层复验：无筛选 `total=9 practical=2 mismatch=0 avgScore=10.56 avgPracticalScore=25`；`type=PRACTICAL` 时 25；`type=SINGLE_CHOICE` 时 `practical=0 avgPracticalScore=0`（修正前误返 25）。另修正 repository 里 `where` 被 `type` 覆盖导致 `rubricMismatch` 也受题型筛选影响的问题。构建：`@em/shared` / `@em/api` / `@em/web`（vue-tsc + build）全绿。注：`@em/api build` 会覆写 start:dev 的 `dist/main`，已停旧进程后重新拉起（t289，已启动于 3200）；界面目视复验待领导登录后进行 |
 | 2026-11-23 11:16 | M3-01 浏览器界面验收 | admin 登录后实测 `/exam/questions`：①列表 9 条，指标卡与列表同口径（总数 9 / 选择题 5（单选 2·多选 2·判断 1）/ 实操 2 / 评分表异常 0 / 平均分值 10.56）；②关键字「点检」筛选降为 1 条且指标卡同步（符合页面注释「指标卡与列表共用一个筛选条件」的刻意设计），重置恢复 9 条；③新增抽屉：默认单选 4 选项 A 为正确、分值 5、题干中越必填英语选填，编号框 `Q-2026-0001` 为写死示例占位（非默认值，不会误重号）；④Q-2026-0001 编辑抽屉回填完整（题干三语、4 选项中越、A 正确、解析中越）；⑤Q-2026-0009 实操编辑抽屉回填 4 个评分项 10+8+7+5=30 且提示「评分项合计 30 / 题目分值 30」，把末项改成 9 后提示实时变 34 且保存被前端硬拦；⑥删除弹二次确认（含编号与「删除后不再出现在列表中」），取消后数据仍 9 条、`updatedAt` 未变；⑦切越南语后菜单/标题/表头/按钮/卡片全部为越语词条，切回中文正常。**限制**：`el-select`（题型下拉、切换题型）在 AI 浏览器点不到弹层，改用接口补验——六种题型 `list.total` 与 `stats.total` 逐类一致（单选 2 / 多选 2 / 判断 1 / 填空 1 / 简答 1 / 实操 2，合计 9），实操类筛选下 `avgScore=25` 证明统计随筛选范围走。**待改进（P3，不影响验收）**：实操题指标卡副标题复用全库 `avgScore`，无筛选时与相邻「评分表异常」卡同值（均 10.56），信息重复；建议改为该题型平均分值或不显示。 |
 | 2026-11-23 11:05 | M3-01 收工 | ①迁移 `20261123034920_exam_question_m3_01` 已应用并 `prisma generate`；②后端 `modules/exam/` + `adapters/http/exam-question.controller.ts` 注册进 `http.module.ts`，`@em/shared` 与 `@em/api` 构建通过；③新增错误码 4010（评分表不符）、4011（题目不存在），避开既有 4001 重复键；④前端 `api/exam.ts` + `locales/exam.ts`（三语齐全并挂 `locales/index.ts`）+ `views/exam/ExamQuestionList.vue`、`ExamQuestionFormDrawer.vue` + `view-registry.ts` 登记 `/exam/questions`，`vue-tsc` 与 `vite build` 通过；⑤演示题 9 道导入成功；⑥冒烟 `scripts/smoke-exam-question-m3-01.ps1` 36 PASS（分页/筛选、统计同口径、六题型详情结构、五个错误码、乐观锁 409、软删后 404、越权 403、未登录 401）。踩坑：`groupBy` 的 `_count` 联合类型需先判 `typeof === 'object'` 再取 `_all`；PowerShell 5.1 读无 BOM 脚本会吃掉中文引号，冒烟脚本一律写 UTF-8 BOM |
 | 2026-11-23 10:52 | M3-01 开工登记 | 按 task.md 规则登记开工：读 `rule.md` 与 M2 考核口径、`shared/permissions.ts` 的 `exam:question:read/create/update/delete/review`（401–404，路由 `/exam/questions`）。口径：①题库全厂共享、不裁数据范围（exam 模块不注入 `DataScopeService`，范围裁剪留到组卷/下发 M3-03/M3-04）；②六题型单选/多选/判断/填空/简答/实操，答案分别落选项 `isCorrect`、填空答案按空顺序、简答中越参考答案、实操评分表；③实操评分项合计必须等于题目分值且 ≥1 项；④中越双语必填、英语选填；⑤知识点/难度/审核发布留给 M3-02。改造面：迁移三表 + shared 类型与错误码 + `modules/exam` + `exam-question.controller.ts` + 前端 `api/exam.ts` / `locales/exam.ts` / `views/exam/*` + 路由与词条注册 + 演示数据 + 冒烟脚本 |

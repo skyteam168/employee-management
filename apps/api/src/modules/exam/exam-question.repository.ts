@@ -89,6 +89,7 @@ export interface QuestionSummaryRaw {
   practical: number;
   rubricMismatch: number;
   avgScore: number;
+  avgPracticalScore: number;
 }
 
 const emptyByType = (): Record<ExamQuestionType, number> => ({
@@ -126,7 +127,7 @@ export class ExamQuestionRepository {
   /** 统计与列表同口径（同一个 where）：题型分布 + 实操评分表体检 */
   async summary(filter: QuestionFilter): Promise<QuestionSummaryRaw> {
     const where = buildWhere(filter);
-    const [grouped, total, aggregate, practicalRows] = await this.prisma.$transaction([
+    const [grouped, total, aggregate] = await this.prisma.$transaction([
       this.prisma.examQuestion.groupBy({
         by: ['type'],
         where,
@@ -135,11 +136,16 @@ export class ExamQuestionRepository {
       }),
       this.prisma.examQuestion.count({ where }),
       this.prisma.examQuestion.aggregate({ where, _avg: { score: true } }),
-      this.prisma.examQuestion.findMany({
-        where: { ...where, type: ExamQuestionType.PRACTICAL },
-        select: { score: true, rubrics: { select: { maxScore: true } } },
-      }),
     ]);
+
+    // 题型筛锁定到非实操题型时，实操题集合应为空；不判空会导致均分/异常数跑出筛选范围
+    const practicalRows: Array<{ score: unknown; rubrics: Array<{ maxScore: unknown }> }> =
+      filter.type && filter.type !== ExamQuestionType.PRACTICAL
+        ? []
+        : await this.prisma.examQuestion.findMany({
+            where: { ...where, type: ExamQuestionType.PRACTICAL },
+            select: { score: true, rubrics: { select: { maxScore: true } } },
+          });
 
     const byType = emptyByType();
     for (const row of grouped) {
@@ -156,12 +162,17 @@ export class ExamQuestionRepository {
     }).length;
 
     const avg = aggregate._avg.score ? Number(aggregate._avg.score) : 0;
+    // 实操题均分：只取题型为实操的题目，供指标卡副标题使用（避免与全库均分重复）
+    const practicalAvg = practicalRows.length
+      ? practicalRows.reduce((acc, row) => acc + Number(row.score), 0) / practicalRows.length
+      : 0;
     return {
       total,
       byType,
       practical: byType.PRACTICAL,
       rubricMismatch,
       avgScore: Number(avg.toFixed(2)),
+      avgPracticalScore: Number(practicalAvg.toFixed(2)),
     };
   }
 

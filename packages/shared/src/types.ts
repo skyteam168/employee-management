@@ -978,4 +978,6 @@ export interface ExamQuestionSummary {
   rubricMismatch: number;
   /** 平均默认分值，两位小数 */
   avgScore: number;
+  /** 当前筛选范围内实操题的平均默认分值，两位小数；无实操题为 0 */
+  avgPracticalScore: number;
 }

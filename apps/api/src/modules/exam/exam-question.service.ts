@@ -70,6 +70,7 @@ export class ExamQuestionService {
       practical: raw.practical,
       rubricMismatch: raw.rubricMismatch,
       avgScore: raw.avgScore,
+      avgPracticalScore: raw.avgPracticalScore,
     };
   }
 
