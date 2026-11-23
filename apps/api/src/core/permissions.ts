@@ -1,0 +1,40 @@
+import { PERMISSION_CODES } from '@em/shared';
+
+/**
+ * 权限码常量（rule.md §4.2）。
+ * 这里出现的每个码都在启动时与 @em/shared 对照，拼错会立刻启动失败，
+ * 业务代码禁止再写裸字符串。
+ */
+function code(value: string): string {
+  if (!PERMISSION_CODES.includes(value)) {
+    // 启动期契约校验，非业务异常，直接中断进程以免带病运行
+    throw new Error(`未在 @em/shared 定义的权限码: ${value}`);
+  }
+  return value;
+}
+
+export const PERM = {
+  EMPLOYEE_READ: code('employee:profile:read'),
+  EMPLOYEE_CREATE: code('employee:profile:create'),
+  EMPLOYEE_UPDATE: code('employee:profile:update'),
+  EMPLOYEE_DELETE: code('employee:profile:delete'),
+  EMPLOYEE_IMPORT: code('employee:profile:import'),
+  EMPLOYEE_EXPORT: code('employee:profile:export'),
+  EMPLOYEE_SENSITIVE_READ: code('employee:sensitive:read'),
+
+  USER_READ: code('system:user:read'),
+  USER_CREATE: code('system:user:create'),
+  USER_UPDATE: code('system:user:update'),
+  USER_RESET_PASSWORD: code('system:user:reset-password'),
+
+  ROLE_READ: code('system:role:read'),
+  ROLE_MANAGE: code('system:role:manage'),
+
+  DEPT_READ: code('system:dept:read'),
+  DEPT_MANAGE: code('system:dept:manage'),
+
+  DICT_READ: code('system:dict:read'),
+  DICT_MANAGE: code('system:dict:manage'),
+
+  AUDIT_READ: code('system:audit:read'),
+} as const;

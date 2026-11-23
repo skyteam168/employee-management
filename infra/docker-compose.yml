@@ -1,0 +1,41 @@
+# Local development stack for employee-manager
+# MySQL: host port 3308 (the existing MySQL on 3306 and restaurant-mysql on 3307 are left untouched)
+# No secret literals here on purpose: the MySQL entrypoint generates a random root password
+# and prints it to the container log; infra/setup-db.ps1 creates the application account.
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: em-mysql
+    restart: unless-stopped
+    ports:
+      - "3308:3306"
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: employee_manager
+      TZ: Asia/Ho_Chi_Minh
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+07:00
+      - --lower_case_table_names=0
+    volumes:
+      - em_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: em-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - em_redis_data:/data
+
+volumes:
+  em_mysql_data:
+  em_redis_data:

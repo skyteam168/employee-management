@@ -1,0 +1,84 @@
+/** 语言与国家列表 + vue-i18n 实例（rule.md §7.5 / §8）。 */
+import { createI18n } from 'vue-i18n';
+import type { AppLocale } from '@em/shared';
+import elementEn from 'element-plus/es/locale/lang/en';
+import elementVi from 'element-plus/es/locale/lang/vi';
+import elementZh from 'element-plus/es/locale/lang/zh-cn';
+import enUS from './en-US';
+import viVN from './vi-VN';
+import zhCN from './zh-CN';
+import employeeMessages from './employee';
+import deptMessages from './dept';
+import userMessages from './user';
+import roleMessages from './role';
+import auditMessages from './audit';
+
+export const LOCALE_STORAGE_KEY = 'em.locale';
+
+export const SUPPORTED_LOCALES: { value: AppLocale; label: string; short: string }[] = [
+  { value: 'zh-CN', label: '简体中文', short: '中' },
+  { value: 'vi-VN', label: 'Tiếng Việt', short: 'VI' },
+  { value: 'en-US', label: 'English', short: 'EN' },
+];
+
+/** 默认取浏览器语言，其次中文（rule.md §8） */
+export function detectLocale(): AppLocale {
+  const saved = localStorage.getItem(LOCALE_STORAGE_KEY) as AppLocale | null;
+  if (saved && SUPPORTED_LOCALES.some((item) => item.value === saved)) return saved;
+  const nav = (navigator.language || 'zh-CN').toLowerCase();
+  if (nav.startsWith('vi')) return 'vi-VN';
+  if (nav.startsWith('en')) return 'en-US';
+  return 'zh-CN';
+}
+
+export const i18n = createI18n({
+  legacy: false,
+  globalInjection: true,
+  locale: detectLocale(),
+  fallbackLocale: 'zh-CN',
+  messages: {
+    'zh-CN': {
+      ...zhCN,
+      ...employeeMessages['zh-CN'],
+      ...deptMessages['zh-CN'],
+      ...roleMessages['zh-CN'],
+      ...userMessages['zh-CN'],
+      ...auditMessages['zh-CN'],
+    },
+    'vi-VN': {
+      ...viVN,
+      ...employeeMessages['vi-VN'],
+      ...deptMessages['vi-VN'],
+      ...roleMessages['vi-VN'],
+      ...userMessages['vi-VN'],
+      ...auditMessages['vi-VN'],
+    },
+    'en-US': {
+      ...enUS,
+      ...employeeMessages['en-US'],
+      ...deptMessages['en-US'],
+      ...roleMessages['en-US'],
+      ...userMessages['en-US'],
+      ...auditMessages['en-US'],
+    },
+  },
+});
+
+/** Element Plus 组件自带文案（分页、日期、空态等）跟随界面语言 */
+export const elementLocales = {
+  'zh-CN': elementZh,
+  'vi-VN': elementVi,
+  'en-US': elementEn,
+} as const;
+
+/** 当前语言（供非组件文件使用） */
+export function currentLocale(): AppLocale {
+  return i18n.global.locale.value as AppLocale;
+}
+
+/** 组件外取词条 */
+export function translate(key: string, params?: Record<string, unknown>): string {
+  return params ? i18n.global.t(key, params) : i18n.global.t(key);
+}
+
+export default i18n;

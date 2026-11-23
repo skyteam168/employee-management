@@ -1,0 +1,66 @@
+/**
+ * 业务错误码唯一来源（rule.md §6）。
+ * 域前缀：1xxx 认证、2xxx 员工/组织、3xxx 谈话/考核、4xxx 考试、5xxx 评选、9xxx 系统。
+ */
+export interface ErrorDef {
+  code: number;
+  httpStatus: number;
+  messageZh: string;
+  messageVi: string;
+  messageEn: string;
+}
+
+export const ERRORS = {
+  OK: { code: 0, httpStatus: 200, messageZh: '成功', messageVi: 'Thành công', messageEn: 'OK' },
+
+  // 认证与授权
+  AUTH_INVALID_CREDENTIALS: { code: 1001, httpStatus: 401, messageZh: '用户名或密码错误', messageVi: 'Sai tên đăng nhập hoặc mật khẩu', messageEn: 'Invalid username or password' },
+  AUTH_TOKEN_INVALID: { code: 1002, httpStatus: 401, messageZh: '登录已失效，请重新登录', messageVi: 'Phiên đăng nhập hết hạn', messageEn: 'Invalid or expired token' },
+  AUTH_ACCOUNT_DISABLED: { code: 1003, httpStatus: 403, messageZh: '账号已停用', messageVi: 'Tài khoản đã bị vô hiệu hóa', messageEn: 'Account disabled' },
+  AUTH_ACCOUNT_LOCKED: { code: 1004, httpStatus: 423, messageZh: '账号已锁定，请稍后再试', messageVi: 'Tài khoản bị khóa, vui lòng thử lại sau', messageEn: 'Account locked' },
+  AUTH_FORBIDDEN: { code: 1005, httpStatus: 403, messageZh: '没有权限执行该操作', messageVi: 'Không có quyền thực hiện', messageEn: 'Forbidden' },
+  AUTH_NO_DATA_SCOPE: { code: 1006, httpStatus: 403, messageZh: '没有可访问的数据范围', messageVi: 'Không có phạm vi dữ liệu', messageEn: 'No data scope granted' },
+
+  // 员工与组织
+  EMP_NOT_FOUND: { code: 2001, httpStatus: 404, messageZh: '员工不存在', messageVi: 'Không tìm thấy nhân viên', messageEn: 'Employee not found' },
+  EMP_NO_DUPLICATED: { code: 2002, httpStatus: 409, messageZh: '工号已存在', messageVi: 'Mã nhân viên đã tồn tại', messageEn: 'Employee number duplicated' },
+  EMP_STATE_INVALID: { code: 2003, httpStatus: 400, messageZh: '当前状态不允许该操作', messageVi: 'Trạng thái không cho phép thao tác', messageEn: 'Invalid state' },
+  ORG_NOT_FOUND: { code: 2101, httpStatus: 404, messageZh: '组织节点不存在', messageVi: 'Không tìm thấy đơn vị', messageEn: 'Department not found' },
+  ORG_HAS_CHILDREN: { code: 2102, httpStatus: 409, messageZh: '存在下级组织，不能删除', messageVi: 'Còn đơn vị con, không thể xóa', messageEn: 'Department has children' },
+  ORG_HAS_EMPLOYEES: { code: 2103, httpStatus: 409, messageZh: '该组织下还有员工，不能删除', messageVi: 'Còn nhân viên trong đơn vị', messageEn: 'Department has employees' },
+  ORG_CYCLE: { code: 2104, httpStatus: 400, messageZh: '上级组织不能是自己或自己的下级', messageVi: 'Đơn vị cha không hợp lệ', messageEn: 'Invalid parent department' },
+
+  // 谈话 / 考核
+  TALK_NOT_FOUND: { code: 3001, httpStatus: 404, messageZh: '谈话记录不存在', messageVi: 'Không tìm thấy biên bản', messageEn: 'Talk record not found' },
+  APPRAISAL_NOT_FOUND: { code: 3101, httpStatus: 404, messageZh: '考核记录不存在', messageVi: 'Không tìm thấy đánh giá', messageEn: 'Appraisal not found' },
+  APPRAISAL_STATUS_INVALID: { code: 3102, httpStatus: 400, messageZh: '考核状态不允许该操作', messageVi: 'Trạng thái đánh giá không hợp lệ', messageEn: 'Invalid appraisal status' },
+
+  // 考试
+  EXAM_QUESTION_NOT_FOUND: { code: 4001, httpStatus: 404, messageZh: '题目不存在', messageVi: 'Không tìm thấy câu hỏi', messageEn: 'Question not found' },
+  EXAM_QUESTION_NOT_BILINGUAL: { code: 4002, httpStatus: 400, messageZh: '题目缺少中文或越南语版本，不能发布', messageVi: 'Câu hỏi thiếu bản Trung hoặc Việt', messageEn: 'Question must be bilingual' },
+  EXAM_PAPER_NOT_FOUND: { code: 4003, httpStatus: 404, messageZh: '试卷不存在', messageVi: 'Không tìm thấy đề thi', messageEn: 'Paper not found' },
+  EXAM_PAPER_SCORE_MISMATCH: { code: 4004, httpStatus: 400, messageZh: '题目分值合计与试卷总分不一致', messageVi: 'Tổng điểm không khớp', messageEn: 'Score total mismatch' },
+  EXAM_TASK_NOT_FOUND: { code: 4005, httpStatus: 404, messageZh: '考试任务不存在', messageVi: 'Không tìm thấy kỳ thi', messageEn: 'Exam task not found' },
+  EXAM_TASK_CLOSED: { code: 4006, httpStatus: 409, messageZh: '考试已结束或未开始', messageVi: 'Kỳ thi đã đóng hoặc chưa bắt đầu', messageEn: 'Exam task closed' },
+  EXAM_ATTEMPT_NOT_FOUND: { code: 4007, httpStatus: 404, messageZh: '作答记录不存在', messageVi: 'Không tìm thấy bài làm', messageEn: 'Attempt not found' },
+
+  // 评选
+  ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },
+  ELECT_NOT_ELIGIBLE: { code: 5002, httpStatus: 400, messageZh: '不满足参选资格', messageVi: 'Không đủ điều kiện ứng cử', messageEn: 'Not eligible' },
+
+  // 系统
+  SYS_VALIDATION_FAILED: { code: 9001, httpStatus: 400, messageZh: '参数校验失败', messageVi: 'Dữ liệu không hợp lệ', messageEn: 'Validation failed' },
+  SYS_NOT_FOUND: { code: 9002, httpStatus: 404, messageZh: '资源不存在', messageVi: 'Không tìm thấy tài nguyên', messageEn: 'Not found' },
+  SYS_CONFLICT: { code: 9003, httpStatus: 409, messageZh: '数据冲突', messageVi: 'Xung đột dữ liệu', messageEn: 'Conflict' },
+  SYS_INTERNAL: { code: 9004, httpStatus: 500, messageZh: '服务器内部错误', messageVi: 'Lỗi máy chủ', messageEn: 'Internal error' },
+  SYS_RATE_LIMITED: { code: 9005, httpStatus: 429, messageZh: '操作过于频繁，请稍后再试', messageVi: 'Thao tác quá nhanh', messageEn: 'Too many requests' },
+  AGENT_UNAUTHORIZED: { code: 9101, httpStatus: 401, messageZh: 'Agent 未授权', messageVi: 'Agent chưa được cấp quyền', messageEn: 'Agent unauthorized' },
+  AGENT_TOOL_FORBIDDEN: { code: 9102, httpStatus: 403, messageZh: 'Agent 未获授权调用该工具', messageVi: 'Agent không được phép dùng công cụ này', messageEn: 'Tool not granted' },
+  AGENT_CONFIRM_REQUIRED: { code: 9103, httpStatus: 428, messageZh: '该操作需要人工确认', messageVi: 'Cần xác nhận thủ công', messageEn: 'Confirmation required' },
+} as const;
+
+export type ErrorKey = keyof typeof ERRORS;
+
+export function isErrorKey(v: string): v is ErrorKey {
+  return Object.prototype.hasOwnProperty.call(ERRORS, v);
+}

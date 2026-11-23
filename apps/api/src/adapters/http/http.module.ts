@@ -1,0 +1,35 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../../modules/auth/auth.module';
+import { DeptModule } from '../../modules/dept/dept.module';
+import { DictModule } from '../../modules/dict/dict.module';
+import { EmployeeModule } from '../../modules/employee/employee.module';
+import { RoleModule } from '../../modules/role/role.module';
+import { UserModule } from '../../modules/user/user.module';
+import { AuditLogController } from './audit-log.controller';
+import { AuthController } from './auth.controller';
+import { DeptController } from './dept.controller';
+import { DictController, DictItemController } from './dict.controller';
+import { EmployeeController } from './employee.controller';
+import { MetaController } from './meta.controller';
+import { RoleController } from './role.controller';
+import { UserController } from './user.controller';
+
+/**
+ * HTTP 适配层（rule.md §3.1）：只做参数解析与调用用例，不含业务逻辑。
+ * 未来 MCP 适配层复用同一批 Service，新增入口不改业务代码。
+ */
+@Module({
+  imports: [AuthModule, UserModule, RoleModule, DeptModule, EmployeeModule, DictModule],
+  controllers: [
+    AuthController,
+    UserController,
+    RoleController,
+    DeptController,
+    EmployeeController,
+    DictController,
+    DictItemController,
+    AuditLogController,
+    MetaController,
+  ],
+})
+export class HttpModule {}

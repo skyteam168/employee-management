@@ -1,0 +1,562 @@
+// Flyknit 员工管理系统 · 数据模型
+// 规范见 rule.md §5：表前缀 sys_/hr_/rec_/exam_/sel_/agent_，uuid 主键，审计字段，软删除，多语言三列。
+// M0 范围：系统 + 组织 + 员工主档及子表 + 技能 + Agent 接入（谈话/考核/考试/评选在 M2–M4 追加）
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "mysql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+// ===================== 枚举 =====================
+
+enum DeptType {
+  FACTORY // 工厂
+  WORKSHOP // 车间
+  DEPARTMENT // 部门
+  TEAM // 班组
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum EmployeeType {
+  STAFF // 员工
+  CADRE // 干部
+}
+
+enum EmploymentStatus {
+  PROBATION // 试用
+  ACTIVE // 在职
+  SUSPENDED // 停职/长假
+  RESIGNED // 离职
+}
+
+enum PermissionType {
+  MENU
+  BUTTON
+  API
+}
+
+enum ScopeType {
+  ALL
+  DEPT
+  SELF
+}
+
+// ===================== 组织 =====================
+
+model Dept {
+  id       String  @id @default(uuid()) @db.Char(36)
+  parentId String? @db.Char(36)
+  parent   Dept?   @relation("DeptTree", fields: [parentId], references: [id])
+  children Dept[]  @relation("DeptTree")
+
+  code    String  @unique @db.VarChar(50)
+  nameZh  String  @db.VarChar(120)
+  nameVi  String  @db.VarChar(160)
+  nameEn  String? @db.VarChar(120)
+  type    DeptType
+  /// 形如 /rootId/workshopId/，用于子树前缀查询（rule.md §4.3）
+  path    String  @db.VarChar(600)
+  level   Int     @default(1)
+  sortOrder Int   @default(0)
+
+  leaderEmployeeId String? @db.Char(36)
+  status           Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  employees Employee[] @relation("EmployeeDept")
+
+  @@index([parentId])
+  @@index([path])
+  @@index([type])
+  @@map("sys_dept")
+}
+
+model Position {
+  id     String @id @default(uuid()) @db.Char(36)
+  code   String @unique @db.VarChar(50)
+  nameZh String @db.VarChar(120)
+  nameVi String @db.VarChar(160)
+  nameEn String? @db.VarChar(120)
+  deptId String? @db.Char(36)
+  level  Int     @default(1)
+  status Int     @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employees Employee[] @relation("EmployeePosition")
+
+  @@index([deptId])
+  @@map("sys_position")
+}
+
+// ===================== 权限 =====================
+
+model User {
+  id          String  @id @default(uuid()) @db.Char(36)
+  username    String  @unique @db.VarChar(64)
+  password    String  @db.VarChar(120)
+  displayName String  @db.VarChar(100)
+  email       String? @db.VarChar(150)
+  mobile      String? @db.VarChar(30)
+  status      Int     @default(1)
+
+  employeeId String?   @unique @db.Char(36)
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+
+  lastLoginAt    DateTime?
+  loginFailCount Int       @default(0)
+  lockedUntil    DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  userRoles UserRole[]
+
+  @@index([status])
+  @@map("sys_user")
+}
+
+model Role {
+  id          String  @id @default(uuid()) @db.Char(36)
+  code        String  @unique @db.VarChar(50)
+  nameZh      String  @db.VarChar(100)
+  nameVi      String  @db.VarChar(140)
+  nameEn      String? @db.VarChar(100)
+  description String? @db.VarChar(255)
+  isSystem    Boolean @default(false)
+  status      Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+  dataScopes      RoleDataScope[]
+
+  @@map("sys_role")
+}
+
+model Permission {
+  id         String         @id @default(uuid()) @db.Char(36)
+  code       String         @unique @db.VarChar(120)
+  nameZh     String         @db.VarChar(120)
+  nameVi     String         @db.VarChar(160)
+  nameEn     String         @db.VarChar(120)
+  module     String         @db.VarChar(50)
+  type       PermissionType @default(API)
+  parentCode String?        @db.VarChar(120)
+  routePath  String?        @db.VarChar(200)
+  icon       String?        @db.VarChar(60)
+  sortOrder  Int            @default(0)
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@index([parentCode])
+  @@map("sys_permission")
+}
+
+model UserRole {
+  userId    String   @db.Char(36)
+  roleId    String   @db.Char(36)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, roleId])
+  @@map("sys_user_role")
+}
+
+model RolePermission {
+  roleId       String     @db.Char(36)
+  permissionId String     @db.Char(36)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@id([roleId, permissionId])
+  @@map("sys_role_permission")
+}
+
+model RoleDataScope {
+  id        String    @id @default(uuid()) @db.Char(36)
+  roleId    String    @db.Char(36)
+  role      Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  scopeType ScopeType
+  /// ALL 时为 null；DEPT 为 sys_dept.id；SELF 为用户对应员工 id
+  scopeId   String?   @db.Char(36)
+  createdAt DateTime  @default(now())
+
+  @@index([roleId])
+  @@map("sys_role_data_scope")
+}
+
+// ===================== 字典 / 文件 / 审计 =====================
+
+model Dict {
+  id     String  @id @default(uuid()) @db.Char(36)
+  code   String  @unique @db.VarChar(60)
+  nameZh String  @db.VarChar(100)
+  nameVi String  @db.VarChar(140)
+  nameEn String? @db.VarChar(100)
+  remark String? @db.VarChar(255)
+  status Int     @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items DictItem[]
+
+  @@map("sys_dict")
+}
+
+model DictItem {
+  id        String  @id @default(uuid()) @db.Char(36)
+  dictId    String  @db.Char(36)
+  dict      Dict    @relation(fields: [dictId], references: [id], onDelete: Cascade)
+  itemKey   String  @db.VarChar(60)
+  labelZh   String  @db.VarChar(120)
+  labelVi   String  @db.VarChar(160)
+  labelEn   String? @db.VarChar(120)
+  value     String? @db.VarChar(120)
+  sortOrder Int     @default(0)
+  status    Int     @default(1)
+
+  @@unique([dictId, itemKey])
+  @@map("sys_dict_item")
+}
+
+model FileObject {
+  id           String  @id @default(uuid()) @db.Char(36)
+  bucket       String  @db.VarChar(60) @default("local")
+  objectKey    String  @db.VarChar(255)
+  originalName String  @db.VarChar(255)
+  mimeType     String? @db.VarChar(120)
+  size         Int     @default(0)
+  sha256       String? @db.Char(64)
+  bizType      String? @db.VarChar(50)
+  uploadedBy   String? @db.Char(36)
+  createdAt    DateTime @default(now())
+
+  @@index([bizType])
+  @@map("sys_file")
+}
+
+model AuditLog {
+  id         String  @id @default(uuid()) @db.Char(36)
+  traceId    String? @db.VarChar(64)
+  userId     String? @db.Char(36)
+  username   String? @db.VarChar(64)
+  module     String  @db.VarChar(50)
+  action     String  @db.VarChar(60)
+  targetType String? @db.VarChar(50)
+  targetId   String? @db.VarChar(64)
+  method     String? @db.VarChar(10)
+  path       String? @db.VarChar(255)
+  ip         String? @db.VarChar(64)
+  userAgent  String? @db.VarChar(255)
+  /// 变更摘要（已脱敏，不含敏感原文）
+  payload    Json?
+  success    Boolean @default(true)
+  errorCode  Int?
+  durationMs Int?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([module, createdAt])
+  @@index([targetType, targetId])
+  @@map("sys_audit_log")
+}
+
+// ===================== 员工主档 =====================
+
+model Employee {
+  id       String  @id @default(uuid()) @db.Char(36)
+  /// 工号（业务唯一键）
+  employeeNo String @unique @db.VarChar(40)
+
+  nameZh String? @db.VarChar(120)
+  nameVi String  @db.VarChar(160)
+  nameEn String? @db.VarChar(120)
+  /// 去声调后的越南名，用于搜索排序
+  nameViNormalized String? @db.VarChar(160)
+  displayName      String  @db.VarChar(160)
+
+  gender      Gender    @default(UNKNOWN)
+  birthDate   DateTime? @db.Date
+  nationality String?   @db.VarChar(60)
+
+  /// 身份证/CCCD，AES-256-GCM 密文（rule.md §4.4）
+  idCardNo      String?   @db.VarChar(255)
+  /// 掩码冗余列，用于列表展示与模糊检索
+  idCardNoMask  String?   @db.VarChar(40)
+  idIssueDate   DateTime? @db.Date
+  idIssuePlace  String?   @db.VarChar(200)
+  maritalStatus String?   @db.VarChar(30)
+
+  deptId String @db.Char(36)
+  dept   Dept   @relation("EmployeeDept", fields: [deptId], references: [id])
+  /// 冗余的三级归属，便于按车间/部门/班组统计与数据范围过滤
+  workshopId   String? @db.Char(36)
+  departmentId String? @db.Char(36)
+  teamId       String? @db.Char(36)
+
+  positionId   String?   @db.Char(36)
+  position     Position? @relation("EmployeePosition", fields: [positionId], references: [id])
+  positionName String?   @db.VarChar(120)
+
+  employeeType     EmployeeType     @default(STAFF)
+  employmentStatus EmploymentStatus @default(ACTIVE)
+
+  hireDate     DateTime  @db.Date
+  leaveDate    DateTime? @db.Date
+  resignReason String?   @db.VarChar(255)
+
+  currentTask    String? @db.VarChar(255)
+  currentStation String? @db.VarChar(120)
+  currentShift   String? @db.VarChar(60)
+
+  phone            String? @db.VarChar(30)
+  mobile           String? @db.VarChar(30)
+  email            String? @db.VarChar(150)
+  homeAddress      String? @db.VarChar(255)
+  permanentAddress String? @db.VarChar(255)
+
+  hobbies String? @db.Text
+  habits  String? @db.Text
+  note    String? @db.Text
+
+  photoFileId String? @db.Char(36)
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user User?
+
+  educations   EmployeeEducation[]
+  contracts    EmployeeContract[]
+  transfers    EmployeeTransfer[]
+  emergencies  EmployeeEmergency[]
+  skills       EmployeeSkill[]
+  certificates EmployeeCertificate[]
+
+  @@index([deptId])
+  @@index([workshopId])
+  @@index([departmentId])
+  @@index([teamId])
+  @@index([employmentStatus])
+  @@index([employeeType])
+  @@index([hireDate])
+  @@index([nameViNormalized])
+  @@map("hr_employee")
+}
+
+model EmployeeEducation {
+  id         String   @id @default(uuid()) @db.Char(36)
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  school     String   @db.VarChar(160)
+  major      String?  @db.VarChar(120)
+  degree     String?  @db.VarChar(60)
+  startDate  DateTime? @db.Date
+  endDate    DateTime? @db.Date
+  graduated  Boolean  @default(true)
+  remark     String?  @db.VarChar(255)
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId])
+  @@map("hr_employee_education")
+}
+
+model EmployeeContract {
+  id           String   @id @default(uuid()) @db.Char(36)
+  employeeId   String   @db.Char(36)
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  contractNo   String   @db.VarChar(60)
+  contractType String   @db.VarChar(40)
+  startDate    DateTime @db.Date
+  endDate      DateTime? @db.Date
+  signDate     DateTime? @db.Date
+  /// ACTIVE / EXPIRED / TERMINATED
+  status       String   @db.VarChar(20) @default("ACTIVE")
+  remark       String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
+
+  @@index([employeeId])
+  @@map("hr_employee_contract")
+}
+
+model EmployeeTransfer {
+  id          String   @id @default(uuid()) @db.Char(36)
+  employeeId  String   @db.Char(36)
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  fromDeptId  String?  @db.Char(36)
+  toDeptId    String   @db.Char(36)
+  transferDate DateTime @db.Date
+  reason      String?  @db.VarChar(255)
+  remark      String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  @@index([employeeId])
+  @@map("hr_employee_transfer")
+}
+
+model EmployeeEmergency {
+  id          String   @id @default(uuid()) @db.Char(36)
+  employeeId  String   @db.Char(36)
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  contactName String   @db.VarChar(120)
+  relation    String?  @db.VarChar(40)
+  phone       String?  @db.VarChar(30)
+  address     String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  @@index([employeeId])
+  @@map("hr_employee_emergency")
+}
+
+// ===================== 技能 =====================
+
+model Skill {
+  id        String  @id @default(uuid()) @db.Char(36)
+  code      String  @unique @db.VarChar(50)
+  nameZh    String  @db.VarChar(120)
+  nameVi    String  @db.VarChar(160)
+  nameEn    String? @db.VarChar(120)
+  category  String? @db.VarChar(60)
+  status    Int     @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  levels         SkillLevel[]
+  employeeSkills EmployeeSkill[]
+
+  @@index([category])
+  @@map("hr_skill")
+}
+
+model SkillLevel {
+  id      String @id @default(uuid()) @db.Char(36)
+  skillId String @db.Char(36)
+  skill   Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  level   Int
+  descZh  String @db.VarChar(255)
+  descVi  String @db.VarChar(255)
+
+  @@unique([skillId, level])
+  @@map("hr_skill_level")
+}
+
+model EmployeeSkill {
+  id         String   @id @default(uuid()) @db.Char(36)
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  skillId    String   @db.Char(36)
+  skill      Skill    @relation(fields: [skillId], references: [id])
+  level      Int      @default(1)
+  assessedAt DateTime? @db.Date
+  assessedBy String?  @db.Char(36)
+  remark     String?  @db.VarChar(255)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([employeeId, skillId])
+  @@index([skillId])
+  @@map("hr_employee_skill")
+}
+
+model EmployeeCertificate {
+  id         String   @id @default(uuid()) @db.Char(36)
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  certName   String   @db.VarChar(160)
+  certNo     String?  @db.VarChar(80)
+  issuer     String?  @db.VarChar(160)
+  issueDate  DateTime? @db.Date
+  expireDate DateTime? @db.Date
+  fileId     String?  @db.Char(36)
+  remark     String?  @db.VarChar(255)
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId])
+  @@index([expireDate])
+  @@map("hr_employee_certificate")
+}
+
+// ===================== Agent / MCP 接入 =====================
+
+model AgentClient {
+  id               String   @id @default(uuid()) @db.Char(36)
+  clientId         String   @unique @db.VarChar(64)
+  clientSecretHash String   @db.VarChar(120)
+  name             String   @db.VarChar(120)
+  description      String?  @db.VarChar(255)
+  /// 数据范围不得超过 owner（rule.md §10.3）
+  ownerUserId      String   @db.Char(36)
+  status           Int      @default(1)
+  lastUsedAt       DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  toolGrants AgentToolGrant[]
+  callLogs   McpCallLog[]
+
+  @@index([ownerUserId])
+  @@map("agent_client")
+}
+
+model AgentToolGrant {
+  id            String      @id @default(uuid()) @db.Char(36)
+  agentClientId String      @db.Char(36)
+  agentClient   AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
+  toolName      String      @db.VarChar(80)
+  /// READ / WRITE
+  mode          String      @db.VarChar(10) @default("READ")
+  allowSensitive Boolean    @default(false)
+  requiresConfirmation Boolean @default(false)
+  createdAt     DateTime    @default(now())
+
+  @@unique([agentClientId, toolName])
+  @@map("agent_tool_grant")
+}
+
+model McpCallLog {
+  id            String      @id @default(uuid()) @db.Char(36)
+  agentClientId String      @db.Char(36)
+  agentClient   AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
+  toolName      String      @db.VarChar(80)
+  /// 入参摘要（已脱敏）
+  requestSummary Json?
+  resultCount   Int?
+  maskedFields  String?     @db.VarChar(255)
+  latencyMs     Int?
+  success       Boolean     @default(true)
+  errorCode     Int?
+  traceId       String?     @db.VarChar(64)
+  createdAt     DateTime    @default(now())
+
+  @@index([agentClientId, createdAt])
+  @@index([toolName, createdAt])
+  @@map("mcp_call_log")
+}

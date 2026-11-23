@@ -1,0 +1,24 @@
+/**
+ * 路由路径 -> 页面组件登记表（rule.md §7.4：路由由后端菜单驱动）。
+ * 已建的页面在这里登记；未登记的菜单自动回落到 PendingView。
+ */
+import type { Component } from 'vue';
+
+/** 未建页面的默认上线里程碑，仅用于 PendingView 文案 */
+export const PENDING_MILESTONE = 'M1';
+
+const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
+  '/employees': () => import('@/views/employee/EmployeeList.vue'),
+  '/system/depts': () => import('@/views/dept/DeptTree.vue'),
+  '/system/users': () => import('@/views/system/UserList.vue'),
+  '/system/roles': () => import('@/views/system/RoleList.vue'),
+  '/system/audit': () => import('@/views/system/AuditLog.vue'),
+};
+
+export function isViewBuilt(routePath: string): boolean {
+  return !!VIEW_REGISTRY[routePath];
+}
+
+export function resolveView(routePath: string): () => Promise<Component> {
+  return VIEW_REGISTRY[routePath] ?? (() => import('@/views/common/PendingView.vue'));
+}

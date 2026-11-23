@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.local
+infra/.db-credential
+apps/api/uploads/
+apps/api/prisma/migrations/dev.db*
+coverage/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+# temporary files
+.tmp-*
+!.tmp-/.gitkeep
+# playwright capture dumps
+.playwright-mcp/

@@ -1,0 +1,171 @@
+/**
+ * 前后端 + MCP 共用的类型定义（rule.md §2：shared 不依赖任何运行时框架）。
+ */
+
+// ===== 通用响应 =====
+export interface ApiResponse<T = unknown> {
+  code: number;
+  message: string;
+  data: T;
+  traceId: string;
+}
+
+export interface PageQuery {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+}
+
+export interface PageResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// ===== 组织 =====
+export type DeptType = 'FACTORY' | 'WORKSHOP' | 'DEPARTMENT' | 'TEAM';
+
+export interface DeptNode {
+  id: string;
+  parentId: string | null;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  type: DeptType;
+  path: string;
+  level: number;
+  sortOrder: number;
+  leaderEmployeeId?: string | null;
+  status: number;
+  employeeCount?: number;
+  children?: DeptNode[];
+}
+
+// ===== 权限 / 身份 =====
+export type DataScopeType = 'ALL' | 'DEPT' | 'SELF';
+
+export interface RoleSummary {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+}
+
+export interface DataScopeItem {
+  scopeType: DataScopeType;
+  scopeId: string | null;
+}
+
+export interface CurrentUser {
+  id: string;
+  username: string;
+  displayName: string;
+  employeeId: string | null;
+  roles: RoleSummary[];
+  permissions: string[];
+  dataScopes: DataScopeItem[];
+  /** 数据范围展开后的组织 id（后端计算，前端只用于展示提示） */
+  scopedDeptIds?: string[];
+}
+
+export interface LoginResult {
+  accessToken: string;
+  refreshToken: string;
+  user: CurrentUser;
+}
+
+// ===== 员工 =====
+export type Gender = 'MALE' | 'FEMALE' | 'UNKNOWN';
+export type EmployeeType = 'STAFF' | 'CADRE';
+export type EmploymentStatus = 'PROBATION' | 'ACTIVE' | 'SUSPENDED' | 'RESIGNED';
+
+export interface EmployeeListItem {
+  id: string;
+  employeeNo: string;
+  displayName: string;
+  nameZh?: string | null;
+  nameVi: string;
+  gender: Gender;
+  deptId: string;
+  deptName?: string | null;
+  workshopName?: string | null;
+  positionName?: string | null;
+  employeeType: EmployeeType;
+  employmentStatus: EmploymentStatus;
+  hireDate: string;
+  phone?: string | null;
+  mobile?: string | null;
+  photoFileId?: string | null;
+}
+
+export interface EmployeeDetail extends EmployeeListItem {
+  nameEn?: string | null;
+  deptNameVi?: string | null;
+  departmentName?: string | null;
+  teamName?: string | null;
+  version?: number;
+  birthDate?: string | null;
+  nationality?: string | null;
+  idCardNo?: string | null;
+  idCardNoMask?: string | null;
+  idIssueDate?: string | null;
+  idIssuePlace?: string | null;
+  maritalStatus?: string | null;
+  workshopId?: string | null;
+  departmentId?: string | null;
+  teamId?: string | null;
+  positionId?: string | null;
+  leaveDate?: string | null;
+  resignReason?: string | null;
+  currentTask?: string | null;
+  currentStation?: string | null;
+  currentShift?: string | null;
+  email?: string | null;
+  homeAddress?: string | null;
+  permanentAddress?: string | null;
+  hobbies?: string | null;
+  habits?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** 后端标记哪些字段被脱敏，前端据此显示"无权限查看"提示 */
+  maskedFields?: string[];
+}
+
+/** Excel 导入的逐行错误（row 为 Excel 行号） */
+export interface EmployeeImportRowError {
+  row: number;
+  employeeNo?: string;
+  message: string;
+}
+
+export interface EmployeeImportResult {
+  total: number;
+  created: number;
+  failed: number;
+  errors: EmployeeImportRowError[];
+}
+
+// ===== 审计 =====
+export interface AuditLogItem {
+  id: string;
+  createdAt: string;
+  username?: string | null;
+  module: string;
+  action: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  method?: string | null;
+  path?: string | null;
+  ip?: string | null;
+  success: boolean;
+  durationMs?: number | null;
+  traceId?: string | null;
+}
+
+// ===== 语言 =====
+export type AppLocale = 'zh-CN' | 'vi-VN' | 'en-US';
+export const APP_LOCALES: AppLocale[] = ['zh-CN', 'vi-VN', 'en-US'];
