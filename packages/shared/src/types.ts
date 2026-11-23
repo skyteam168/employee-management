@@ -353,3 +353,79 @@ export interface CertificateExpiryResult {
   summary: CertificateExpirySummary;
   items: ExpiringCertificateItem[];
 }
+
+// ===== 员工 360 视图（M1-04）=====
+
+/**
+ * 区块状态：
+ * - READY：数据可取，items 为真实数据；
+ * - FORBIDDEN：当前账号无该区块权限（不报错，前端显示"无权限"占位）；
+ * - MODULE_PENDING：数据源所属里程碑（M2 谈话/考核、M3 考试）尚未落地，契约先定死。
+ */
+export type Employee360SectionStatus = 'READY' | 'FORBIDDEN' | 'MODULE_PENDING';
+
+export interface Employee360Section<T> {
+  status: Employee360SectionStatus;
+  total: number;
+  items: T[];
+}
+
+/** 考核记录（M2 数据源，M1-04 仅定契约） */
+export interface EmployeeAppraisalItem {
+  id: string;
+  /** 考核周期，如 2026-11 */
+  period: string;
+  score: number;
+  grade?: string | null;
+  assessedAt?: string | null;
+  assessorName?: string | null;
+  remark?: string | null;
+}
+
+/** 谈话记录（M2 数据源，M1-04 仅定契约） */
+export interface EmployeeTalkItem {
+  id: string;
+  /** 谈话日期 YYYY-MM-DD */
+  talkAt: string;
+  /** 谈话类型：入职/转正/绩效/离职等，取值由 M2 字典决定 */
+  type?: string | null;
+  topic: string;
+  content?: string | null;
+  talkerName?: string | null;
+}
+
+/** 考试记录（M3 数据源，M1-04 仅定契约） */
+export interface EmployeeExamItem {
+  id: string;
+  paperName: string;
+  /** 交卷时间 YYYY-MM-DD */
+  examAt?: string | null;
+  score?: number | null;
+  passed?: boolean | null;
+}
+
+/** 技能区块：附带缺口统计，前端不用再遍历 */
+export interface Employee360SkillSection extends Employee360Section<EmployeeSkillItem> {
+  /** 已评定等级低于岗位要求的条数 */
+  gapCount: number;
+  /** 岗位有要求且员工已有评定的条数 */
+  requiredCount: number;
+}
+
+/** 证书区块：附带本人在用证书的到期汇总（与提醒页同一口径） */
+export interface Employee360CertificateSection extends Employee360Section<CertificateItem> {
+  summary: CertificateExpirySummary;
+}
+
+/** 员工 360 聚合视图（GET /employees/:id/360） */
+export interface Employee360View {
+  /** 档案概览：复用 EmployeeDetail，数据范围/脱敏/审计与档案页一致 */
+  profile: EmployeeDetail;
+  skills: Employee360SkillSection;
+  certificates: Employee360CertificateSection;
+  talks: Employee360Section<EmployeeTalkItem>;
+  appraisals: Employee360Section<EmployeeAppraisalItem>;
+  exams: Employee360Section<EmployeeExamItem>;
+  /** 聚合生成时间（ISO） */
+  generatedAt: string;
+}

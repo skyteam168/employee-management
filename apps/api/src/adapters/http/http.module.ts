@@ -4,6 +4,7 @@ import { DeptModule } from '../../modules/dept/dept.module';
 import { DictModule } from '../../modules/dict/dict.module';
 import { EmployeeModule } from '../../modules/employee/employee.module';
 import { EmployeeSkillModule } from '../../modules/employee-skill/employee-skill.module';
+import { Employee360Module } from '../../modules/employee-360/employee-360.module';
 import { RoleModule } from '../../modules/role/role.module';
 import { SkillModule } from '../../modules/skill/skill.module';
 import { UserModule } from '../../modules/user/user.module';
@@ -12,6 +13,7 @@ import { AuthController } from './auth.controller';
 import { DeptController } from './dept.controller';
 import { DictController, DictItemController } from './dict.controller';
 import { EmployeeController } from './employee.controller';
+import { Employee360Controller } from './employee-360.controller';
 import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
@@ -40,6 +42,7 @@ import { UserController } from './user.controller';
     DictModule,
     SkillModule,
     EmployeeSkillModule,
+    Employee360Module,
   ],
   controllers: [
     AuthController,
@@ -47,6 +50,7 @@ import { UserController } from './user.controller';
     RoleController,
     DeptController,
     EmployeeController,
+    Employee360Controller,
     EmployeeProfileController,
     EmployeeProfileOptionsController,
     DictController,

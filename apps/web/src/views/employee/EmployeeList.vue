@@ -199,10 +199,13 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('employee.column.actions')" width="250" fixed="right">
+        <el-table-column :label="t('employee.column.actions')" width="320" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openView(row.id)">
               {{ t('employee.action.view') }}
+            </el-button>
+            <el-button link type="primary" @click="open360(row)">
+              {{ t('emp360.open') }}
             </el-button>
             <el-button
               v-if="authStore.hasPermission('employee:profile:read')"
@@ -263,6 +266,7 @@
     <EmployeeImportDialog v-model="importVisible" @imported="fetchList" />
     <EmployeeProfileDrawer v-model="profileVisible" :employee="profileEmployee" @changed="fetchList" />
     <EmployeeSkillDrawer v-model="skillVisible" :employee="skillEmployee" @changed="fetchList" />
+    <Employee360Drawer v-model="view360Visible" :employee="view360Employee" />
   </div>
 </template>
 
@@ -285,6 +289,7 @@ import EmployeeFormDialog from './EmployeeFormDialog.vue';
 import EmployeeImportDialog from './EmployeeImportDialog.vue';
 import EmployeeProfileDrawer from './EmployeeProfileDrawer.vue';
 import EmployeeSkillDrawer from './EmployeeSkillDrawer.vue';
+import Employee360Drawer from './Employee360Drawer.vue';
 
 const { t } = useI18n();
 const appStore = useAppStore();
@@ -307,6 +312,13 @@ const profileVisible = ref(false);
 const profileEmployee = ref<EmployeeDetail | null>(null);
 const skillVisible = ref(false);
 const skillEmployee = ref<EmployeeDetail | null>(null);
+const view360Visible = ref(false);
+const view360Employee = ref<EmployeeDetail | null>(null);
+
+function open360(row: EmployeeDetail): void {
+  view360Employee.value = row;
+  view360Visible.value = true;
+}
 
 function openSkill(row: EmployeeDetail): void {
   skillEmployee.value = row;
