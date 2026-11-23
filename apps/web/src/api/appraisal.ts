@@ -1,5 +1,11 @@
 /** 考核模板接口（rule.md §7.7：URL 只在本文件出现） */
 import type {
+  AppraisalAppealResult,
+  AppraisalRecordDetail,
+  AppraisalRecordListItem,
+  AppraisalRecordStatus,
+  AppraisalRecordSummary,
+  AppraisalScoreInput,
   AppraisalTemplateDetail,
   AppraisalTemplateListItem,
   AppraisalTemplateStatus,
@@ -87,5 +93,79 @@ export const appraisalTemplateApi = {
   },
   remove(id: string, version: number): Promise<{ ok: true }> {
     return http.delete<{ ok: true }>(`/appraisal-templates/${id}`, { params: { version } });
+  },
+};
+
+// ===== 考核记录（M2-04） =====
+
+export interface AppraisalRecordQuery {
+  page?: number;
+  pageSize?: number;
+  /** 记录编号 / 工号 / 姓名 / 模板名称 */
+  keyword?: string;
+  status?: AppraisalRecordStatus;
+  employeeId?: string;
+  deptId?: string;
+  templateId?: string;
+  /** 考核期间（YYYY-MM-DD） */
+  from?: string;
+  to?: string;
+}
+
+/** 新建 / 编辑入参，字段与后端 CreateAppraisalRecordDto 对齐 */
+export interface AppraisalRecordPayload {
+  employeeId: string;
+  templateId: string;
+  periodStart: string;
+  periodEnd: string;
+  scores: AppraisalScoreInput[];
+  remark?: string;
+  /** 新建后直接提交复核 */
+  submit?: boolean;
+}
+
+export interface AppraisalRecordUpdatePayload extends AppraisalRecordPayload {
+  version: number;
+}
+
+export const appraisalRecordApi = {
+  list(query: AppraisalRecordQuery = {}): Promise<PageResult<AppraisalRecordListItem>> {
+    return http.get<PageResult<AppraisalRecordListItem>>('/appraisals', { params: query });
+  },
+  summary(query: AppraisalRecordQuery = {}): Promise<AppraisalRecordSummary> {
+    return http.get<AppraisalRecordSummary>('/appraisals/stats', { params: query });
+  },
+  detail(id: string): Promise<AppraisalRecordDetail> {
+    return http.get<AppraisalRecordDetail>(`/appraisals/${id}`);
+  },
+  create(payload: AppraisalRecordPayload): Promise<AppraisalRecordDetail> {
+    return http.post<AppraisalRecordDetail>('/appraisals', payload);
+  },
+  update(id: string, payload: AppraisalRecordUpdatePayload): Promise<AppraisalRecordDetail> {
+    return http.patch<AppraisalRecordDetail>(`/appraisals/${id}`, payload);
+  },
+  submit(id: string, version: number): Promise<AppraisalRecordDetail> {
+    return http.post<AppraisalRecordDetail>(`/appraisals/${id}/submit`, { version });
+  },
+  review(
+    id: string,
+    payload: { decision: 'APPROVE' | 'REJECT'; comment?: string; version: number },
+  ): Promise<AppraisalRecordDetail> {
+    return http.post<AppraisalRecordDetail>(`/appraisals/${id}/review`, payload);
+  },
+  appeal(id: string, reason: string, version: number): Promise<AppraisalRecordDetail> {
+    return http.post<AppraisalRecordDetail>(`/appraisals/${id}/appeal`, { reason, version });
+  },
+  withdrawAppeal(id: string, version: number): Promise<AppraisalRecordDetail> {
+    return http.post<AppraisalRecordDetail>(`/appraisals/${id}/appeal/withdraw`, { version });
+  },
+  resolveAppeal(
+    id: string,
+    payload: { decision: AppraisalAppealResult; adjustedScore?: number; comment?: string; version: number },
+  ): Promise<AppraisalRecordDetail> {
+    return http.post<AppraisalRecordDetail>(`/appraisals/${id}/appeal/resolve`, payload);
+  },
+  remove(id: string, version: number): Promise<{ ok: true }> {
+    return http.delete<{ ok: true }>(`/appraisals/${id}`, { params: { version } });
   },
 };

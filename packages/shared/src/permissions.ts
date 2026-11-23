@@ -64,6 +64,9 @@ const ROWS: Row[] = [
   ['appraisal:record:read', '考核记录查看', 'Xem kết quả đánh giá', 'View appraisals', 'MENU', 302, undefined, '/appraisals', 'task'],
   ['appraisal:record:create', '录入考核', 'Nhập đánh giá', 'Create appraisal', 'BUTTON', 303, 'appraisal:record:read'],
   ['appraisal:record:review', '复核考核', 'Phê duyệt đánh giá', 'Review appraisal', 'BUTTON', 304, 'appraisal:record:read'],
+  ['appraisal:record:update', '编辑考核记录', 'Sửa bản đánh giá', 'Update appraisal', 'BUTTON', 305, 'appraisal:record:read'],
+  ['appraisal:record:appeal', '发起/撤回申诉', 'Khiếu nại / Rút khiếu nại', 'Appeal appraisal', 'BUTTON', 306, 'appraisal:record:read'],
+  ['appraisal:record:delete', '删除考核草稿', 'Xóa bản nháp đánh giá', 'Delete appraisal draft', 'BUTTON', 307, 'appraisal:record:read'],
 
   // ===== 题库与试卷 =====
   ['exam:question:read', '题库查看', 'Xem ngân hàng câu hỏi', 'View question bank', 'MENU', 400, undefined, '/exam/questions', 'database'],

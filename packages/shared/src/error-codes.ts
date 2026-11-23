@@ -41,6 +41,12 @@ export const ERRORS = {
   APPRAISAL_TEMPLATE_CODE_EXISTS: { code: 3104, httpStatus: 409, messageZh: '模板编号已存在', messageVi: 'Mã mẫu đã tồn tại', messageEn: 'Template code already exists' },
   APPRAISAL_TEMPLATE_WEIGHT_INVALID: { code: 3105, httpStatus: 400, messageZh: '指标权重合计必须为 100%', messageVi: 'Tổng trọng số chỉ tiêu phải bằng 100%', messageEn: 'Indicator weights must sum to 100%' },
   APPRAISAL_TEMPLATE_GRADE_INVALID: { code: 3106, httpStatus: 400, messageZh: '评分区间不合法', messageVi: 'Khoảng điểm không hợp lệ', messageEn: 'Invalid score ranges' },
+  APPRAISAL_SCORE_INVALID: { code: 3107, httpStatus: 400, messageZh: '指标得分超出满分或与模板指标不一致', messageVi: 'Điểm chỉ tiêu vượt mức hoặc không khớp mẫu', messageEn: 'Invalid indicator score' },
+  APPRAISAL_PERIOD_INVALID: { code: 3108, httpStatus: 400, messageZh: '考核期间不合法（开始日期不能晚于结束日期）', messageVi: 'Kỳ đánh giá không hợp lệ', messageEn: 'Invalid appraisal period' },
+  APPRAISAL_TEMPLATE_INACTIVE: { code: 3109, httpStatus: 400, messageZh: '模板未启用，不能用于考核', messageVi: 'Mẫu chưa kích hoạt, không thể dùng để đánh giá', messageEn: 'Template is not active' },
+  APPRAISAL_GRADE_NOT_MATCHED: { code: 3110, httpStatus: 400, messageZh: '总分未落入任何评分区间', messageVi: 'Tổng điểm không thuộc khoảng điểm nào', messageEn: 'Total score matches no grade range' },
+  APPRAISAL_APPEAL_INVALID: { code: 3111, httpStatus: 400, messageZh: '当前状态不允许申诉或申诉处理', messageVi: 'Trạng thái hiện tại không cho phép khiếu nại', messageEn: 'Appeal not allowed in current status' },
+  APPRAISAL_REVIEWER_INVALID: { code: 3112, httpStatus: 400, messageZh: '复核人不能与录入人相同', messageVi: 'Người phê duyệt không được trùng người nhập', messageEn: 'Reviewer must differ from appraiser' },
 
   // 考试
   EXAM_QUESTION_NOT_FOUND: { code: 4001, httpStatus: 404, messageZh: '题目不存在', messageVi: 'Không tìm thấy câu hỏi', messageEn: 'Question not found' },

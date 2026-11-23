@@ -364,6 +364,8 @@ model Employee {
   talks            TalkRecord[]
   /// 作为跟进事项责任人的谈话待办（M2-02）
   followUpsAsOwner TalkFollowUp[]        @relation("TalkFollowUpOwner")
+  /// 被考核记录（M2-04）
+  appraisalRecords AppraisalRecord[]
 
   @@index([deptId])
   @@index([workshopId])
@@ -757,6 +759,8 @@ model AppraisalTemplate {
 
   indicators AppraisalTemplateIndicator[]
   grades     AppraisalTemplateGrade[]
+  /// 使用本模板的考核记录（M2-04）
+  records    AppraisalRecord[]
 
   @@index([status])
   @@index([deletedAt])
@@ -804,4 +808,164 @@ model AppraisalTemplateGrade {
   @@unique([templateId, level])
   @@index([templateId])
   @@map("rec_appraisal_template_grade")
+}
+
+// ===================== 考核记录（M2-04） =====================
+
+/// 考核记录状态：草稿 → 待复核 → 已通过 / 已驳回；已通过可申诉（申诉中），处理完回到已通过
+enum AppraisalRecordStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  APPEALING
+}
+
+/// 考核流程轨迹类型（时间线）
+enum AppraisalEventType {
+  CREATE
+  UPDATE
+  SUBMIT
+  APPROVE
+  REJECT
+  APPEAL
+  APPEAL_WITHDRAW
+  APPEAL_MAINTAIN
+  APPEAL_ADJUST
+  DELETE
+}
+
+/// 考核记录（M2-04）：一名员工 + 一个模板 + 一个考核期间。
+/// 模板结构（指标名称/权重/满分、等级名称）全部快照进记录与明细，模板后续改动不影响历史。
+/// 数据范围按写入时的员工部门快照 deptId 过滤（与谈话记录同口径）。
+model AppraisalRecord {
+  id   String @id @default(uuid()) @db.Char(36)
+  /// 记录编号（业务唯一键，形如 AR-2026-0001），服务端按年递增生成
+  code String @unique @db.VarChar(32)
+
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// 员工部门快照（写入时取 Employee.deptId）
+  deptId     String?  @db.Char(36)
+
+  templateId String            @db.Char(36)
+  template   AppraisalTemplate @relation(fields: [templateId], references: [id])
+
+  /// 模板快照
+  templateCode   String  @db.VarChar(32)
+  templateNameZh String  @db.VarChar(120)
+  templateNameVi String  @db.VarChar(120)
+  templateNameEn String? @db.VarChar(120)
+
+  /// 考核期间（业务日期只到日精度，rule.md §8）
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+
+  /// 加权总分 = Σ(指标得分 × 权重 ÷ 100)，0.01 精度
+  totalScore Decimal @default(0) @db.Decimal(6, 2)
+  /// 模板满分快照
+  maxScore   Decimal @db.Decimal(6, 2)
+
+  /// 等级快照（按模板评分区间匹配）
+  gradeLevel  String? @db.VarChar(16)
+  gradeNameZh String? @db.VarChar(64)
+  gradeNameVi String? @db.VarChar(64)
+  gradeNameEn String? @db.VarChar(64)
+
+  status AppraisalRecordStatus @default(DRAFT)
+
+  /// 录入人（User）与姓名快照
+  appraiserId   String? @db.Char(36)
+  appraiserName String? @db.VarChar(64)
+
+  /// 复核
+  submittedAt   DateTime?
+  submittedById String?   @db.Char(36)
+  submittedBy   String?   @db.VarChar(64)
+  reviewedAt    DateTime?
+  reviewerId    String?   @db.Char(36)
+  reviewerName  String?   @db.VarChar(64)
+  reviewComment String?   @db.Text
+
+  /// 申诉
+  appealReason       String?   @db.Text
+  appealedAt         DateTime?
+  appealedById       String?   @db.Char(36)
+  appealedBy         String?   @db.VarChar(64)
+  /// MAINTAIN（维持原结果）/ ADJUST（改判）
+  appealResult       String?   @db.VarChar(16)
+  appealComment      String?   @db.Text
+  appealResolvedAt   DateTime?
+  appealResolvedById String?   @db.Char(36)
+  appealResolvedBy   String?   @db.VarChar(64)
+
+  remark String? @db.Text
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  scores AppraisalScore[]
+  events AppraisalEvent[]
+
+  @@index([employeeId, periodStart])
+  @@index([deptId, status])
+  @@index([templateId])
+  @@index([status])
+  @@index([periodStart])
+  @@map("rec_appraisal_record")
+}
+
+/// 考核指标得分明细：指标名称/权重/满分均为模板快照
+model AppraisalScore {
+  id       String          @id @default(uuid()) @db.Char(36)
+  recordId String          @db.Char(36)
+  record   AppraisalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  /// 来源模板指标 id（仅回溯用，模板指标删除不做级联）
+  indicatorId String? @db.Char(36)
+
+  nameZh String  @db.VarChar(64)
+  nameVi String  @db.VarChar(64)
+  nameEn String? @db.VarChar(64)
+
+  /// 权重百分比，0.01 精度
+  weight   Decimal @db.Decimal(5, 2)
+  /// 指标满分
+  maxScore Decimal @db.Decimal(6, 2)
+  score    Decimal @db.Decimal(6, 2)
+
+  sortOrder Int     @default(0)
+  remark    String? @db.VarChar(255)
+
+  @@index([recordId])
+  @@map("rec_appraisal_score")
+}
+
+/// 考核流程轨迹：提交 / 复核 / 申诉 / 维持 / 改判等，按时间线展示
+model AppraisalEvent {
+  id       String          @id @default(uuid()) @db.Char(36)
+  recordId String          @db.Char(36)
+  record   AppraisalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  type       AppraisalEventType
+  fromStatus AppraisalRecordStatus?
+  toStatus   AppraisalRecordStatus?
+
+  actorId   String? @db.Char(36)
+  actorName String? @db.VarChar(64)
+  comment   String? @db.Text
+
+  /// 改判前后的总分（仅 APPEAL_ADJUST 写入，便于追溯）
+  scoreBefore Decimal? @db.Decimal(6, 2)
+  scoreAfter  Decimal? @db.Decimal(6, 2)
+
+  createdAt DateTime @default(now())
+
+  @@index([recordId, createdAt])
+  @@map("rec_appraisal_event")
 }

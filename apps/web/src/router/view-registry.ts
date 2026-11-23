@@ -18,6 +18,7 @@ const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
   '/talks': () => import('@/views/talk/TalkList.vue'),
   '/talk-follow-ups': () => import('@/views/talk/TalkFollowUpList.vue'),
   '/appraisal/templates': () => import('@/views/appraisal/AppraisalTemplateList.vue'),
+  '/appraisals': () => import('@/views/appraisal/AppraisalRecordList.vue'),
 };
 
 export function isViewBuilt(routePath: string): boolean {

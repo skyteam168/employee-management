@@ -76,7 +76,7 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'TEAM_LEADER', nameZh: '班组长', nameVi: 'Tổ trưởng', nameEn: 'Team Leader',
-    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'exam:task:read', 'exam:result:read', 'election:vote:cast'],
+    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:result:read', 'election:vote:cast'],
     scopes: [{ type: ScopeType.DEPT, code: 'TM010101' }],
   },
   {
@@ -86,11 +86,11 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'EMPLOYEE', nameZh: '员工本人', nameVi: 'Nhân viên', nameEn: 'Employee',
-    description: '仅查看本人档案、参加考试与投票', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'exam:task:read', 'election:vote:cast'], scopes: [{ type: ScopeType.SELF }],
+    description: '仅查看本人档案、本人考核结果、参加考试与投票', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'appraisal:record:read', 'appraisal:record:appeal', 'exam:task:read', 'election:vote:cast'], scopes: [{ type: ScopeType.SELF }],
   },
   {
     code: 'AUDITOR', nameZh: '审计只读', nameVi: 'Kiểm toán chỉ đọc', nameEn: 'Auditor',
-    description: '全厂只读 + 审计日志', patterns: ['employee:profile:read', 'system:audit:read', 'analytics:*', 'exam:result:read'], scopes: [{ type: ScopeType.ALL }],
+    description: '全厂只读 + 审计日志', patterns: ['employee:profile:read', 'system:audit:read', 'appraisal:record:read', 'analytics:*', 'exam:result:read'], scopes: [{ type: ScopeType.ALL }],
   },
 ];
 

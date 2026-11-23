@@ -729,3 +729,123 @@ export interface AppraisalTemplateSummary {
   /** 已启用模板的指标条数合计 */
   activeIndicators: number;
 }
+
+// ===================== 考核记录（M2-04） =====================
+
+/** 考核记录状态：草稿 → 待复核 → 已通过 / 已驳回；已通过可申诉 */
+export type AppraisalRecordStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'APPEALING';
+
+/** 流程轨迹类型 */
+export type AppraisalEventType =
+  | 'CREATE'
+  | 'UPDATE'
+  | 'SUBMIT'
+  | 'APPROVE'
+  | 'REJECT'
+  | 'APPEAL'
+  | 'APPEAL_WITHDRAW'
+  | 'APPEAL_MAINTAIN'
+  | 'APPEAL_ADJUST'
+  | 'DELETE';
+
+/** 申诉处理结论：维持原结果 / 改判 */
+export type AppraisalAppealResult = 'MAINTAIN' | 'ADJUST';
+
+/** 指标得分明细（指标名称/权重/满分为模板快照） */
+export interface AppraisalScoreItem {
+  id: string;
+  indicatorId?: string | null;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  /** 权重百分比 */
+  weight: number;
+  /** 指标满分 */
+  maxScore: number;
+  score: number;
+  sortOrder: number;
+  remark?: string | null;
+}
+
+/** 流程轨迹（时间线） */
+export interface AppraisalEventItem {
+  id: string;
+  type: AppraisalEventType;
+  fromStatus?: AppraisalRecordStatus | null;
+  toStatus?: AppraisalRecordStatus | null;
+  actorId?: string | null;
+  actorName?: string | null;
+  comment?: string | null;
+  /** 改判前后总分（仅 APPEAL_ADJUST） */
+  scoreBefore?: number | null;
+  scoreAfter?: number | null;
+  createdAt: string;
+}
+
+export interface AppraisalRecordListItem {
+  id: string;
+  /** 记录编号，形如 AR-2026-0001 */
+  code: string;
+  employeeId: string;
+  employeeNo: string;
+  employeeName: string;
+  deptId?: string | null;
+  deptNameZh?: string | null;
+  deptNameVi?: string | null;
+  deptNameEn?: string | null;
+  templateId: string;
+  templateCode: string;
+  templateNameZh: string;
+  templateNameVi: string;
+  templateNameEn?: string | null;
+  /** 考核期间（YYYY-MM-DD） */
+  periodStart: string;
+  periodEnd: string;
+  /** 加权总分 */
+  totalScore: number;
+  /** 模板满分 */
+  maxScore: number;
+  gradeLevel?: string | null;
+  gradeNameZh?: string | null;
+  gradeNameVi?: string | null;
+  gradeNameEn?: string | null;
+  status: AppraisalRecordStatus;
+  appraiserName?: string | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewerName?: string | null;
+  appealedAt?: string | null;
+  updatedAt: string;
+  version: number;
+}
+
+export interface AppraisalRecordDetail extends AppraisalRecordListItem {
+  reviewComment?: string | null;
+  appealReason?: string | null;
+  appealResult?: AppraisalAppealResult | null;
+  appealComment?: string | null;
+  appealResolvedAt?: string | null;
+  appealResolvedBy?: string | null;
+  remark?: string | null;
+  scores: AppraisalScoreItem[];
+  events: AppraisalEventItem[];
+}
+
+/** 考核记录统计（与列表同口径，随筛选条件联动） */
+export interface AppraisalRecordSummary {
+  total: number;
+  draft: number;
+  submitted: number;
+  approved: number;
+  rejected: number;
+  appealing: number;
+  /** 已通过记录的平均总分，两位小数；无数据为 0 */
+  avgScore: number;
+}
+
+/** 前端录入时的指标得分（后端按模板指标校验） */
+export interface AppraisalScoreInput {
+  indicatorId: string;
+  score: number;
+  remark?: string;
+}

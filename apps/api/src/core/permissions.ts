@@ -37,6 +37,12 @@ export const PERM = {
 
   APPRAISAL_TEMPLATE_READ: code('appraisal:template:read'),
   APPRAISAL_TEMPLATE_MANAGE: code('appraisal:template:manage'),
+  APPRAISAL_RECORD_READ: code('appraisal:record:read'),
+  APPRAISAL_RECORD_CREATE: code('appraisal:record:create'),
+  APPRAISAL_RECORD_UPDATE: code('appraisal:record:update'),
+  APPRAISAL_RECORD_REVIEW: code('appraisal:record:review'),
+  APPRAISAL_RECORD_APPEAL: code('appraisal:record:appeal'),
+  APPRAISAL_RECORD_DELETE: code('appraisal:record:delete'),
 
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
