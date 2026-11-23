@@ -48,6 +48,9 @@ export const PERM = {
   EXAM_QUESTION_CREATE: code('exam:question:create'),
   EXAM_QUESTION_UPDATE: code('exam:question:update'),
   EXAM_QUESTION_DELETE: code('exam:question:delete'),
+  EXAM_QUESTION_REVIEW: code('exam:question:review'),
+  EXAM_KNOWLEDGE_POINT_READ: code('exam:knowledge-point:read'),
+  EXAM_KNOWLEDGE_POINT_MANAGE: code('exam:knowledge-point:manage'),
 
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),

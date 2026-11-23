@@ -912,6 +912,36 @@ export type ExamQuestionType =
   | 'SHORT_ANSWER'
   | 'PRACTICAL';
 
+/** 题目难度（M3-02）：简单 / 中等 / 困难，默认中等；组卷可按难度配比抽题 */
+export type ExamQuestionDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
+
+/**
+ * 题目审核发布状态（M3-02）：DRAFT 草稿 → PENDING 待审核 → PUBLISHED 已发布 / REJECTED 已驳回；
+ * PENDING / PUBLISHED 可撤回回 DRAFT；仅 DRAFT / REJECTED 可编辑与删除。
+ */
+export type ExamQuestionStatus = 'DRAFT' | 'PENDING' | 'PUBLISHED' | 'REJECTED';
+
+/** 题目上挂的知识点摘要（列表/详情共用） */
+export interface ExamKnowledgePointBrief {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+}
+
+/** 知识点标签（M3-02）：全厂共享配置，不按部门切分 */
+export interface ExamKnowledgePointItem extends ExamKnowledgePointBrief {
+  nameEn?: string | null;
+  description?: string | null;
+  enabled: boolean;
+  sortOrder: number;
+  /** 引用该知识点的有效题目数（软删题目不计） */
+  questionCount: number;
+  /** 乐观锁版本号 */
+  version: number;
+  updatedAt: string;
+}
+
 export interface ExamQuestionOptionItem {
   id?: string;
   /** 选项键 A/B/C…，同一题目内唯一 */
@@ -938,6 +968,8 @@ export interface ExamQuestionRubricItem {
 export interface ExamQuestionListItem {
   id: string;
   code: string;
+  /** 乐观锁版本号（状态流转与编辑都用它，M3-02） */
+  version: number;
   type: ExamQuestionType;
   /** 题干原文（列表里由前端按当前语言截断展示） */
   contentZh: string;
@@ -945,6 +977,12 @@ export interface ExamQuestionListItem {
   contentEn?: string | null;
   /** 本题默认分值 */
   score: number;
+  /** 难度（M3-02） */
+  difficulty: ExamQuestionDifficulty;
+  /** 审核发布状态（M3-02） */
+  status: ExamQuestionStatus;
+  /** 已打的知识点标签（M3-02） */
+  knowledgePoints: ExamKnowledgePointBrief[];
   /** 选项数（非选择题为 0） */
   optionCount: number;
   /** 评分项数（非实操题为 0） */
@@ -965,6 +1003,11 @@ export interface ExamQuestionDetail extends ExamQuestionListItem {
   version: number;
   options: ExamQuestionOptionItem[];
   rubrics: ExamQuestionRubricItem[];
+  /** 审核轨迹（M3-02） */
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  reviewRemark?: string | null;
+  publishedAt?: string | null;
 }
 
 export interface ExamQuestionSummary {
@@ -980,4 +1023,10 @@ export interface ExamQuestionSummary {
   avgScore: number;
   /** 当前筛选范围内实操题的平均默认分值，两位小数；无实操题为 0 */
   avgPracticalScore: number;
+  /** 待审核题数（M3-02） */
+  pending: number;
+  /** 已发布题数（M3-02） */
+  published: number;
+  /** 各难度题数，三档齐全（M3-02） */
+  byDifficulty: Record<ExamQuestionDifficulty, number>;
 }

@@ -25,13 +25,15 @@ import {
   CreateExamQuestionDto,
   ExamQuestionDeleteQueryDto,
   ExamQuestionQueryDto,
+  ExamQuestionVersionDto,
+  ReviewExamQuestionDto,
   UpdateExamQuestionDto,
 } from '../../modules/exam/dto/exam-question.dto';
 import { ExamQuestionService } from '../../modules/exam/exam-question.service';
 
 /**
- * 题库接口（M3-01）。
- * 权限：exam:question:read / create / update / delete；题库为全厂配置，不做数据范围裁剪。
+ * 题库接口（M3-01 题库 + M3-02 知识点/难度/审核发布）。
+ * 权限：exam:question:read / create / update / delete / review；题库为全厂配置，不做数据范围裁剪。
  * 路由顺序：静态段 `stats` 声明在 `:id` 之前。
  */
 @ApiTags('exam-question')
@@ -82,6 +84,42 @@ export class ExamQuestionController {
     @Body() dto: UpdateExamQuestionDto,
   ): Promise<ExamQuestionDetail> {
     return this.service.update(auth, id, dto);
+  }
+
+  @Post(':id/submit')
+  @RequirePermissions(PERM.EXAM_QUESTION_UPDATE)
+  @Audit('exam', 'question:submit')
+  @ApiOperation({ summary: '提交审核（草稿/已驳回 → 待审核，M3-02）' })
+  submit(
+    @CurrentUser() auth: RequestAuth,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ExamQuestionVersionDto,
+  ): Promise<ExamQuestionDetail> {
+    return this.service.submit(auth, id, dto.version);
+  }
+
+  @Post(':id/review')
+  @RequirePermissions(PERM.EXAM_QUESTION_REVIEW)
+  @Audit('exam', 'question:review')
+  @ApiOperation({ summary: '审核题目：通过即发布，驳回必须写意见（M3-02）' })
+  review(
+    @CurrentUser() auth: RequestAuth,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReviewExamQuestionDto,
+  ): Promise<ExamQuestionDetail> {
+    return this.service.review(auth, id, dto);
+  }
+
+  @Post(':id/withdraw')
+  @RequirePermissions(PERM.EXAM_QUESTION_UPDATE)
+  @Audit('exam', 'question:withdraw')
+  @ApiOperation({ summary: '撤回审核/发布（待审核/已发布 → 草稿，M3-02）' })
+  withdraw(
+    @CurrentUser() auth: RequestAuth,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ExamQuestionVersionDto,
+  ): Promise<ExamQuestionDetail> {
+    return this.service.withdraw(auth, id, dto.version);
   }
 
   @Delete(':id')

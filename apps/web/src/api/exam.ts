@@ -1,7 +1,10 @@
 /** 题库接口（rule.md §7.7：URL 只在本文件出现） */
 import type {
+  ExamKnowledgePointItem,
   ExamQuestionDetail,
+  ExamQuestionDifficulty,
   ExamQuestionListItem,
+  ExamQuestionStatus,
   ExamQuestionSummary,
   ExamQuestionType,
   PageResult,
@@ -13,6 +16,10 @@ export interface ExamQuestionQuery {
   pageSize?: number;
   keyword?: string;
   type?: ExamQuestionType;
+  /** M3-02：难度 / 审核状态 / 知识点筛选 */
+  difficulty?: ExamQuestionDifficulty;
+  status?: ExamQuestionStatus;
+  knowledgePointId?: string;
 }
 
 export interface ExamQuestionOptionPayload {
@@ -48,12 +55,35 @@ export interface ExamQuestionPayload {
   analysisVi?: string;
   score?: number;
   remark?: string;
+  /** M3-02：难度与知识点标签 */
+  difficulty?: ExamQuestionDifficulty;
+  knowledgePointIds?: string[];
   options?: ExamQuestionOptionPayload[];
   rubrics?: ExamQuestionRubricPayload[];
 }
 
 export interface ExamQuestionUpdatePayload extends ExamQuestionPayload {
   version: number;
+}
+
+/** 知识点维护载荷（新增 / 编辑共用，编辑另带 version） */
+export interface KnowledgePointPayload {
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string;
+  description?: string;
+  enabled?: boolean;
+  sortOrder?: number;
+}
+
+export interface KnowledgePointUpdatePayload extends KnowledgePointPayload {
+  version: number;
+}
+
+export interface KnowledgePointQuery {
+  keyword?: string;
+  enabled?: boolean;
 }
 
 export const examQuestionApi = {
@@ -74,5 +104,33 @@ export const examQuestionApi = {
   },
   remove(id: string, version: number): Promise<{ ok: true }> {
     return http.delete<{ ok: true }>(`/exam-questions/${id}`, { params: { version } });
+  },
+  /** M3-02：提交审核 / 撤回 / 审核 */
+  submit(id: string, version: number): Promise<ExamQuestionDetail> {
+    return http.post<ExamQuestionDetail>(`/exam-questions/${id}/submit`, { version });
+  },
+  withdraw(id: string, version: number): Promise<ExamQuestionDetail> {
+    return http.post<ExamQuestionDetail>(`/exam-questions/${id}/withdraw`, { version });
+  },
+  review(
+    id: string,
+    payload: { version: number; action: 'APPROVE' | 'REJECT'; remark?: string },
+  ): Promise<ExamQuestionDetail> {
+    return http.post<ExamQuestionDetail>(`/exam-questions/${id}/review`, payload);
+  },
+};
+
+export const examKnowledgePointApi = {
+  list(params: KnowledgePointQuery = {}): Promise<ExamKnowledgePointItem[]> {
+    return http.get<ExamKnowledgePointItem[]>('/exam-knowledge-points', { params });
+  },
+  create(payload: KnowledgePointPayload): Promise<ExamKnowledgePointItem> {
+    return http.post<ExamKnowledgePointItem>('/exam-knowledge-points', payload);
+  },
+  update(id: string, payload: KnowledgePointUpdatePayload): Promise<ExamKnowledgePointItem> {
+    return http.patch<ExamKnowledgePointItem>(`/exam-knowledge-points/${id}`, payload);
+  },
+  remove(id: string, version: number): Promise<{ id: string }> {
+    return http.delete<{ id: string }>(`/exam-knowledge-points/${id}`, { params: { version } });
   },
 };

@@ -59,6 +59,12 @@ export const ERRORS = {
   EXAM_QUESTION_CODE_EXISTS: { code: 4008, httpStatus: 409, messageZh: '题目编号已存在', messageVi: 'Mã câu hỏi đã tồn tại', messageEn: 'Question code already exists' },
   EXAM_QUESTION_OPTION_INVALID: { code: 4009, httpStatus: 400, messageZh: '选项或答案与题型不匹配（单选恰 1 个正确、多选至少 2 个、判断固定两项）', messageVi: 'Phương án hoặc đáp án không khớp loại câu hỏi', messageEn: 'Options or answer do not match the question type' },
   EXAM_QUESTION_RUBRIC_INVALID: { code: 4010, httpStatus: 400, messageZh: '实操评分项分值合计必须等于题目分值且至少 1 项', messageVi: 'Tổng điểm tiêu chí thực hành phải bằng điểm câu hỏi', messageEn: 'Practical rubric total must equal the question score' },
+  EXAM_QUESTION_STATUS_INVALID: { code: 4012, httpStatus: 409, messageZh: '当前审核状态不允许该操作（仅草稿或已驳回可编辑，待审核或已发布需先撤回）', messageVi: 'Trạng thái duyệt hiện tại không cho phép thao tác này', messageEn: 'Operation not allowed in the current review status' },
+  EXAM_KNOWLEDGE_POINT_NOT_FOUND: { code: 4013, httpStatus: 404, messageZh: '知识点不存在或已删除', messageVi: 'Không tìm thấy nhãn kiến thức', messageEn: 'Knowledge point not found' },
+  EXAM_KNOWLEDGE_POINT_CODE_EXISTS: { code: 4014, httpStatus: 409, messageZh: '知识点编号已存在', messageVi: 'Mã nhãn kiến thức đã tồn tại', messageEn: 'Knowledge point code already exists' },
+  EXAM_KNOWLEDGE_POINT_IN_USE: { code: 4015, httpStatus: 409, messageZh: '知识点已被题目引用，请先解除引用再停用或删除', messageVi: 'Nhãn kiến thức đang được câu hỏi sử dụng', messageEn: 'Knowledge point is referenced by questions' },
+  EXAM_QUESTION_REVIEW_REMARK_REQUIRED: { code: 4016, httpStatus: 400, messageZh: '驳回题目必须填写审核意见（至少 2 个字）', messageVi: 'Khi từ chối phải nhập ý kiến duyệt (ít nhất 2 ký tự)', messageEn: 'A rejection remark is required' },
+  EXAM_KNOWLEDGE_POINT_DISABLED: { code: 4017, httpStatus: 409, messageZh: '知识点已停用，不能关联到题目', messageVi: 'Nhãn kiến thức đã ngừng dùng', messageEn: 'Knowledge point is disabled' },
 
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },

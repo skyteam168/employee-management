@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-23 12:52 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-23 17:55 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -23,7 +23,7 @@
 | M0 | 骨架 + 认证 + RBAC + 数据范围 + 组织 + 字典 + 审计 + 员工档案基础 | 2 | 100% | ✅ |
 | M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 + 员工 360 视图 | 2 | 90% | 🔄 |
 | M2 | 谈话记录 + 车间考核 | 2 | 50% | 🔄 |
-| M3 | 题库 + 组卷 + 下发 + 作答 + 判分 | 3 | 0% | ⬜ |
+| M3 | 题库 + 组卷 + 下发 + 作答 + 判分 | 3 | 38% | 🔄 |
 | M4 | 成绩统计分析 + 班组长评选 | 2 | 0% | ⬜ |
 | M5 | MCP / Agent 接入 | 2 | 0% | ⬜ |
 | M6 | 加固、压测、UAT、上线 | 1 | 0% | ⬜ |
@@ -84,7 +84,7 @@
 ## M3 · 考试闭环（进行中）
 
 - [x] M3-01 题库（6 题型 + 实操评分表，中越双语） —— ✅ **2026-11-23 11:05 完成**（10:52 开工登记）。**交付**：①迁移 `20261123034920_exam_question_m3_01` 建 `exam_question` / `exam_question_option` / `exam_question_rubric` 三表（题干与解析中越双语 + 英语选填、软删 `deletedAt`、`version` 乐观锁；答案分落入选项 `isCorrect`、`fillAnswers` 按空顺序、`answerZh/Vi`、评分表 `maxScore`）；②后端 `modules/exam/`（DTO / Repository / Service / Module）+ `ExamQuestionController` 六路由：`GET /exam-questions`（分页 + 关键字 + 题型）、`GET /exam-questions/stats`、`GET /:id`、`POST`、`PATCH`、`DELETE`，挂 `exam:question:read/create/update/delete`，写操作全带 `@Audit`；③校验口径：中越题干必填、单选恰 1 个正确、多选 ≥3 项且 ≥2 正确、判断固定 2 项、填空至少 1 个非空答案、实操评分项合计等于题目分值；错误码 4008 编号重复 / 4009 结构不符 / 4010 评分表不符 / 4011 题目不存在；④`/stats` 与列表同一 where（随筛选联动），返回各题型计数、实操数、评分表异常数、平均分值；⑤前端 `/exam/questions`（指标卡 + 筛选 + 列表 + 按题型动态表单的新增/编辑抽屉）与三语词条，已登记 `view-registry.ts`；⑥演示题 9 道（`prisma/seed-exam-question.ts`，幂等，覆盖六题型）；⑦`scripts/smoke-exam-question-m3-01.ps1` **36 PASS / 0 FAIL**
-- [ ] M3-02 知识点标签与难度、题目审核发布
+- [x] M3-02 知识点标签与难度、题目审核发布 —— ✅ **2026-11-23 17:55 完成**（12:53 开工登记）。**交付**：①迁移 `20261123055811_exam_question_m3_02` 建 `exam_knowledge_point`（编号唯一、中越必填英选填、启用、排序、软删、`version`）+ `exam_question_knowledge_point` 关联表 + `ExamQuestionDifficulty`（EASY/MEDIUM/HARD）/ `ExamQuestionStatus`（DRAFT/PENDING/PUBLISHED/REJECTED）两枚举 + `exam_question` 增难度/状态/审核人/审核时间/审核意见/发布时刻；②后端 `modules/exam/` 知识点 DTO·Repository·Service + `ExamKnowledgePointController`（列表带引用题数、`$transaction` 避免 N+1；`PATCH`/`DELETE` 带乐观锁，被引用不可停用删除），题目仓库增难度/状态/知识点筛选与 `pending`/`published`/`byDifficulty` 统计，服务增 `submit`/`review`/`withdraw` 状态机（发布前中越题干校验 4002、驳回必填意见 4016、停用知识点不可关联 4017）；③权限码 `exam:question:review` / `exam:knowledge-point:read` / `manage`，错误码 4012–4017；④前端题库页增难度/审核状态/知识点筛选与列、待审核/已发布/难度分布指标卡、按状态给提交/审核/撤回动作、审核弹窗、知识点管理弹窗，表单抽屉增难度（默认中等）与知识点多选，三语词条齐全；⑤演示知识点 6 个（`prisma/seed-exam-knowledge-point.ts`），9 道题回填难度/标签/状态；⑥`scripts/smoke-exam-review-m3-02.ps1` **46 PASS / 0 FAIL**；⑦shared / api / web 构建全绿，admin 浏览器点验通过（含越南语界面）
 - [ ] M3-03 组卷（手动/随机规则、分值、及格线）
 - [ ] M3-04 考试下发（按车间/岗位/指定人、时间窗、重考次数）
 - [ ] M3-05 作答端（PC + 平板 H5）、断线续答
@@ -138,6 +138,8 @@
 | M2 | 里程碑推进 | 🔄 M2-01、M2-02、M2-03、M2-04、M2-05、M2-06 已全部交付（M2 进度 100%），待领导验收 |
 | M3-01 | 题库（六题型 + 实操评分表） | ✅ **2026-11-23 11:05 完成**（10:52 开工登记）：三表迁移 + `/exam-questions` 六接口 + `/exam/questions` 页 + 9 道演示题 + 冒烟 36 PASS；**11:16 admin 浏览器界面点验通过**（列表/关键字筛选/新增抽屉/单选与实操编辑抽屉/删除二次确认/三语切换），待领导验收；下一步 M3-02 知识点/难度/审核发布 |
 | M3-08 | 题库实操题指标卡副标题修正 | ✅ 2026-11-23 11:26 完成：stats 增 `avgPracticalScore`（实操题均分），实操题卡副标题改显该题型均分、「评分表异常」卡无异常时留空；顺带修正题型筛选非实操类时实操统计越界的缺陷；shared/api/web 构建全绿；**2026-11-23 12:52 领导验收通过**（提交 `8c0ac92`） |
+| M3-02 | 知识点标签与难度、题目审核发布 | ✅ **2026-11-23 17:55 完成**（12:53 开工登记）：知识点表 + 两枚举 + 审核状态机 + 前端筛选/审核弹窗/知识点管理，冒烟 46 PASS，admin 浏览器点验通过，待领导验收 |
+| M3 | 里程碑推进 | 🔄 M3-01、M3-02、M3-08 已交付（M3 进度 38%），下一步 M3-03 组卷 |
 
 ---
 
@@ -158,6 +160,8 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 2026-11-23 17:55 | M3-02 收工 | ①迁移 `20261123055811_exam_question_m3_02` 已应用并 `prisma generate`：`exam_knowledge_point` + `exam_question_knowledge_point` + 两个枚举 + `exam_question` 难度/状态/审核轨迹/发布时刻列；②shared 增难度与状态类型、知识点契约、列表项 `version`，权限码 `exam:question:review`(404) / `exam:knowledge-point:read`(405) / `manage`(406) 入目录，错误码 4012 状态流转非法 / 4013 知识点不存在 / 4014 编号重复 / 4015 被引用不可停用删除 / 4016 驳回必填意见 / 4017 停用知识点不可关联；③后端知识点四接口（列表带引用题数、一次 `$transaction` 查完避免 N+1；编辑/删除带乐观锁与引用保护），题目 `buildWhere` 增难度/状态/知识点筛选、`summary` 增 `pending`/`published`/`byDifficulty`，`submit`/`review`/`withdraw` 全走 `BizException`，仅 DRAFT/REJECTED 可编辑删除（编辑回 DRAFT 并清审核轨迹）；④前端三筛选与列、待审核/已发布（占比）/难度分布指标卡、按状态显示 提交审核/审核/撤回/编辑/删除、审核弹窗、知识点管理弹窗、表单抽屉难度与知识点多选、三语词条；⑤演示知识点 6 个（KP-2026-001～006）、9 道题回填难度/标签/状态（已发布 5 / 待审核 2 / 已驳回 1 / 草稿 1）；⑥`scripts/smoke-exam-review-m3-02.ps1` **46 PASS / 0 FAIL**（知识点 CRUD 与 4013/4014/4015、难度默认与筛选、状态机全链路、驳回意见 4016、停用标签 4017、统计同口径、mgr01 403、末尾清理）；⑦构建全绿：shared / `nest build` / `vue-tsc` + `vite build`；⑧admin 浏览器点验：指标卡 9（待审核 2 / 已发布 5 = 56% / 简单 2·中等 4·困难 3）、三筛选、审核弹窗、知识点管理 6 标签带引用题数、新增抽屉难度+知识点、越南语词条无原始 key。踩坑：新权限码只改代码不 `pnpm db:seed` 会 403（1005，登录权限取自库内 `permission` 表），seed 后需重启 API 清权限缓存；`questionListSelect` 漏 `version` 导致 `nest build` TS2339 |
+| 2026-11-23 12:53 | M3-02 开工登记 | 按 task.md 规则登记开工（依赖 M3-01 题库已交付、已验收）：读 M3-01 实现（`exam_question` / 选项 / 评分表三表、六路由、三语词条、36 PASS 冒烟）与 `shared/permissions.ts` 既有 `exam:question:review`（404，BUTTON）。口径：①知识点 `exam_knowledge_point` 全厂共享（编号唯一、中越必填英选填、启用停用、软删），题目 ↔ 知识点多对多（`exam_question_knowledge_point`）；②难度 `ExamQuestionDifficulty` 三档 EASY/MEDIUM/HARD，库表默认 MEDIUM；③审核状态 `ExamQuestionStatus` 四态 DRAFT→PENDING→PUBLISHED/REJECTED，PENDING/PUBLISHED 可撤回回 DRAFT；提交审核前须中越题干齐全（复用 4002），审核通过即发布并记录审核人/时间/意见；④仅 DRAFT/REJECTED 可编辑与软删（避免已发布内容被静默改动），其余状态需先撤回；⑤新增错误码 4012 状态流转非法、4013 知识点不存在、4014 知识点编号重复、4015 知识点被引用不可停用/删除；⑥知识点维护用 `exam:knowledge-point:read` / `exam:knowledge-point:manage`，题库仍不裁数据范围。改造面：迁移 + `packages/shared`（types / permissions / error-codes）+ `modules/exam`（知识点 DTO·Repository·Service + 题目仓库状态流转）+ `exam-question.controller` 增 `submit/review/withdraw` 与知识点接口 + 前端 `api/exam.ts`、列表筛选/列/审核弹窗、表单抽屉难度与知识点、三语词条 + 演示知识点 + `scripts/smoke-exam-question-m3-02.ps1` |
 | 2026-11-23 11:20 | M3-08 开工登记 | 按 task.md 规则登记开工（来源：M3-01 点验记录的 P3 待改进项）：实操题指标卡副标题复用全库 `avgScore`，无筛选时与「评分表异常」卡同值重复。口径：①`/exam-questions/stats` 增 `avgPracticalScore`，与列表同一个 where，只统计 `type=PRACTICAL` 的默认分值均值、两位小数；②前端实操题卡副标题改「实操题平均分值 X」，范围内无实操题留空；③「评分表异常」卡无异常时不再回退显示全库均分。改造面：`shared/types.ts`、`exam-question.repository.ts`、`exam-question.service.ts`、`ExamQuestionList.vue`、`locales/exam.ts`，无新增迁移与接口路径 |
 | 2026-11-23 11:26 | M3-08 收工 | 接口层复验：无筛选 `total=9 practical=2 mismatch=0 avgScore=10.56 avgPracticalScore=25`；`type=PRACTICAL` 时 25；`type=SINGLE_CHOICE` 时 `practical=0 avgPracticalScore=0`（修正前误返 25）。另修正 repository 里 `where` 被 `type` 覆盖导致 `rubricMismatch` 也受题型筛选影响的问题。构建：`@em/shared` / `@em/api` / `@em/web`（vue-tsc + build）全绿。注：`@em/api build` 会覆写 start:dev 的 `dist/main`，已停旧进程后重新拉起（t289，已启动于 3200）；界面目视复验待领导登录后进行 |
 | 2026-11-23 12:52 | M3-08 验收通过 | 领导在会话中验收通过（原话：「M3-08 指标卡修复我验收通过」）。实操题卡副标题显示 `avgPracticalScore`、无实操题留空，「评分表异常」卡不再与其同值重复；无代码变更。台账标记验收通过并提交 |

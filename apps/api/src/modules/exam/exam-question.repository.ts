@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ExamQuestionType, Prisma } from '@prisma/client';
+import { ExamQuestionDifficulty, ExamQuestionStatus, ExamQuestionType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 /** 列表投影：只取列表需要的列 + 子表条数，题干全文留给详情接口 */
@@ -11,13 +11,24 @@ export const questionListSelect = {
   contentVi: true,
   contentEn: true,
   score: true,
+  difficulty: true,
+  status: true,
+  version: true,
   updatedAt: true,
+  knowledgePoints: {
+    select: { knowledgePoint: { select: { id: true, code: true, nameZh: true, nameVi: true } } },
+    orderBy: { knowledgePoint: { sortOrder: 'asc' } },
+  },
   _count: { select: { options: true, rubrics: true } },
 } satisfies Prisma.ExamQuestionSelect;
 
 export const questionDetailInclude = {
   options: { orderBy: [{ sortOrder: 'asc' }, { optionKey: 'asc' }] },
   rubrics: { orderBy: [{ sortOrder: 'asc' }, { itemZh: 'asc' }] },
+  knowledgePoints: {
+    select: { knowledgePoint: { select: { id: true, code: true, nameZh: true, nameVi: true } } },
+    orderBy: { knowledgePoint: { sortOrder: 'asc' } },
+  },
   _count: { select: { options: true, rubrics: true } },
 } satisfies Prisma.ExamQuestionInclude;
 
@@ -29,12 +40,20 @@ export type QuestionDetailRow = Prisma.ExamQuestionGetPayload<{
 export interface QuestionFilter {
   keyword?: string;
   type?: ExamQuestionType;
+  difficulty?: ExamQuestionDifficulty;
+  status?: ExamQuestionStatus;
+  knowledgePointId?: string;
 }
 
 /** 题库是全厂配置，不挂数据范围：where 只处理软删与业务筛选 */
 function buildWhere(filter: QuestionFilter): Prisma.ExamQuestionWhereInput {
   const where: Prisma.ExamQuestionWhereInput = { deletedAt: null };
   if (filter.type) where.type = filter.type;
+  if (filter.difficulty) where.difficulty = filter.difficulty;
+  if (filter.status) where.status = filter.status;
+  if (filter.knowledgePointId) {
+    where.knowledgePoints = { some: { knowledgePointId: filter.knowledgePointId } };
+  }
   if (filter.keyword) {
     const kw = filter.keyword;
     where.OR = [
@@ -62,6 +81,14 @@ export interface QuestionWriteData {
   analysisVi?: string | null;
   score: number;
   remark?: string | null;
+  /** 难度（M3-02） */
+  difficulty: ExamQuestionDifficulty;
+  /** 审核状态（M3-02，由 Service 按状态机写入） */
+  status?: ExamQuestionStatus;
+  reviewedBy?: string | null;
+  reviewedAt?: Date | null;
+  reviewRemark?: string | null;
+  publishedAt?: Date | null;
 }
 
 export interface OptionWriteData {
@@ -90,6 +117,10 @@ export interface QuestionSummaryRaw {
   rubricMismatch: number;
   avgScore: number;
   avgPracticalScore: number;
+  /** M3-02 */
+  pending: number;
+  published: number;
+  byDifficulty: Record<ExamQuestionDifficulty, number>;
 }
 
 const emptyByType = (): Record<ExamQuestionType, number> => ({
@@ -127,7 +158,7 @@ export class ExamQuestionRepository {
   /** 统计与列表同口径（同一个 where）：题型分布 + 实操评分表体检 */
   async summary(filter: QuestionFilter): Promise<QuestionSummaryRaw> {
     const where = buildWhere(filter);
-    const [grouped, total, aggregate] = await this.prisma.$transaction([
+    const [grouped, total, aggregate, statusGroups, difficultyGroups] = await this.prisma.$transaction([
       this.prisma.examQuestion.groupBy({
         by: ['type'],
         where,
@@ -136,6 +167,18 @@ export class ExamQuestionRepository {
       }),
       this.prisma.examQuestion.count({ where }),
       this.prisma.examQuestion.aggregate({ where, _avg: { score: true } }),
+      this.prisma.examQuestion.groupBy({
+        by: ['status'],
+        where,
+        orderBy: { status: 'asc' },
+        _count: { _all: true },
+      }),
+      this.prisma.examQuestion.groupBy({
+        by: ['difficulty'],
+        where,
+        orderBy: { difficulty: 'asc' },
+        _count: { _all: true },
+      }),
     ]);
 
     // 题型筛锁定到非实操题型时，实操题集合应为空；不判空会导致均分/异常数跑出筛选范围
@@ -152,6 +195,22 @@ export class ExamQuestionRepository {
       const count =
         row._count && typeof row._count === 'object' ? (row._count._all ?? 0) : 0;
       byType[row.type] = count;
+    }
+
+    // M3-02：难度分布与审核状态计数（与列表同一个 where）
+    const byDifficulty: Record<ExamQuestionDifficulty, number> = { EASY: 0, MEDIUM: 0, HARD: 0 };
+    for (const row of difficultyGroups) {
+      const count =
+        row._count && typeof row._count === 'object' ? (row._count._all ?? 0) : 0;
+      byDifficulty[row.difficulty] = count;
+    }
+    let pending = 0;
+    let published = 0;
+    for (const row of statusGroups) {
+      const count =
+        row._count && typeof row._count === 'object' ? (row._count._all ?? 0) : 0;
+      if (row.status === ExamQuestionStatus.PENDING) pending = count;
+      if (row.status === ExamQuestionStatus.PUBLISHED) published = count;
     }
 
     // 评分表体检：分项合计与题目分值不符（两位小数比较，0.01 以内算相符）
@@ -173,6 +232,9 @@ export class ExamQuestionRepository {
       rubricMismatch,
       avgScore: Number(avg.toFixed(2)),
       avgPracticalScore: Number(practicalAvg.toFixed(2)),
+      pending,
+      published,
+      byDifficulty,
     };
   }
 
@@ -183,11 +245,27 @@ export class ExamQuestionRepository {
     });
   }
 
-  /** 轻量投影：编辑/删除前的存在性判断只取必要字段 */
-  findBrief(id: string): Promise<{ id: string; version: number } | null> {
+  /** 轻量投影：状态流转与存在性判断只取必要字段（M3-02 增状态与中越题干） */
+  findBrief(id: string): Promise<{
+    id: string;
+    version: number;
+    status: ExamQuestionStatus;
+    contentZh: string;
+    contentVi: string;
+    reviewRemark: string | null;
+    publishedAt: Date | null;
+  } | null> {
     return this.prisma.examQuestion.findFirst({
       where: { id, deletedAt: null },
-      select: { id: true, version: true },
+      select: {
+        id: true,
+        version: true,
+        status: true,
+        contentZh: true,
+        contentVi: true,
+        reviewRemark: true,
+        publishedAt: true,
+      },
     });
   }
 
@@ -199,11 +277,12 @@ export class ExamQuestionRepository {
     return count > 0;
   }
 
-  /** 新建：主表 + 选项 + 评分表一次事务写入，返回新题目 id */
+  /** 新建：主表 + 选项 + 评分表 + 知识点关联一次事务写入，返回新题目 id */
   async create(
     data: QuestionWriteData,
     options: OptionWriteData[],
     rubrics: RubricWriteData[],
+    knowledgePointIds: string[],
     actorId: string,
   ): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
@@ -221,6 +300,14 @@ export class ExamQuestionRepository {
           data: rubrics.map((item) => ({ ...item, questionId: question.id })),
         });
       }
+      if (knowledgePointIds.length > 0) {
+        await tx.examQuestionKnowledgePoint.createMany({
+          data: knowledgePointIds.map((knowledgePointId) => ({
+            questionId: question.id,
+            knowledgePointId,
+          })),
+        });
+      }
       return question.id;
     });
   }
@@ -235,6 +322,7 @@ export class ExamQuestionRepository {
     data: QuestionWriteData,
     options: OptionWriteData[],
     rubrics: RubricWriteData[],
+    knowledgePointIds: string[],
     actorId: string,
   ): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
@@ -255,8 +343,28 @@ export class ExamQuestionRepository {
           data: rubrics.map((item) => ({ ...item, questionId: id })),
         });
       }
+      await tx.examQuestionKnowledgePoint.deleteMany({ where: { questionId: id } });
+      if (knowledgePointIds.length > 0) {
+        await tx.examQuestionKnowledgePoint.createMany({
+          data: knowledgePointIds.map((knowledgePointId) => ({ questionId: id, knowledgePointId })),
+        });
+      }
       return result.count;
     });
+  }
+
+  /** 状态流转（M3-02）：乐观锁 + 只改状态与审核轨迹列，不动题干与子表 */
+  async updateStatus(
+    id: string,
+    version: number,
+    data: Prisma.ExamQuestionUpdateManyMutationInput,
+    actorId: string,
+  ): Promise<number> {
+    const result = await this.prisma.examQuestion.updateMany({
+      where: { id, version, deletedAt: null },
+      data: { ...data, updatedBy: actorId, version: { increment: 1 } },
+    });
+    return result.count;
   }
 
   /** 软删除（乐观锁） */

@@ -982,6 +982,23 @@ enum ExamQuestionType {
   PRACTICAL
 }
 
+/// 题目难度（M3-02）：简单 / 中等 / 困难，默认中等；组卷可按难度配比抽题
+enum ExamQuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// 题目审核发布状态（M3-02）：
+/// DRAFT 草稿 → PENDING 待审核 → PUBLISHED 已发布 / REJECTED 已驳回；
+/// PENDING / PUBLISHED 可撤回回 DRAFT；仅 DRAFT / REJECTED 可编辑与删除。
+enum ExamQuestionStatus {
+  DRAFT
+  PENDING
+  PUBLISHED
+  REJECTED
+}
+
 /// 题目（M3-01）：全厂题库，不参与数据范围裁剪；中越双语必填、英语选填。
 /// 答案口径——选择题用选项 isCorrect 标记（单选恰好 1 个 / 多选 ≥2 个 / 判断固定两项恰 1 个），
 /// 填空题按空顺序存标准答案（`|` 分隔），简答题存参考答案，实操题用评分表（分项合计 = 题目分值）。
@@ -1010,6 +1027,16 @@ model ExamQuestion {
   /// 本题默认分值（组卷时可按卷调整，见 M3-03）
   score Decimal @default(5) @db.Decimal(6, 2)
 
+  /// 知识点标签与难度、审核发布（M3-02）
+  difficulty ExamQuestionDifficulty @default(MEDIUM)
+  status     ExamQuestionStatus     @default(DRAFT)
+
+  /// 审核轨迹：审核人 / 审核时间 / 审核意见（驳回时必填）/ 发布时间
+  reviewedBy   String?   @db.Char(36)
+  reviewedAt   DateTime?
+  reviewRemark String?   @db.VarChar(500)
+  publishedAt  DateTime?
+
   remark String? @db.VarChar(500)
 
   createdBy String? @db.Char(36)
@@ -1022,9 +1049,12 @@ model ExamQuestion {
 
   options ExamQuestionOption[]
   rubrics ExamQuestionRubric[]
+  knowledgePoints ExamQuestionKnowledgePoint[]
 
   @@index([type])
   @@index([deletedAt])
+  @@index([status])
+  @@index([difficulty])
   @@map("exam_question")
 }
 
@@ -1069,4 +1099,49 @@ model ExamQuestionRubric {
 
   @@index([questionId])
   @@map("exam_question_rubric")
+}
+
+/// 知识点标签（M3-02）：全厂共享配置，不按部门切分；停用/删除前需先解除题目引用。
+model ExamKnowledgePoint {
+  id String @id @default(uuid()) @db.Char(36)
+  /// 知识点编号（业务唯一键，形如 KP-2026-001）
+  code String @unique @db.VarChar(32)
+
+  nameZh String  @db.VarChar(100)
+  nameVi String  @db.VarChar(100)
+  nameEn String? @db.VarChar(100)
+
+  description String? @db.VarChar(500)
+
+  /// 是否启用（停用的知识点不出现在题目录入下拉里）
+  enabled   Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  questions ExamQuestionKnowledgePoint[]
+
+  @@index([enabled, sortOrder])
+  @@index([deletedAt])
+  @@map("exam_knowledge_point")
+}
+
+/// 题目 ↔ 知识点（M3-02）：一道题可打多个知识点标签，同一标签可用于多道题
+model ExamQuestionKnowledgePoint {
+  questionId       String @db.Char(36)
+  knowledgePointId String @db.Char(36)
+  createdAt        DateTime @default(now())
+
+  question       ExamQuestion       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  knowledgePoint ExamKnowledgePoint @relation(fields: [knowledgePointId], references: [id], onDelete: Restrict)
+
+  @@id([questionId, knowledgePointId])
+  @@index([knowledgePointId])
+  @@map("exam_question_knowledge_point")
 }

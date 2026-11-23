@@ -74,6 +74,8 @@ const ROWS: Row[] = [
   ['exam:question:update', '编辑题目', 'Sửa câu hỏi', 'Update question', 'BUTTON', 402, 'exam:question:read'],
   ['exam:question:delete', '删除题目', 'Xóa câu hỏi', 'Delete question', 'BUTTON', 403, 'exam:question:read'],
   ['exam:question:review', '审核发布题目', 'Duyệt câu hỏi', 'Review questions', 'BUTTON', 404, 'exam:question:read'],
+  ['exam:knowledge-point:read', '知识点标签查看', 'Xem nhãn kiến thức', 'View knowledge points', 'BUTTON', 405, 'exam:question:read'],
+  ['exam:knowledge-point:manage', '知识点标签维护', 'Quản lý nhãn kiến thức', 'Manage knowledge points', 'BUTTON', 406, 'exam:knowledge-point:read'],
   ['exam:paper:read', '试卷查看', 'Xem đề thi', 'View papers', 'MENU', 410, undefined, '/exam/papers', 'file'],
   ['exam:paper:manage', '组卷与维护', 'Tạo và quản lý đề', 'Manage papers', 'BUTTON', 411, 'exam:paper:read'],
   ['exam:paper:publish', '发布试卷', 'Phát hành đề', 'Publish paper', 'BUTTON', 412, 'exam:paper:read'],

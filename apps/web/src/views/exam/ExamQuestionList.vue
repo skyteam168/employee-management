@@ -1,9 +1,10 @@
 <!--
-  题库列表（M3-01）
-  - 指标卡与列表同口径：后端同一个 where（关键字 + 题型），指标随筛选联动；
+  题库列表（M3-01 题库 + M3-02 知识点/难度/审核发布）
+  - 指标卡与列表同口径：后端同一个 where（关键字 + 题型 + 难度 + 状态 + 知识点），指标随筛选联动；
   - 指标卡副标题各讲本卡口径：实操题卡显示实操题平均分值，评分表异常卡仅在异常时给提示；
   - 六类题型在列表里用标签区分，题干中越双语同时展示（考场按当前语言取用）；
-  - 新增/编辑走右侧抽屉，按题型动态呈现选项 / 填空答案 / 参考答案 / 实操评分表。
+  - 新增/编辑走右侧抽屉，按题型动态呈现选项 / 填空答案 / 参考答案 / 实操评分表；
+  - M3-02：草稿/已驳回可编辑删除与提交审核，待审核可审核/撒回，已发布可撒回；知识点标签在全厂共享的弹窗里维护。
 -->
 <template>
   <div class="exam-question-page">
@@ -13,6 +14,13 @@
         <p class="page-head__desc">{{ t('exam.question.subtitle') }}</p>
       </div>
       <div class="page-head__actions">
+        <el-button
+          v-if="canManageKnowledge"
+          :icon="Collection"
+          @click="knowledgeVisible = true"
+        >
+          {{ t('exam.question.flow.manageKnowledgePoints') }}
+        </el-button>
         <el-button :icon="Refresh" :loading="loading" @click="refresh">
           {{ t('exam.question.action.refresh') }}
         </el-button>
@@ -28,7 +36,7 @@
     </div>
 
     <el-row :gutter="12" class="metric-row">
-      <el-col v-for="card in metricCards" :key="card.key" :xs="12" :sm="12" :md="6">
+      <el-col v-for="card in metricCards" :key="card.key" :xs="12" :sm="8" :md="4">
         <el-card shadow="never" class="metric-card">
           <div class="metric-card__label">{{ card.label }}</div>
           <div class="metric-card__value" :class="card.tone">{{ card.value }}</div>
@@ -56,6 +64,39 @@
               :key="type"
               :label="typeLabel(type)"
               :value="type"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('exam.question.difficultyLabel')">
+          <el-select v-model="query.difficulty" clearable style="width: 140px">
+            <el-option :label="t('exam.question.allDifficulties')" value="" />
+            <el-option
+              v-for="level in difficulties"
+              :key="level"
+              :label="t(`exam.question.difficulty.${level}`)"
+              :value="level"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('exam.question.statusLabel')">
+          <el-select v-model="query.status" clearable style="width: 150px">
+            <el-option :label="t('exam.question.allStatuses')" value="" />
+            <el-option
+              v-for="value in statuses"
+              :key="value"
+              :label="t(`exam.question.status.${value}`)"
+              :value="value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('exam.question.knowledgePointsLabel')">
+          <el-select v-model="query.knowledgePointId" clearable filterable style="width: 200px">
+            <el-option :label="t('exam.question.allKnowledgePoints')" value="" />
+            <el-option
+              v-for="point in knowledgePoints"
+              :key="point.id"
+              :label="pointLabel(point)"
+              :value="point.id"
             />
           </el-select>
         </el-form-item>
@@ -91,6 +132,35 @@
           width="90"
           align="right"
         />
+        <el-table-column :label="t('exam.question.table.difficulty')" width="100">
+          <template #default="{ row }">
+            <el-tag :type="difficultyTag(row.difficulty)" effect="plain" size="small">
+              {{ t(`exam.question.difficulty.${row.difficulty}`) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('exam.question.table.status')" width="110">
+          <template #default="{ row }">
+            <el-tag :type="statusTag(row.status)" effect="light" size="small">
+              {{ t(`exam.question.status.${row.status}`) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('exam.question.table.knowledgePoints')" min-width="170">
+          <template #default="{ row }">
+            <div v-if="row.knowledgePoints.length === 0" class="muted">—</div>
+            <el-tag
+              v-for="point in row.knowledgePoints"
+              :key="point.id"
+              class="kp-tag"
+              size="small"
+              effect="plain"
+              type="info"
+            >
+              {{ pointLabel(point) }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column
           prop="optionCount"
           :label="t('exam.question.table.options')"
@@ -109,14 +179,48 @@
         <el-table-column
           v-if="canUpdate || canDelete"
           :label="t('exam.question.table.actions')"
-          width="150"
+          width="250"
           fixed="right"
         >
           <template #default="{ row }">
-            <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">
+            <el-button
+              v-if="canUpdate && (row.status === 'DRAFT' || row.status === 'REJECTED')"
+              link
+              type="success"
+              @click="submitReview(row)"
+            >
+              {{ t('exam.question.flow.submit') }}
+            </el-button>
+            <el-button
+              v-if="canReview && row.status === 'PENDING'"
+              link
+              type="warning"
+              @click="openReview(row)"
+            >
+              {{ t('exam.question.flow.review') }}
+            </el-button>
+            <el-button
+              v-if="canUpdate && (row.status === 'PENDING' || row.status === 'PUBLISHED')"
+              link
+              type="info"
+              @click="withdraw(row)"
+            >
+              {{ t('exam.question.flow.withdraw') }}
+            </el-button>
+            <el-button
+              v-if="canUpdate && (row.status === 'DRAFT' || row.status === 'REJECTED')"
+              link
+              type="primary"
+              @click="openEdit(row)"
+            >
               {{ t('exam.question.action.edit') }}
             </el-button>
-            <el-button v-if="canDelete" link type="danger" @click="remove(row)">
+            <el-button
+              v-if="canDelete && (row.status === 'DRAFT' || row.status === 'REJECTED')"
+              link
+              type="danger"
+              @click="remove(row)"
+            >
               {{ t('exam.question.action.delete') }}
             </el-button>
           </template>
@@ -143,6 +247,34 @@
       :question-id="editingId"
       @saved="handleSaved"
     />
+
+    <ExamKnowledgePointDialog v-model="knowledgeVisible" @changed="loadKnowledgePoints" />
+
+    <el-dialog v-model="reviewVisible" :title="reviewTitle" width="520px">
+      <el-form label-position="top">
+        <el-form-item :label="t('exam.question.review.remark')">
+          <el-input
+            v-model="reviewForm.remark"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            :placeholder="t('exam.question.review.remarkPlaceholder')"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reviewVisible = false">
+          {{ t('exam.question.knowledge.cancel') }}
+        </el-button>
+        <el-button type="danger" :loading="reviewing" @click="decide('REJECT')">
+          {{ t('exam.question.review.reject') }}
+        </el-button>
+        <el-button type="primary" :loading="reviewing" @click="decide('APPROVE')">
+          {{ t('exam.question.review.approve') }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -156,14 +288,22 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Plus, Refresh, Search } from '@element-plus/icons-vue';
-import type { ExamQuestionListItem, ExamQuestionSummary, ExamQuestionType } from '@em/shared';
-import { examQuestionApi, type ExamQuestionQuery } from '@/api/exam';
+import { Collection, Plus, Refresh, Search } from '@element-plus/icons-vue';
+import type {
+  ExamKnowledgePointItem,
+  ExamQuestionDifficulty,
+  ExamQuestionListItem,
+  ExamQuestionStatus,
+  ExamQuestionSummary,
+  ExamQuestionType,
+} from '@em/shared';
+import { examKnowledgePointApi, examQuestionApi, type ExamQuestionQuery } from '@/api/exam';
 import { formatDateTime } from '@/utils/datetime';
 import { useAuthStore } from '@/stores';
 import ExamQuestionFormDrawer from './ExamQuestionFormDrawer.vue';
+import ExamKnowledgePointDialog from './ExamKnowledgePointDialog.vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const authStore = useAuthStore();
 
 const questionTypes: ExamQuestionType[] = [
@@ -178,18 +318,37 @@ const questionTypes: ExamQuestionType[] = [
 const canCreate = computed(() => authStore.hasPermission('exam:question:create'));
 const canUpdate = computed(() => authStore.hasPermission('exam:question:update'));
 const canDelete = computed(() => authStore.hasPermission('exam:question:delete'));
+const canReview = computed(() => authStore.hasPermission('exam:question:review'));
+const canManageKnowledge = computed(() =>
+  authStore.hasPermission('exam:knowledge-point:manage'),
+);
+
+const difficulties: ExamQuestionDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];
+const statuses: ExamQuestionStatus[] = ['DRAFT', 'PENDING', 'PUBLISHED', 'REJECTED'];
 
 const query = reactive<Required<Pick<ExamQuestionQuery, 'page' | 'pageSize'>> & ExamQuestionQuery>({
   page: 1,
   pageSize: 20,
   keyword: '',
   type: undefined,
+  difficulty: undefined,
+  status: undefined,
+  knowledgePointId: undefined,
 });
 
 const rows = ref<ExamQuestionListItem[]>([]);
 const total = ref(0);
 const loading = ref(false);
 const summary = ref<ExamQuestionSummary | null>(null);
+
+/** 知识点下拉：含停用的（筛选历史题目需要），停用与否在标签里不区分 */
+const knowledgePoints = ref<ExamKnowledgePointItem[]>([]);
+const knowledgeVisible = ref(false);
+
+const reviewVisible = ref(false);
+const reviewing = ref(false);
+const reviewTarget = ref<ExamQuestionListItem | null>(null);
+const reviewForm = reactive({ remark: '' });
 
 const formVisible = ref(false);
 const editingId = ref<string | null>(null);
@@ -208,6 +367,45 @@ function typeTag(type: ExamQuestionType): 'primary' | 'success' | 'info' | 'warn
     PRACTICAL: 'primary',
   };
   return map[type];
+}
+
+/** 知识点下拉与列表标签：当前界面语言优先，中越必填所以不会空 */
+function pointLabel(point: { nameZh: string; nameVi: string; nameEn?: string | null }): string {
+  const current = locale.value;
+  if (current === 'vi-VN' && point.nameVi) return point.nameVi;
+  if (current === 'en-US' && point.nameEn) return point.nameEn;
+  return point.nameZh;
+}
+
+function difficultyTag(
+  level: ExamQuestionDifficulty,
+): 'success' | 'warning' | 'danger' {
+  const map: Record<ExamQuestionDifficulty, 'success' | 'warning' | 'danger'> = {
+    EASY: 'success',
+    MEDIUM: 'warning',
+    HARD: 'danger',
+  };
+  return map[level];
+}
+
+function statusTag(
+  status: ExamQuestionStatus,
+): 'info' | 'warning' | 'success' | 'danger' {
+  const map: Record<ExamQuestionStatus, 'info' | 'warning' | 'success' | 'danger'> = {
+    DRAFT: 'info',
+    PENDING: 'warning',
+    PUBLISHED: 'success',
+    REJECTED: 'danger',
+  };
+  return map[status];
+}
+
+async function loadKnowledgePoints(): Promise<void> {
+  try {
+    knowledgePoints.value = await examKnowledgePointApi.list();
+  } catch {
+    ElMessage.error(t('exam.question.knowledge.loadFailed'));
+  }
 }
 
 const metricCards = computed(() => {
@@ -250,6 +448,26 @@ const metricCards = computed(() => {
       hint: data && data.rubricMismatch > 0 ? t('exam.question.form.rubric.mismatch') : '',
       tone: data && data.rubricMismatch > 0 ? 'is-warn' : '',
     },
+    {
+      key: 'pending',
+      label: t('exam.question.metricPending'),
+      value: data ? String(data.pending) : '—',
+      hint: data
+        ? difficulties
+            .map((level) => `${t(`exam.question.difficulty.${level}`)} ${data.byDifficulty[level]}`)
+            .join(' · ')
+        : '',
+      tone: data && data.pending > 0 ? 'is-warn' : '',
+    },
+    {
+      key: 'published',
+      label: t('exam.question.metricPublished'),
+      value: data ? String(data.published) : '—',
+      hint: data && data.total > 0
+        ? `${Math.round((data.published / data.total) * 100)}%`
+        : '',
+      tone: '',
+    },
   ];
 });
 
@@ -257,6 +475,9 @@ async function fetchSummary(): Promise<void> {
   summary.value = await examQuestionApi.stats({
     keyword: query.keyword || undefined,
     type: query.type || undefined,
+    difficulty: query.difficulty || undefined,
+    status: query.status || undefined,
+    knowledgePointId: query.knowledgePointId || undefined,
   });
 }
 
@@ -269,6 +490,9 @@ async function fetchList(): Promise<void> {
         pageSize: query.pageSize,
         keyword: query.keyword || undefined,
         type: query.type || undefined,
+        difficulty: query.difficulty || undefined,
+        status: query.status || undefined,
+        knowledgePointId: query.knowledgePointId || undefined,
       }),
       fetchSummary(),
     ]);
@@ -288,6 +512,9 @@ function search(): void {
 function resetFilters(): void {
   query.keyword = '';
   query.type = undefined;
+  query.difficulty = undefined;
+  query.status = undefined;
+  query.knowledgePointId = undefined;
   query.page = 1;
   void fetchList();
 }
@@ -340,7 +567,86 @@ function handleSaved(): void {
   void fetchList();
 }
 
+const reviewTitle = computed(() =>
+  t('exam.question.review.title', { code: reviewTarget.value?.code ?? '' }),
+);
+
+/** 状态流转后刷新列表与指标（状态改变了待审/已发布口径） */
+async function afterStatusChange(): Promise<void> {
+  if (rows.value.length === 1 && query.page > 1) query.page -= 1;
+  await fetchList();
+}
+
+async function submitReview(row: ExamQuestionListItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      t('exam.question.review.submitConfirm', { code: row.code }),
+      t('exam.question.flow.submit'),
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  await examQuestionApi.submit(row.id, row.version);
+  ElMessage.success(t('exam.question.review.submitted'));
+  await afterStatusChange();
+}
+
+function openReview(row: ExamQuestionListItem): void {
+  reviewTarget.value = row;
+  reviewForm.remark = '';
+  reviewVisible.value = true;
+}
+
+async function decide(action: 'APPROVE' | 'REJECT'): Promise<void> {
+  const target = reviewTarget.value;
+  if (!target) return;
+  const remark = reviewForm.remark.trim();
+  if (action === 'REJECT' && remark.length < 2) {
+    ElMessage.warning(t('exam.question.review.remarkPlaceholder'));
+    return;
+  }
+  if (action === 'APPROVE') {
+    try {
+      await ElMessageBox.confirm(t('exam.question.review.approveConfirm'), {
+        type: 'warning',
+      });
+    } catch {
+      return;
+    }
+  }
+  reviewing.value = true;
+  try {
+    await examQuestionApi.review(target.id, {
+      version: target.version,
+      action,
+      remark: remark || undefined,
+    });
+    ElMessage.success(t('exam.question.review.reviewed'));
+    reviewVisible.value = false;
+    await afterStatusChange();
+  } finally {
+    reviewing.value = false;
+  }
+}
+
+async function withdraw(row: ExamQuestionListItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      t('exam.question.review.withdrawConfirm', { code: row.code }),
+      t('exam.question.flow.withdraw'),
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  await examQuestionApi.withdraw(row.id, row.version);
+  ElMessage.success(t('exam.question.review.withdrawn'));
+  await afterStatusChange();
+}
+
 onMounted(() => {
+  void loadKnowledgePoints();
   void fetchList();
 });
 </script>

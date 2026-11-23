@@ -21,6 +21,7 @@ import { DictController, DictItemController } from './dict.controller';
 import { EmployeeController } from './employee.controller';
 import { Employee360Controller } from './employee-360.controller';
 import { ExamQuestionController } from './exam-question.controller';
+import { ExamKnowledgePointController } from './exam-knowledge-point.controller';
 import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
@@ -78,6 +79,7 @@ import { UserController } from './user.controller';
     AppraisalTemplateController,
     AppraisalRecordController,
     ExamQuestionController,
+    ExamKnowledgePointController,
     AuditLogController,
     MetaController,
   ],

@@ -69,17 +69,50 @@
         </el-form-item>
 
         <el-row :gutter="12">
-          <el-col :span="12">
+          <el-col :span="8">
             <el-form-item :label="t('exam.question.form.score')">
               <el-input-number v-model="form.score" :min="0.01" :max="1000" :step="1" :precision="2" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :span="8">
+            <el-form-item :label="t('exam.question.form.difficulty')">
+              <el-select v-model="form.difficulty" style="width: 100%">
+                <el-option
+                  v-for="level in difficulties"
+                  :key="level"
+                  :label="t(`exam.question.difficulty.${level}`)"
+                  :value="level"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
             <el-form-item :label="t('exam.question.form.remark')">
               <el-input v-model="form.remark" maxlength="500" />
             </el-form-item>
           </el-col>
         </el-row>
+
+        <el-form-item :label="t('exam.question.form.knowledgePoints')">
+          <el-select
+            v-model="form.knowledgePointIds"
+            multiple
+            filterable
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            :placeholder="t('exam.question.knowledgePointsPlaceholder')"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="point in knowledgePoints"
+              :key="point.id"
+              :label="pointLabel(point)"
+              :value="point.id"
+              :disabled="!point.enabled && !form.knowledgePointIds.includes(point.id)"
+            />
+          </el-select>
+        </el-form-item>
 
         <!-- 选择题 / 判断题：选项与正确答案 -->
         <template v-if="isChoiceLike">
@@ -252,8 +285,14 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
-import type { ExamQuestionDetail, ExamQuestionType } from '@em/shared';
+import type {
+  ExamKnowledgePointItem,
+  ExamQuestionDetail,
+  ExamQuestionDifficulty,
+  ExamQuestionType,
+} from '@em/shared';
 import {
+  examKnowledgePointApi,
   examQuestionApi,
   type ExamQuestionOptionPayload,
   type ExamQuestionPayload,
@@ -271,7 +310,29 @@ const emit = defineEmits<{
   (event: 'saved'): void;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+
+/** 难度三档（M3-02） */
+const difficulties: ExamQuestionDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];
+
+/** 知识点下拉：含停用的（编辑者题已引用时需要回显），停用项在选项里置灰 */
+const knowledgePoints = ref<ExamKnowledgePointItem[]>([]);
+
+/** 知识点标签按当前界面语言取名称 */
+function pointLabel(point: { nameZh: string; nameVi: string; nameEn?: string | null }): string {
+  const current = locale.value;
+  if (current === 'vi-VN' && point.nameVi) return point.nameVi;
+  if (current === 'en-US' && point.nameEn) return point.nameEn;
+  return point.nameZh;
+}
+
+async function loadKnowledgePoints(): Promise<void> {
+  try {
+    knowledgePoints.value = await examKnowledgePointApi.list();
+  } catch {
+    knowledgePoints.value = [];
+  }
+}
 
 const questionTypes: ExamQuestionType[] = [
   'SINGLE_CHOICE',
@@ -306,6 +367,9 @@ interface QuestionForm {
   contentEn: string;
   score: number;
   remark: string;
+  /** M3-02：难度与知识点标签 */
+  difficulty: ExamQuestionDifficulty;
+  knowledgePointIds: string[];
   options: OptionForm[];
   fillAnswers: string[];
   answerZh: string;
@@ -343,6 +407,8 @@ function emptyForm(): QuestionForm {
     contentEn: '',
     score: 5,
     remark: '',
+    difficulty: 'MEDIUM',
+    knowledgePointIds: [],
     options: [blankOption(), blankOption(), blankOption(), blankOption()],
     fillAnswers: [''],
     answerZh: '',
@@ -396,6 +462,8 @@ function fillForm(detail: ExamQuestionDetail): void {
     contentEn: detail.contentEn ?? '',
     score: detail.score,
     remark: detail.remark ?? '',
+    difficulty: detail.difficulty,
+    knowledgePointIds: detail.knowledgePoints.map((point) => point.id),
     options:
       detail.options.length > 0
         ? detail.options.map((item) => ({
@@ -429,6 +497,7 @@ function fillForm(detail: ExamQuestionDetail): void {
 
 async function load(): Promise<void> {
   resetForm();
+  void loadKnowledgePoints();
   if (!props.questionId) return;
   loading.value = true;
   try {
@@ -549,6 +618,8 @@ function buildPayload(): ExamQuestionPayload {
     contentEn: form.contentEn.trim() || undefined,
     score: form.score,
     remark: form.remark.trim() || undefined,
+    difficulty: form.difficulty,
+    knowledgePointIds: form.knowledgePointIds,
     analysisZh: form.analysisZh.trim() || undefined,
     analysisVi: form.analysisVi.trim() || undefined,
   };

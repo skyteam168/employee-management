@@ -3,6 +3,7 @@ import { ERRORS } from '@em/shared';
 import type {
   ExamQuestionDetail,
   ExamQuestionListItem,
+  ExamQuestionStatus,
   ExamQuestionSummary,
   ExamQuestionType,
   PageResult,
@@ -14,8 +15,10 @@ import type {
   ExamQuestionOptionDto,
   ExamQuestionQueryDto,
   ExamQuestionRubricDto,
+  ReviewExamQuestionDto,
   UpdateExamQuestionDto,
 } from './dto/exam-question.dto';
+import { ExamKnowledgePointService } from './exam-knowledge-point.service';
 import {
   ExamQuestionRepository,
   type OptionWriteData,
@@ -35,6 +38,9 @@ const CHOICE_TYPES: ExamQuestionType[] = [
 /** 题目默认分值（未填时） */
 const DEFAULT_SCORE = 5;
 
+/** 可编辑与可删除的状态（M3-02）：审核中与已发布必须先撤回 */
+const EDITABLE_STATUSES: ExamQuestionStatus[] = ['DRAFT', 'REJECTED'];
+
 /** 分项分值与题目分值的比较容差：两位小数入库，0.01 以内视为相等 */
 const EPSILON = 0.011;
 
@@ -49,13 +55,22 @@ const TRUE_FALSE_OPTIONS: ExamQuestionOptionDto[] = [
 
 @Injectable()
 export class ExamQuestionService {
-  constructor(private readonly repo: ExamQuestionRepository) {}
+  constructor(
+    private readonly repo: ExamQuestionRepository,
+    private readonly knowledge: ExamKnowledgePointService,
+  ) {}
 
   async list(query: ExamQuestionQueryDto): Promise<PageResult<ExamQuestionListItem>> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
     const { items, total } = await this.repo.list(
-      { keyword: query.keyword, type: query.type },
+      {
+        keyword: query.keyword,
+        type: query.type,
+        difficulty: query.difficulty,
+        status: query.status,
+        knowledgePointId: query.knowledgePointId,
+      },
       page,
       pageSize,
     );
@@ -63,7 +78,13 @@ export class ExamQuestionService {
   }
 
   async summary(query: ExamQuestionQueryDto): Promise<ExamQuestionSummary> {
-    const raw = await this.repo.summary({ keyword: query.keyword, type: query.type });
+    const raw = await this.repo.summary({
+      keyword: query.keyword,
+      type: query.type,
+      difficulty: query.difficulty,
+      status: query.status,
+      knowledgePointId: query.knowledgePointId,
+    });
     return {
       total: raw.total,
       byType: raw.byType,
@@ -71,6 +92,9 @@ export class ExamQuestionService {
       rubricMismatch: raw.rubricMismatch,
       avgScore: raw.avgScore,
       avgPracticalScore: raw.avgPracticalScore,
+      pending: raw.pending,
+      published: raw.published,
+      byDifficulty: raw.byDifficulty,
     };
   }
 
@@ -85,10 +109,12 @@ export class ExamQuestionService {
       throw new BizException(ERRORS.EXAM_QUESTION_CODE_EXISTS, `code=${dto.code}`);
     }
     const prepared = this.prepare(dto);
+    const knowledgePointIds = await this.knowledge.assertUsable(dto.knowledgePointIds);
     const id = await this.repo.create(
       prepared.data,
       prepared.options,
       prepared.rubrics,
+      knowledgePointIds,
       auth.userId,
     );
     return this.detail(id);
@@ -101,16 +127,32 @@ export class ExamQuestionService {
   ): Promise<ExamQuestionDetail> {
     const brief = await this.repo.findBrief(id);
     if (!brief) throw new BizException(ERRORS.EXAM_QUESTION_NOT_FOUND);
+    if (!EDITABLE_STATUSES.includes(brief.status)) {
+      throw new BizException(
+        ERRORS.EXAM_QUESTION_STATUS_INVALID,
+        `status=${brief.status} 不可编辑，请先撤回`,
+      );
+    }
     if (await this.repo.codeExists(dto.code, id)) {
       throw new BizException(ERRORS.EXAM_QUESTION_CODE_EXISTS, `code=${dto.code}`);
     }
     const prepared = this.prepare(dto);
+    const knowledgePointIds = await this.knowledge.assertUsable(dto.knowledgePointIds);
     const count = await this.repo.update(
       id,
       dto.version,
-      prepared.data,
+      {
+        ...prepared.data,
+        // 编辑后回到草稿并清空审核轨迹：内容变了，原审核结论不再成立（M3-02）
+        status: 'DRAFT',
+        reviewedBy: null,
+        reviewedAt: null,
+        reviewRemark: null,
+        publishedAt: null,
+      },
       prepared.options,
       prepared.rubrics,
+      knowledgePointIds,
       auth.userId,
     );
     if (count === 0) {
@@ -122,11 +164,106 @@ export class ExamQuestionService {
   async remove(auth: RequestAuth, id: string, version: number): Promise<{ ok: true }> {
     const brief = await this.repo.findBrief(id);
     if (!brief) throw new BizException(ERRORS.EXAM_QUESTION_NOT_FOUND);
+    if (!EDITABLE_STATUSES.includes(brief.status)) {
+      throw new BizException(
+        ERRORS.EXAM_QUESTION_STATUS_INVALID,
+        `status=${brief.status} 不可删除，请先撤回`,
+      );
+    }
     const count = await this.repo.softDelete(id, version, auth.userId);
     if (count === 0) {
       throw new BizException(ERRORS.SYS_CONFLICT, 'version mismatch or deleted');
     }
     return { ok: true };
+  }
+
+  /** 提交审核（M3-02）：草稿 / 已驳回 → 待审核；提交前校验中越题干齐全 */
+  async submit(auth: RequestAuth, id: string, version: number): Promise<ExamQuestionDetail> {
+    const brief = await this.repo.findBrief(id);
+    if (!brief) throw new BizException(ERRORS.EXAM_QUESTION_NOT_FOUND);
+    if (!EDITABLE_STATUSES.includes(brief.status)) {
+      throw new BizException(
+        ERRORS.EXAM_QUESTION_STATUS_INVALID,
+        `status=${brief.status} 不可提交审核`,
+      );
+    }
+    if (!brief.contentZh?.trim() || !brief.contentVi?.trim()) {
+      throw new BizException(ERRORS.EXAM_QUESTION_NOT_BILINGUAL);
+    }
+    const count = await this.repo.updateStatus(
+      id,
+      version,
+      { status: 'PENDING', reviewedBy: null, reviewedAt: null, reviewRemark: null, publishedAt: null },
+      auth.userId,
+    );
+    if (count === 0) throw new BizException(ERRORS.SYS_CONFLICT, 'version mismatch or deleted');
+    return this.detail(id);
+  }
+
+  /** 审核（M3-02）：通过即发布；驳回必须写意见 */
+  async review(
+    auth: RequestAuth,
+    id: string,
+    dto: ReviewExamQuestionDto,
+  ): Promise<ExamQuestionDetail> {
+    const brief = await this.repo.findBrief(id);
+    if (!brief) throw new BizException(ERRORS.EXAM_QUESTION_NOT_FOUND);
+    if (brief.status !== 'PENDING') {
+      throw new BizException(
+        ERRORS.EXAM_QUESTION_STATUS_INVALID,
+        `status=${brief.status} 不是待审核`,
+      );
+    }
+    const now = new Date();
+    if (dto.action === 'APPROVE') {
+      if (!brief.contentZh?.trim() || !brief.contentVi?.trim()) {
+        throw new BizException(ERRORS.EXAM_QUESTION_NOT_BILINGUAL);
+      }
+      const count = await this.repo.updateStatus(
+        id,
+        dto.version,
+        {
+          status: 'PUBLISHED',
+          reviewedBy: auth.userId,
+          reviewedAt: now,
+          reviewRemark: dto.remark ?? null,
+          publishedAt: now,
+        },
+        auth.userId,
+      );
+      if (count === 0) throw new BizException(ERRORS.SYS_CONFLICT, 'version mismatch or deleted');
+      return this.detail(id);
+    }
+    const remark = (dto.remark ?? '').trim();
+    if (remark.length < 2) throw new BizException(ERRORS.EXAM_QUESTION_REVIEW_REMARK_REQUIRED);
+    const count = await this.repo.updateStatus(
+      id,
+      dto.version,
+      { status: 'REJECTED', reviewedBy: auth.userId, reviewedAt: now, reviewRemark: remark },
+      auth.userId,
+    );
+    if (count === 0) throw new BizException(ERRORS.SYS_CONFLICT, 'version mismatch or deleted');
+    return this.detail(id);
+  }
+
+  /** 撤回（M3-02）：待审核 / 已发布 → 草稿，清空审核轨迹 */
+  async withdraw(auth: RequestAuth, id: string, version: number): Promise<ExamQuestionDetail> {
+    const brief = await this.repo.findBrief(id);
+    if (!brief) throw new BizException(ERRORS.EXAM_QUESTION_NOT_FOUND);
+    if (brief.status !== 'PENDING' && brief.status !== 'PUBLISHED') {
+      throw new BizException(
+        ERRORS.EXAM_QUESTION_STATUS_INVALID,
+        `status=${brief.status} 无需撤回`,
+      );
+    }
+    const count = await this.repo.updateStatus(
+      id,
+      version,
+      { status: 'DRAFT', reviewedBy: null, reviewedAt: null, reviewRemark: null, publishedAt: null },
+      auth.userId,
+    );
+    if (count === 0) throw new BizException(ERRORS.SYS_CONFLICT, 'version mismatch or deleted');
+    return this.detail(id);
   }
 
   /**
@@ -209,6 +346,8 @@ export class ExamQuestionService {
         analysisVi: dto.analysisVi ?? null,
         score,
         remark: dto.remark ?? null,
+        difficulty: dto.difficulty ?? 'MEDIUM',
+        status: 'DRAFT',
       },
       options: optionDtos.map((item, index) => ({
         optionKey: item.key.toUpperCase(),
@@ -289,11 +428,20 @@ export class ExamQuestionService {
     return {
       id: row.id,
       code: row.code,
+      version: row.version,
       type: row.type,
       contentZh: row.contentZh,
       contentVi: row.contentVi,
       contentEn: row.contentEn,
       score: Number(row.score),
+      difficulty: row.difficulty,
+      status: row.status,
+      knowledgePoints: row.knowledgePoints.map((link) => ({
+        id: link.knowledgePoint.id,
+        code: link.knowledgePoint.code,
+        nameZh: link.knowledgePoint.nameZh,
+        nameVi: link.knowledgePoint.nameVi,
+      })),
       optionCount: row._count.options,
       rubricCount: row._count.rubrics,
       updatedAt: row.updatedAt.toISOString(),
@@ -310,6 +458,10 @@ export class ExamQuestionService {
       analysisVi: row.analysisVi,
       remark: row.remark,
       version: row.version,
+      reviewedBy: row.reviewedBy,
+      reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+      reviewRemark: row.reviewRemark,
+      publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
       options: row.options.map((item) => ({
         id: item.id,
         key: item.optionKey,

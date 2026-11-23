@@ -23,6 +23,9 @@ const QUESTION_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$/;
 /** 选项键：A/B/C…（1–8 位字母数字） */
 const OPTION_KEY = /^[A-Za-z0-9]{1,8}$/;
 
+/** UUID（知识点 id 校验） */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const QUESTION_TYPES = [
   'SINGLE_CHOICE',
   'MULTIPLE_CHOICE',
@@ -31,6 +34,12 @@ export const QUESTION_TYPES = [
   'SHORT_ANSWER',
   'PRACTICAL',
 ] as const;
+
+/** 难度三档（M3-02） */
+export const QUESTION_DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'] as const;
+
+/** 审核发布四态（M3-02） */
+export const QUESTION_STATUSES = ['DRAFT', 'PENDING', 'PUBLISHED', 'REJECTED'] as const;
 
 /** 题干/参考答案/解析的文本上限（Text 列，DTO 先拦一道） */
 const TEXT_MAX = 4000;
@@ -228,6 +237,26 @@ export class CreateExamQuestionDto {
   @MaxLength(500)
   remark?: string;
 
+  @ApiPropertyOptional({
+    description: '难度（M3-02，默认 MEDIUM）',
+    enum: QUESTION_DIFFICULTIES,
+    default: 'MEDIUM',
+  })
+  @IsOptional()
+  @IsIn(QUESTION_DIFFICULTIES, { message: '难度只能是 EASY / MEDIUM / HARD 之一' })
+  difficulty?: (typeof QUESTION_DIFFICULTIES)[number];
+
+  @ApiPropertyOptional({
+    description: '知识点标签 id 列表（M3-02，可不打标签；传入时必须存在且启用）',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @Matches(UUID, { each: true, message: '知识点 id 格式不正确' })
+  knowledgePointIds?: string[];
+
   @ApiPropertyOptional({ description: '选项（选择题 / 判断题）', type: [ExamQuestionOptionDto] })
   @IsOptional()
   @IsArray()
@@ -281,6 +310,22 @@ export class ExamQuestionQueryDto {
   @IsOptional()
   @IsIn(QUESTION_TYPES, { message: '题型只能是六类之一' })
   type?: (typeof QUESTION_TYPES)[number];
+
+  @ApiPropertyOptional({ description: '难度筛选（M3-02）', enum: QUESTION_DIFFICULTIES })
+  @IsOptional()
+  @IsIn(QUESTION_DIFFICULTIES, { message: '难度只能是 EASY / MEDIUM / HARD 之一' })
+  difficulty?: (typeof QUESTION_DIFFICULTIES)[number];
+
+  @ApiPropertyOptional({ description: '审核状态筛选（M3-02）', enum: QUESTION_STATUSES })
+  @IsOptional()
+  @IsIn(QUESTION_STATUSES, { message: '审核状态只能是 DRAFT / PENDING / PUBLISHED / REJECTED 之一' })
+  status?: (typeof QUESTION_STATUSES)[number];
+
+  @ApiPropertyOptional({ description: '知识点 id 筛选（M3-02）' })
+  @IsOptional()
+  @IsString()
+  @Matches(UUID, { message: '知识点 id 格式不正确' })
+  knowledgePointId?: string;
 }
 
 /** 删除：带 version 做乐观锁，避免两人同时改删 */
@@ -290,4 +335,27 @@ export class ExamQuestionDeleteQueryDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+/** 提交审核 / 撤回：带 version 做乐观锁（M3-02） */
+export class ExamQuestionVersionDto {
+  @ApiProperty({ description: '乐观锁版本号（取自详情或列表）' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+/** 审核：通过即发布，驳回必须写意见（M3-02） */
+export class ReviewExamQuestionDto extends ExamQuestionVersionDto {
+  @ApiProperty({ description: '审核动作：APPROVE 通过并发布 / REJECT 驳回', enum: ['APPROVE', 'REJECT'] })
+  @IsIn(['APPROVE', 'REJECT'], { message: '审核动作只能是 APPROVE 或 REJECT' })
+  action!: 'APPROVE' | 'REJECT';
+
+  @ApiPropertyOptional({ description: '审核意见（驳回时必填，至少 2 个字）', maxLength: 500 })
+  @IsOptional()
+  @Transform(trimText)
+  @IsString()
+  @MaxLength(500)
+  remark?: string;
 }
