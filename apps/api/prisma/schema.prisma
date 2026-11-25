@@ -78,6 +78,9 @@ model Dept {
 
   employees Employee[] @relation("EmployeeDept")
 
+  /// 作为下发目标的部门（M3-04）
+  examTaskTargets ExamTaskTarget[]
+
   @@index([parentId])
   @@index([path])
   @@index([type])
@@ -99,6 +102,8 @@ model Position {
 
   employees         Employee[]      @relation("EmployeePosition")
   skillRequirements PositionSkill[]
+  /// 作为下发目标的岗位（M3-04）
+  examTaskTargets   ExamTaskTarget[]
 
   @@index([deptId])
   @@map("sys_position")
@@ -366,6 +371,11 @@ model Employee {
   followUpsAsOwner TalkFollowUp[]        @relation("TalkFollowUpOwner")
   /// 被考核记录（M2-04）
   appraisalRecords AppraisalRecord[]
+
+  /// 作为下发目标的员工（M3-04）
+  examTaskTargets ExamTaskTarget[]
+  /// 被下发参加考试的任务快照（M3-04）
+  examTaskParticipants ExamTaskParticipant[]
 
   @@index([deptId])
   @@index([workshopId])
@@ -1196,6 +1206,9 @@ model ExamPaper {
   questions ExamPaperQuestion[]
   rules     ExamPaperRule[]
 
+  /// 以本卷下发的考试任务（M3-04）
+  tasks ExamTask[]
+
   @@index([status])
   @@index([mode])
   @@index([deletedAt])
@@ -1247,4 +1260,117 @@ model ExamPaperRule {
   @@index([paperId, sortOrder])
   @@index([knowledgePointId])
   @@map("exam_paper_rule")
+}
+
+// ===================== 考试下发（M3-04） =====================
+
+/// 考试任务状态（M3-04）：DRAFT 草稿可改可删；PUBLISHED 已下发冻结（目标/时间窗不可改）；CLOSED 已结束（终态，保留成绩）
+enum ExamTaskStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+/// 下发目标类型（M3-04）：DEPT 车间/部门（含下级部门）；POSITION 岗位；EMPLOYEE 指定人
+enum ExamTaskTargetKind {
+  DEPT
+  POSITION
+  EMPLOYEE
+}
+
+/// 考试任务（M3-04）：以某张已发布试卷面向一批人下发，限定作答时间窗与重考次数。
+/// 全厂共享的考试安排，数据范围由「目标部门 / 参与人」决定（见 ExamTaskService.taskWhere）。
+model ExamTask {
+  id String @id @default(uuid()) @db.Char(36)
+  /// 任务编号（业务唯一键，形如 T-2026-0001）
+  code String @unique @db.VarChar(32)
+
+  paperId String    @db.Char(36)
+  paper   ExamPaper @relation(fields: [paperId], references: [id], onDelete: Restrict)
+
+  titleZh String  @db.VarChar(200)
+  titleVi String  @db.VarChar(200)
+  titleEn String? @db.VarChar(200)
+  remark  String? @db.Text
+
+  /// 时间窗（含端点）：startAt ≤ 当前时间 ≤ endAt 时可作答
+  startAt DateTime
+  endAt   DateTime
+
+  /// 作答次数上限（1–10）；重考次数 = maxAttempts − 1
+  maxAttempts Int @default(1)
+
+  status ExamTaskStatus @default(DRAFT)
+
+  /// 乐观锁
+  version Int @default(1)
+
+  publishedAt DateTime?
+  closedAt    DateTime?
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  targets          ExamTaskTarget[]
+  participants     ExamTaskParticipant[]
+
+  @@index([paperId])
+  @@index([status])
+  @@index([startAt, endAt])
+  @@index([deletedAt])
+  @@map("exam_task")
+}
+
+/// 下发目标（M3-04）：一行一个圈人条件；DEPT 按 Dept.path 子树展开，POSITION 按 positionId，EMPLOYEE 按人
+model ExamTaskTarget {
+  id     String   @id @default(uuid()) @db.Char(36)
+  taskId String   @db.Char(36)
+  task   ExamTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  targetType ExamTaskTargetKind
+
+  deptId     String?   @db.Char(36)
+  dept       Dept?     @relation(fields: [deptId], references: [id], onDelete: Restrict)
+  positionId String?   @db.Char(36)
+  position   Position? @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  employeeId String?   @db.Char(36)
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([taskId])
+  @@index([deptId])
+  @@index([positionId])
+  @@index([employeeId])
+  @@map("exam_task_target")
+}
+
+/// 参与人快照（M3-04）：保存草稿/发布时按目标重算落库，同一任务内同一人不重复；
+/// attemptCount 预留作答计数（M3-05 消费），发布后不再随目标变动
+model ExamTaskParticipant {
+  id     String   @id @default(uuid()) @db.Char(36)
+  taskId String   @db.Char(36)
+  task   ExamTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  /// 命中来源：DEPT / POSITION / MANUAL（指定人）
+  sourceType ExamTaskTargetKind
+  /// 命中的目标行 id（便于追溯圈人依据）
+  sourceTargetId String? @db.Char(36)
+
+  /// 已作答次数（M3-05 起累加，上限 = 任务 maxAttempts）
+  attemptCount Int @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, employeeId])
+  @@index([taskId])
+  @@index([employeeId])
+  @@map("exam_task_participant")
 }

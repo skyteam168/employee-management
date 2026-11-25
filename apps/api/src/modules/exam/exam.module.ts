@@ -1,23 +1,29 @@
 import { Module } from '@nestjs/common';
+import { DataScopeService } from '../../core/data-scope/data-scope.service';
 import { ExamKnowledgePointRepository } from './exam-knowledge-point.repository';
 import { ExamKnowledgePointService } from './exam-knowledge-point.service';
 import { ExamPaperRepository } from './exam-paper.repository';
 import { ExamPaperService } from './exam-paper.service';
 import { ExamQuestionRepository } from './exam-question.repository';
 import { ExamQuestionService } from './exam-question.service';
+import { ExamTaskRepository } from './exam-task.repository';
+import { ExamTaskService } from './exam-task.service';
 
 /**
- * 考试域（M3-01 题库 / M3-02 知识点与审核发布 / M3-03 组卷）。
- * 题库与试卷均为全厂共享配置，不注入 DataScopeService：题目不按部门切分，下发时才按任务绑定范围（M3-04）。
+ * 考试域（M3-01 题库 / M3-02 知识点与审核发布 / M3-03 组卷 / M3-04 考试下发）。
+ * 题库与试卷均为全厂共享配置，不注入 DataScopeService：题目不按部门切分，下发时按任务绑定的目标部门/参与人裁剪（M3-04）。
  */
 @Module({
   providers: [
+    DataScopeService,
     ExamQuestionRepository,
     ExamQuestionService,
     ExamKnowledgePointRepository,
     ExamKnowledgePointService,
     ExamPaperRepository,
     ExamPaperService,
+    ExamTaskRepository,
+    ExamTaskService,
   ],
   exports: [
     ExamQuestionService,
@@ -25,6 +31,8 @@ import { ExamQuestionService } from './exam-question.service';
     ExamKnowledgePointService,
     ExamPaperService,
     ExamPaperRepository,
+    ExamTaskService,
+    ExamTaskRepository,
   ],
 })
 export class ExamModule {}

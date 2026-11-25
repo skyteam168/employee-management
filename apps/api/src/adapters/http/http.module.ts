@@ -22,6 +22,7 @@ import { EmployeeController } from './employee.controller';
 import { Employee360Controller } from './employee-360.controller';
 import { ExamQuestionController } from './exam-question.controller';
 import { ExamPaperController } from './exam-paper.controller';
+import { ExamTaskController } from './exam-task.controller';
 import { ExamKnowledgePointController } from './exam-knowledge-point.controller';
 import {
   EmployeeProfileController,
@@ -81,6 +82,7 @@ import { UserController } from './user.controller';
     AppraisalRecordController,
     ExamQuestionController,
     ExamPaperController,
+    ExamTaskController,
     ExamKnowledgePointController,
     AuditLogController,
     MetaController,

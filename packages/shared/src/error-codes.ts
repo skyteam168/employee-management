@@ -71,6 +71,13 @@ export const ERRORS = {
   EXAM_PAPER_RULE_INSUFFICIENT: { code: 4023, httpStatus: 409, messageZh: '题库可选题不足，无法按规则抽题', messageVi: 'Ngân hàng câu hỏi không đủ để bốc theo quy tắc', messageEn: 'Not enough published questions for the rule' },
   EXAM_PAPER_SCORE_INVALID: { code: 4024, httpStatus: 400, messageZh: '分值不合法（每题分值须大于 0，及格线须大于 0 且不超过总分）', messageVi: 'Điểm số không hợp lệ (điểm mỗi câu > 0, điểm đạt > 0 và không vượt tổng điểm)', messageEn: 'Score is invalid (per-question > 0, pass score must be within total)' },
   EXAM_KNOWLEDGE_POINT_DISABLED: { code: 4017, httpStatus: 409, messageZh: '知识点已停用，不能关联到题目', messageVi: 'Nhãn kiến thức đã ngừng dùng', messageEn: 'Knowledge point is disabled' },
+  EXAM_TASK_CODE_EXISTS: { code: 4025, httpStatus: 409, messageZh: '考试任务编号已存在', messageVi: 'Mã kỳ thi đã tồn tại', messageEn: 'Exam task code already exists' },
+  EXAM_TASK_PAPER_NOT_PUBLISHED: { code: 4026, httpStatus: 400, messageZh: '只有已发布的试卷才能下发考试', messageVi: 'Chỉ đề thi đã phát hành mới được giao', messageEn: 'Only a published paper can be assigned' },
+  EXAM_TASK_TIME_INVALID: { code: 4027, httpStatus: 400, messageZh: '时间窗不合法（结束时间必须晚于开始时间，发布时结束时间须晚于当前时间）', messageVi: 'Khung thời gian không hợp lệ', messageEn: 'Exam time window is invalid' },
+  EXAM_TASK_NO_PARTICIPANT: { code: 4028, httpStatus: 400, messageZh: '下发目标没有圈到任何在职人员', messageVi: 'Đối tượng giao không có nhân viên đang làm việc', messageEn: 'No active employee matched the targets' },
+  EXAM_TASK_STATUS_INVALID: { code: 4029, httpStatus: 409, messageZh: '当前考试任务状态不允许该操作（已发布需先撤回，已结束不可再改）', messageVi: 'Trạng thái kỳ thi không cho phép thao tác này', messageEn: 'Operation not allowed in the current task status' },
+  EXAM_TASK_TARGET_INVALID: { code: 4030, httpStatus: 400, messageZh: '下发目标不合法（目标类型与部门/岗位/人员不匹配、重复或已停用）', messageVi: 'Đối tượng giao không hợp lệ (loại đối tượng không khớp, trùng hoặc đã ngừng dùng)', messageEn: 'Assignment target is invalid (type mismatch, duplicate or disabled)' },
+  EXAM_TASK_ATTEMPT_LIMIT: { code: 4031, httpStatus: 400, messageZh: '作答次数上限须为 1–10 的整数', messageVi: 'Số lần làm bài tối đa phải là số nguyên 1–10', messageEn: 'Attempt limit must be an integer between 1 and 10' },
 
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },

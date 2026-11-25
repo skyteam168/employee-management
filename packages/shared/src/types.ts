@@ -1144,3 +1144,115 @@ export interface ExamPaperPreviewResult {
     score: number;
   }>;
 }
+// ===================== 考试下发（M3-04） =====================
+
+/** 考试任务状态：DRAFT 草稿可改可删；PUBLISHED 已下发冻结；CLOSED 已结束（终态） */
+export type ExamTaskStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
+
+/** 下发目标类型：DEPT 车间/部门（含下级部门）；POSITION 岗位；EMPLOYEE 指定人 */
+export type ExamTaskTargetType = 'DEPT' | 'POSITION' | 'EMPLOYEE';
+
+/** 按当前时间算出的时间窗状态 */
+export type ExamTaskWindowState = 'NOT_STARTED' | 'ONGOING' | 'ENDED';
+
+/** 一条下发目标（含展示名，前端直接渲染） */
+export interface ExamTaskTargetItem {
+  /** 目标行 id（新建时可空） */
+  id?: string;
+  targetType: ExamTaskTargetType;
+  deptId?: string | null;
+  deptName?: string | null;
+  positionId?: string | null;
+  positionName?: string | null;
+  employeeId?: string | null;
+  employeeName?: string | null;
+  employeeNo?: string | null;
+}
+
+export interface ExamTaskListItem {
+  id: string;
+  code: string;
+  paperId: string;
+  paperCode: string;
+  paperTitleZh: string;
+  paperTitleVi: string;
+  paperTotalScore: number;
+  paperPassScore: number;
+  paperDurationMinutes: number;
+  titleZh: string;
+  titleVi: string;
+  titleEn?: string | null;
+  /** ISO 时间串 */
+  startAt: string;
+  endAt: string;
+  /** 作答次数上限（1–10） */
+  maxAttempts: number;
+  /** 重考次数 = maxAttempts − 1（派生字段） */
+  retakeCount: number;
+  status: ExamTaskStatus;
+  windowState: ExamTaskWindowState;
+  /** 参与人数量（快照） */
+  participantCount: number;
+  /** 目标摘要，如「缝制车间 等 3 个部门 / 缝纫工 / 2 人」 */
+  targetSummary: string;
+  version: number;
+  publishedAt?: string | null;
+  closedAt?: string | null;
+  updatedAt: string;
+}
+
+/** 参与人（快照） */
+export interface ExamTaskParticipantItem {
+  employeeId: string;
+  employeeNo: string;
+  displayName: string;
+  deptName?: string | null;
+  positionName?: string | null;
+  sourceType: ExamTaskTargetType;
+  /** 已作答次数 */
+  attemptCount: number;
+  /** 剩余作答次数 = maxAttempts − attemptCount */
+  remainingAttempts: number;
+}
+
+export interface ExamTaskDetail extends ExamTaskListItem {
+  remark?: string | null;
+  /** 试卷卷内题数 */
+  paperQuestionCount: number;
+  createdAt: string;
+  targets: ExamTaskTargetItem[];
+}
+
+/** 任务指标卡：与列表同一 where（关键字 + 状态 + 时间窗） */
+export interface ExamTaskSummary {
+  total: number;
+  draft: number;
+  published: number;
+  closed: number;
+  /** 已发布且当前处于作答时间窗内 */
+  ongoing: number;
+  /** 参与人去重合计 */
+  totalParticipants: number;
+  /** 平均作答次数上限，两位小数 */
+  avgMaxAttempts: number;
+  /** 待开始（已发布、startAt 在未来） */
+  upcoming: number;
+}
+
+/** 下发目标试算结果（不落库） */
+export interface ExamTaskTargetPreviewResult {
+  ok: boolean;
+  message?: string;
+  /** 去重后的在职人数 */
+  total: number;
+  bySource: { dept: number; position: number; employee: number };
+  /** 名单样例（最多 20 人） */
+  samples: Array<{
+    employeeId: string;
+    employeeNo: string;
+    displayName: string;
+    deptName?: string | null;
+    positionName?: string | null;
+    sourceType: ExamTaskTargetType;
+  }>;
+}

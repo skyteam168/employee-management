@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 组卷演示数据 + 权限（M3-03，幂等）：
  * 1) 把 exam:paper:read / manage / publish 三个权限码写入 permission 表并授予 ADMIN 角色；
  * 2) 演示两张试卷：P-2026-0001（手动组卷，5 道已发布题）、P-2026-0002（随机规则：单选 5 / 判断 3 / 简答 2）。
@@ -6,7 +6,7 @@
  * 用法：cd apps/api && pnpm tsx prisma/seed-exam-paper.ts
  */
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type ExamQuestionType } from '@prisma/client';
 import { PERMISSIONS } from '@em/shared';
 
 const prisma = new PrismaClient();
@@ -139,7 +139,7 @@ async function seedPapers(): Promise<void> {
     }
     const used = new Set<string>();
     const questions: Array<{ questionId: string; score: number; sortOrder: number }> = [];
-    const rules: Array<{ type: string; count: number; score: number; sortOrder: number }> = [];
+    const rules: Array<{ type: ExamQuestionType; count: number; score: number; sortOrder: number }> = [];
     let total = 0;
     rulePlans.forEach((plan, index) => {
       const take = byType(plan.type)
@@ -150,7 +150,7 @@ async function seedPapers(): Promise<void> {
         total += plan.score;
         questions.push({ questionId: q.id, score: plan.score, sortOrder: questions.length + 1 });
       });
-      rules.push({ type: plan.type, count: take.length, score: plan.score, sortOrder: index + 1 });
+      rules.push({ type: plan.type as ExamQuestionType, count: take.length, score: plan.score, sortOrder: index + 1 });
     });
     await prisma.examPaper.create({
       data: {

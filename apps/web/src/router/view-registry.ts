@@ -20,6 +20,7 @@ const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
   '/appraisal/templates': () => import('@/views/appraisal/AppraisalTemplateList.vue'),
   '/appraisals': () => import('@/views/appraisal/AppraisalRecordList.vue'),
   '/exam/questions': () => import('@/views/exam/ExamQuestionList.vue'),
+  '/exam/tasks': () => import('@/views/exam/ExamTaskList.vue'),
   '/exam/papers': () => import('@/views/exam/ExamPaperList.vue'),
 };
 

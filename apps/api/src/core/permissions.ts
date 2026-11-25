@@ -54,6 +54,8 @@ export const PERM = {
   EXAM_PAPER_READ: code('exam:paper:read'),
   EXAM_PAPER_MANAGE: code('exam:paper:manage'),
   EXAM_PAPER_PUBLISH: code('exam:paper:publish'),
+  EXAM_TASK_READ: code('exam:task:read'),
+  EXAM_TASK_MANAGE: code('exam:task:manage'),
 
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
