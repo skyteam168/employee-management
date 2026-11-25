@@ -488,6 +488,9 @@ export class ExamAttemptService {
       practicalNotice: row.question.type === 'PRACTICAL',
     }));
 
+    // 设计 §九.3：交卷 / 超时后不再下发题目与答案，只留计数与状态，避免交卷后回看取题
+    const sealed = attempt.status !== 'IN_PROGRESS';
+
     return {
       attemptId: attempt.id,
       taskId: attempt.taskId,
@@ -507,12 +510,14 @@ export class ExamAttemptService {
       passScore: Number(attempt.paper.passScore),
       questionCount: questions.length,
       answeredCount: answers.length,
-      questions,
-      answers: answers.map((answer) => ({
-        paperQuestionId: answer.paperQuestionId,
-        answerJson: answer.answerJson,
-        answeredAt: answer.answeredAt.toISOString(),
-      })),
+      questions: sealed ? [] : questions,
+      answers: sealed
+        ? []
+        : answers.map((answer) => ({
+            paperQuestionId: answer.paperQuestionId,
+            answerJson: answer.answerJson,
+            answeredAt: answer.answeredAt.toISOString(),
+          })),
     };
   }
 

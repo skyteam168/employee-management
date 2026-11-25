@@ -43,6 +43,25 @@ const routes: RouteRecordRaw[] = [
     redirect: '/system/depts',
   },
   {
+    // 作答端（M3-05）：独立外壳，不挂后台侧边栏；登录即可访问，不走菜单注册
+    path: '/exam',
+    component: () => import('@/layout/ExamLayout.vue'),
+    children: [
+      {
+        path: 'my',
+        name: 'ExamMyList',
+        component: () => import('@/views/exam/attempt/ExamMyList.vue'),
+        meta: { title: 'examAttempt.mine.title' },
+      },
+      {
+        path: 'session/:id',
+        name: 'ExamSession',
+        component: () => import('@/views/exam/attempt/ExamSession.vue'),
+        meta: { title: 'examAttempt.session.title' },
+      },
+    ],
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/error/404.vue'),

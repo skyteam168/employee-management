@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
-import { ArrowDown, Expand, Fold } from '@element-plus/icons-vue';
+import { ArrowDown, Document, Expand, Fold } from '@element-plus/icons-vue';
 import type { AppLocale } from '@em/shared';
 import authApi from '@/api/auth';
 import { SUPPORTED_LOCALES } from '@/locales';
@@ -123,6 +123,11 @@ async function submitPassword(): Promise<void> {
     </el-breadcrumb>
 
     <div class="header-spacer" />
+
+    <!-- 作答端入口（M3-05）：不出菜单，任何登录用户都可点进「我的考试」 -->
+    <el-button link type="primary" :icon="Document" @click="router.push('/exam/my')">
+      {{ t('examAttempt.mine.title') }}
+    </el-button>
 
     <!-- 语言切换：三语持久化（rule.md §8） -->
     <el-dropdown trigger="click" @command="changeLocale">

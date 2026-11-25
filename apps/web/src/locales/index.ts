@@ -18,6 +18,7 @@ import employee360Messages from './employee360';
 import talkMessages from './talk';
 import appraisalMessages from './appraisal';
 import examMessages from './exam';
+import examAttemptMessages from './examAttempt';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -56,6 +57,7 @@ export const i18n = createI18n({
       ...talkMessages['zh-CN'],
       ...appraisalMessages['zh-CN'],
       ...examMessages['zh-CN'],
+      ...examAttemptMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -70,6 +72,7 @@ export const i18n = createI18n({
       ...talkMessages['vi-VN'],
       ...appraisalMessages['vi-VN'],
       ...examMessages['vi-VN'],
+      ...examAttemptMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -84,6 +87,7 @@ export const i18n = createI18n({
       ...talkMessages['en-US'],
       ...appraisalMessages['en-US'],
       ...examMessages['en-US'],
+      ...examAttemptMessages['en-US'],
     },
   },
 });
@@ -102,7 +106,9 @@ export function currentLocale(): AppLocale {
 
 /** 组件外取词条 */
 export function translate(key: string, params?: Record<string, unknown>): string {
-  return params ? i18n.global.t(key, params) : i18n.global.t(key);
+  // 词条表已经很大，直接调 i18n.global.t 会触发 TS2589（类型展开过深），这里收窄签名
+  const t = i18n.global.t as unknown as (k: string, p?: Record<string, unknown>) => string;
+  return params ? t(key, params) : t(key);
 }
 
 export default i18n;

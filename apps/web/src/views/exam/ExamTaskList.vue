@@ -112,10 +112,13 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('exam.task.table.actions')" width="230" fixed="right">
+        <el-table-column :label="t('exam.task.table.actions')" width="290" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openParticipants(row)">
               {{ t('exam.task.action.participants') }}
+            </el-button>
+            <el-button v-if="canProgress && row.status !== 'DRAFT'" link type="primary" @click="openProgress(row)">
+              {{ t('examAttempt.progress.entry') }}
             </el-button>
             <el-button
               v-if="canManage && row.status === 'DRAFT'"
@@ -206,6 +209,9 @@
         @current-change="fetchParticipants"
       />
     </el-dialog>
+
+    <!-- 作答进度（M3-05 决策 3：并入本列表行操作，不新增菜单） -->
+    <ExamAttemptProgressDrawer v-model="progressVisible" :task="progressTask" />
   </div>
 </template>
 
@@ -229,10 +235,12 @@ import { examTaskApi, type ExamTaskQuery } from '@/api/examTask';
 import { formatDateTime } from '@/utils/datetime';
 import { useAuthStore } from '@/stores';
 import ExamTaskFormDrawer from './ExamTaskFormDrawer.vue';
+import ExamAttemptProgressDrawer from './ExamAttemptProgressDrawer.vue';
 
 const { t } = useI18n();
 const authStore = useAuthStore();
 const canManage = computed(() => authStore.hasPermission('exam:task:manage'));
+const canProgress = computed(() => authStore.hasPermission('exam:attempt:read'));
 
 const query = reactive({
   page: 1,
@@ -256,6 +264,14 @@ const participantRows = ref<ExamTaskParticipantItem[]>([]);
 const participantTotal = ref(0);
 const participantTask = ref<ExamTaskListItem | null>(null);
 const participantQuery = reactive({ page: 1, pageSize: 20 });
+
+const progressVisible = ref(false);
+const progressTask = ref<ExamTaskListItem | null>(null);
+
+function openProgress(row: ExamTaskListItem): void {
+  progressTask.value = row;
+  progressVisible.value = true;
+}
 
 const participantTitle = computed(() =>
   participantTask.value
