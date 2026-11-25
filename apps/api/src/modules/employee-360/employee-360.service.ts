@@ -16,6 +16,8 @@ import { PERM } from '../../core/permissions';
 import { AppraisalRecordService } from '../appraisal/appraisal-record.service';
 import { EmployeeSkillService } from '../employee-skill/employee-skill.service';
 import { EmployeeService } from '../employee/employee.service';
+import { ExamAttemptService } from '../exam/exam-attempt.service';
+import { TalkService } from '../talk/talk.service';
 
 /** 到期汇总的窗口（天）：与证书提醒页一致，按累计口径统计 */
 const EXPIRY_WINDOWS = [30, 60, 90] as const;
@@ -34,21 +36,20 @@ function summarizeExpiry(items: CertificateItem[]): CertificateExpirySummary {
   };
 }
 
-/** M2 / M3 尚未落地的区块：状态固定，items 恒为空，前端按状态显示占位 */
-function pendingSection<T>(): Employee360Section<T> {
-  return { status: 'MODULE_PENDING', total: 0, items: [] };
-}
+/** 每块最多返回的条数（与考核块一致；total 仍为全量） */
+const SECTION_LIMIT = 5;
 
 /**
- * 员工 360 视图用例（M1-04 A 段）。
+ * 员工 360 视图用例（M1-04 A 段 / M1-09 B 段）。
  *
  * 设计要点：
  * - 档案块复用 `EmployeeService.detail`：数据范围、字段脱敏、敏感字段审计与档案页完全一致，
  *   360 视图不另写一套取数与脱敏逻辑（rule.md §4 三层权限：功能码 ∩ 数据范围 ∩ 字段规则）；
  * - 技能 / 证书块复用 M1-06 用例：区块级按功能权限码判定，无权限返回 `FORBIDDEN` 而不是整个接口报错，
  *   前端可以显示「无权限查看」占位，其余区块照常可看；
- * - 考核 / 谈话 / 考试：M2-05 已把「考核」区块接入考核记录真实数据（只取已通过 / 申诉中）；
- *   谈话（M2-02 已落地）与考试（M3-06）仍返回 `MODULE_PENDING`，留待 M1-09 B 段接线。
+ * - 考核块（M2-05）：只取已通过 / 申诉中，最近 5 条；
+ * - 谈话块（M1-09）：复用 `TalkService.list`，保密級别遮蔽、数据范围、三语类型标签与 `/talks` 页同口径，正文永不进 360；
+ * - 考试块（M1-09）：只取 `publishedAt` 非空成绩（与员工端「我的考试」同口径），未发布条数走 `pendingCount`。
  */
 @Injectable()
 export class Employee360Service {
@@ -56,25 +57,29 @@ export class Employee360Service {
     private readonly employeeService: EmployeeService,
     private readonly employeeSkillService: EmployeeSkillService,
     private readonly appraisalRecordService: AppraisalRecordService,
+    private readonly talkService: TalkService,
+    private readonly examAttemptService: ExamAttemptService,
   ) {}
 
   async overview(employeeId: string, auth: RequestAuth): Promise<Employee360View> {
     // 先取档案：不存在 → EMP_NOT_FOUND，超出数据范围 → AUTH_NO_DATA_SCOPE（由 detail 统一抛出）
     const profile = await this.employeeService.detail(employeeId, auth);
 
-    const [skills, certificates, appraisals] = await Promise.all([
+    const [skills, certificates, appraisals, talks, exams] = await Promise.all([
       this.skills(employeeId, auth),
       this.certificates(employeeId, auth),
       this.appraisals(employeeId, auth),
+      this.talks(employeeId, auth),
+      this.exams(employeeId, auth),
     ]);
 
     return {
       profile,
       skills,
       certificates,
-      talks: pendingSection<EmployeeTalkItem>(),
+      talks,
       appraisals,
-      exams: pendingSection<EmployeeExamItem>(),
+      exams,
       generatedAt: new Date().toISOString(),
     };
   }
@@ -92,6 +97,65 @@ export class Employee360Service {
     }
     const { total, items } = await this.appraisalRecordService.listByEmployee(auth, employeeId, 5);
     return { status: 'READY', total, items };
+  }
+
+  /**
+   * 谈话区块（M1-09）：复用 `TalkService.list`，与 `/talks` 页完全同口径——
+   * 数据范围、保密級别遮蔽（CONFIDENTIAL 无敏感权限时 contentRestricted=true）、
+   * 三语类型标签都由谈话模块统一给出；360 不返回正文与附件，不另写一套规则。
+   */
+  private async talks(
+    employeeId: string,
+    auth: RequestAuth,
+  ): Promise<Employee360Section<EmployeeTalkItem>> {
+    if (!hasPermission(auth.permissions, PERM.TALK_READ)) {
+      return { status: 'FORBIDDEN', total: 0, items: [] };
+    }
+    const { total, items } = await this.talkService.list(auth, {
+      page: 1,
+      pageSize: SECTION_LIMIT,
+      employeeId,
+    });
+    return {
+      status: 'READY',
+      total,
+      items: items.map((item) => ({
+        id: item.id,
+        talkAt: item.talkAt,
+        type: item.type,
+        typeLabelZh: item.typeLabelZh,
+        typeLabelVi: item.typeLabelVi,
+        typeLabelEn: item.typeLabelEn ?? null,
+        topic: item.topic,
+        contentRestricted: item.contentRestricted,
+        secrecy: item.secrecy,
+        talkerName: item.talkerName ?? null,
+        deptNameZh: item.deptNameZh ?? null,
+        deptNameVi: item.deptNameVi ?? null,
+        participantCount: item.participantCount,
+        attachmentCount: item.attachmentCount,
+        version: item.version,
+        createdAt: item.createdAt,
+      })),
+    };
+  }
+
+  /**
+   * 考试区块（M1-09）：只取已发布成绩（与员工端「我的考试」同口径），最近 {@link SECTION_LIMIT} 条；
+   * 未发布条数走 `pendingCount`，只给数量不给分数，避免 360 成为绕过「成绩发布」控制点的旁路。
+   */
+  private async exams(
+    employeeId: string,
+    auth: RequestAuth,
+  ): Promise<Employee360Section<EmployeeExamItem>> {
+    if (!hasPermission(auth.permissions, PERM.EXAM_ATTEMPT_READ)) {
+      return { status: 'FORBIDDEN', total: 0, items: [], pendingCount: 0 };
+    }
+    const { total, items, pendingCount } = await this.examAttemptService.publishedResultsOf(
+      employeeId,
+      SECTION_LIMIT,
+    );
+    return { status: 'READY', total, items, pendingCount };
   }
 
   private async skills(employeeId: string, auth: RequestAuth): Promise<Employee360SkillSection> {

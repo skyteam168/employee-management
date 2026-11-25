@@ -1,16 +1,22 @@
 <script setup lang="ts">
 /**
- * 员工 360 视图抽屉（M1-04 A 段）。
+ * 员工 360 视图抽屉（M1-04 A 段 + M1-09 B 段）。
  *
- * 数据来自单个聚合接口 GET /employees/:id/360：
- * - 档案 / 技能 / 证书 / 考核结果为真实数据（服务端已做数据范围与脱敏）；
- * - 考核结果自 M2-05 接入考核记录（只含已通过 / 申诉中，最近 5 条）；
- * - 谈话 / 考试仍为 MODULE_PENDING，页面显示占位，契约不变，B 段（M1-09）接线后无需改结构；
+ * 数据来自单个聚合接口 GET /employees/:id/360（每块最多 5 条 + 全量 total）：
+ * - 档案 / 技能 / 证书 / 考核为真实数据（服务端已做数据范围与脱敏），考核只含已通过 / 申诉中；
+ * - 谈话块（M1-09）与 `/talks` 页同口径：正文不进 360，机密记录无敏感权限时标「正文受限」；
+ * - 考试块（M1-09）只含已发布成绩；未发布条数由 `pendingCount` 单独给出（不给分数）；
  * - 区块级 FORBIDDEN 表示当前账号无该区块权限，只影响该区块。
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { CertificateItem, Employee360View, EmployeeDetail } from '@em/shared';
+import type {
+  CertificateItem,
+  Employee360View,
+  EmployeeDetail,
+  EmployeeExamItem,
+  EmployeeTalkItem,
+} from '@em/shared';
 import { employee360Api } from '@/api/employee360';
 import { useAppStore } from '@/stores';
 
@@ -74,7 +80,47 @@ const daysLeftLabel = (row: { status: CertificateItem['status']; daysLeft?: numb
     : t('emp360.days.left', { days: row.daysLeft });
 };
 
-/** 关键指标：技能/证书取真实统计，考试均分要等 M3（显示 —） */
+/**
+ * 顶部「平均得分率」（M1-09，口径已确认）：
+ * 已发布成绩中最近 5 条的 score / maxScore 均值，百分比一位小数。
+ * 用得分率而非原始分，不同满分的试卷才可比；无已发布成绩时显示 —。
+ */
+const examAvgRate = computed(() => {
+  const section = view.value?.exams;
+  if (!section || section.status !== 'READY') return '—';
+  const rates = section.items
+    .filter(
+      (item): item is EmployeeExamItem & { score: number; maxScore: number } =>
+        typeof item.score === 'number' && typeof item.maxScore === 'number' && item.maxScore > 0,
+    )
+    .map((item) => item.score / item.maxScore);
+  if (rates.length === 0) return '—';
+  return `${((rates.reduce((sum, rate) => sum + rate, 0) / rates.length) * 100).toFixed(1)}%`;
+});
+
+/** 谈话类型标签：按当前语言取，缺英/越文时回落中文，再回落编码 */
+function talkTypeLabel(row: EmployeeTalkItem): string {
+  return pickName(row.typeLabelZh, row.typeLabelVi, row.typeLabelEn) || row.type || '—';
+}
+
+/** 保密级别标签色：机密红、内部橙、普通灰 */
+function secrecyTagType(secrecy?: string | null): 'danger' | 'warning' | 'info' {
+  if (secrecy === 'CONFIDENTIAL') return 'danger';
+  if (secrecy === 'INTERNAL') return 'warning';
+  return 'info';
+}
+
+/** 考试任务名：三语回落，再回落任务编号 */
+function examTaskLabel(row: EmployeeExamItem): string {
+  return pickName(row.taskTitleZh, row.taskTitleVi, row.taskTitleEn) || row.taskCode || '—';
+}
+
+/** 试卷名：三语回落，再回落兼容字段 paperName */
+function paperLabel(row: EmployeeExamItem): string {
+  return pickName(row.paperNameZh, row.paperNameVi, row.paperNameEn) || row.paperName || '—';
+}
+
+/** 关键指标：技能 / 证书取真实统计，考试取平均得分率（M1-09） */
 const stats = computed(() => {
   const v = view.value;
   if (!v) return [];
@@ -103,18 +149,7 @@ const stats = computed(() => {
       value: certsReady ? String(certs.summary.expired) : '—',
       tone: certsReady && certs.summary.expired > 0 ? 'danger' : '',
     },
-    // 考试成绩依赖 M3，当前固定显示 —（契约已留字段，接线后直接取值）
-    { key: 'examAvg', label: t('emp360.stat.examAvg'), value: '—', tone: '' },
-  ];
-});
-
-/** 两个尚未接线的区块：状态由后端给出，当前仍为 MODULE_PENDING */
-const pendingBlocks = computed(() => {
-  const v = view.value;
-  if (!v) return [];
-  return [
-    { key: 'talks', title: t('emp360.section.talks'), hint: t('emp360.pending.talks'), section: v.talks },
-    { key: 'exams', title: t('emp360.section.exams'), hint: t('emp360.pending.exams'), section: v.exams },
+    { key: 'examAvg', label: t('emp360.stat.examAvg'), value: examAvgRate.value, tone: '' },
   ];
 });
 
@@ -132,13 +167,6 @@ function dateLabel(iso?: string | null): string {
   if (!iso) return '—';
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : iso.slice(0, 10);
-}
-
-/** 区块已通车但前端还没做专用列时的兜底展示（B 段接好后替换为专用列） */
-function genericLabel(item: unknown): string {
-  const row = item as Record<string, unknown>;
-  const picked = row.topic ?? row.paperName ?? row.period ?? row.id;
-  return picked === null || picked === undefined ? '—' : String(picked);
 }
 
 const generatedAtLabel = computed(() => {
@@ -377,27 +405,121 @@ watch(
         </el-row>
 
         <el-row :gutter="12">
-          <el-col v-for="block in pendingBlocks" :key="block.key" :span="12">
+          <el-col :span="24">
             <el-card shadow="never" class="block">
               <template #header>
-                <span class="block-title">{{ block.title }}</span>
-                <el-tag v-if="block.section.status === 'MODULE_PENDING'" size="small" type="info">
-                  {{ t('emp360.pendingShort') }}
+                <span class="block-title">{{ t('emp360.section.talks') }}</span>
+                <el-tag v-if="view.talks.status === 'READY'" size="small" type="info">
+                  {{ t('emp360.total', { total: view.talks.total }) }}
                 </el-tag>
               </template>
               <el-empty
-                v-if="block.section.status !== 'READY'"
-                :description="block.section.status === 'FORBIDDEN' ? t('emp360.forbidden') : block.hint"
+                v-if="view.talks.status === 'FORBIDDEN'"
+                :description="t('emp360.forbidden')"
                 :image-size="56"
               />
               <el-empty
-                v-else-if="block.section.items.length === 0"
-                :description="t(`emp360.empty.${block.key}`)"
+                v-else-if="view.talks.items.length === 0"
+                :description="t('emp360.empty.talks')"
                 :image-size="56"
               />
-              <ul v-else class="pending-list">
-                <li v-for="(item, index) in block.section.items" :key="index">{{ genericLabel(item) }}</li>
-              </ul>
+              <el-table v-else :data="view.talks.items" size="small" border max-height="300">
+                <el-table-column :label="t('emp360.talk.talkAt')" width="120">
+                  <template #default="{ row }">{{ dateLabel(row.talkAt) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.talk.type')" width="130">
+                  <template #default="{ row }">{{ talkTypeLabel(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.talk.topic')" min-width="220" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span>{{ row.topic }}</span>
+                    <el-tag v-if="row.contentRestricted" size="small" type="warning" class="inline-tag">
+                      {{ t('emp360.talk.restricted') }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.talk.talker')" width="120">
+                  <template #default="{ row }">{{ row.talkerName || '—' }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.talk.secrecy')" width="110" align="center">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="secrecyTagType(row.secrecy)">
+                      {{ t(`emp360.secrecy.${row.secrecy}`) }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.talk.participants')" width="110" align="center">
+                  <template #default="{ row }">{{ row.participantCount ?? 0 }}</template>
+                </el-table-column>
+              </el-table>
+            </el-card>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="12">
+          <el-col :span="24">
+            <el-card shadow="never" class="block">
+              <template #header>
+                <span class="block-title">{{ t('emp360.section.exams') }}</span>
+                <el-tag v-if="view.exams.status === 'READY'" size="small" type="info">
+                  {{ t('emp360.total', { total: view.exams.total }) }}
+                </el-tag>
+                <el-tag
+                  v-if="view.exams.status === 'READY' && (view.exams.pendingCount ?? 0) > 0"
+                  size="small"
+                  type="warning"
+                >
+                  {{ t('emp360.exam.pending', { count: view.exams.pendingCount }) }}
+                </el-tag>
+              </template>
+              <el-empty
+                v-if="view.exams.status === 'FORBIDDEN'"
+                :description="t('emp360.forbidden')"
+                :image-size="56"
+              />
+              <el-empty
+                v-else-if="view.exams.items.length === 0"
+                :description="t('emp360.empty.exams')"
+                :image-size="56"
+              />
+              <el-table v-else :data="view.exams.items" size="small" border max-height="300">
+                <el-table-column :label="t('emp360.exam.task')" min-width="200" show-overflow-tooltip>
+                  <template #default="{ row }">{{ examTaskLabel(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.exam.paper')" min-width="170" show-overflow-tooltip>
+                  <template #default="{ row }">{{ paperLabel(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.exam.attemptNo')" width="100" align="center">
+                  <template #default="{ row }">
+                    {{ t('emp360.exam.attemptTimes', { no: row.attemptNo ?? 1 }) }}
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.exam.examAt')" width="120">
+                  <template #default="{ row }">{{ dateLabel(row.examAt) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.score')" width="140" align="center">
+                  <template #default="{ row }">
+                    <el-tooltip
+                      :disabled="row.passScore === null || row.passScore === undefined"
+                      :content="t('emp360.exam.passLine', { score: row.passScore })"
+                      placement="top"
+                    >
+                      <span>{{ row.score ?? '—' }} / {{ row.maxScore ?? '—' }}</span>
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('emp360.exam.result')" width="100" align="center">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.passed === true" size="small" type="success">
+                      {{ t('emp360.passed') }}
+                    </el-tag>
+                    <el-tag v-else-if="row.passed === false" size="small" type="danger">
+                      {{ t('emp360.failed') }}
+                    </el-tag>
+                    <span v-else>—</span>
+                  </template>
+                </el-table-column>
+              </el-table>
             </el-card>
           </el-col>
         </el-row>
@@ -474,10 +596,8 @@ watch(
   color: var(--el-color-danger);
 }
 
-.pending-list {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
+.inline-tag {
+  margin-left: 6px;
 }
 
 .masked-text {

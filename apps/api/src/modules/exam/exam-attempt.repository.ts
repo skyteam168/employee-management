@@ -474,4 +474,56 @@ export class ExamAttemptRepository {
     ]);
     return { attempt, items, total };
   }
+
+  /**
+   * 员工 360 考试块（M1-09）：该员工**已发布**的作答记录，按发布时间倒序。
+   * 只取 `publishedAt` 非空，与员工端「我的考试」同一可见口径，避免 360 绕过成绩发布控制点。
+   */
+  publishedByEmployee(employeeId: string, take: number) {
+    return this.prisma.examAttempt.findMany({
+      where: { employeeId, publishedAt: { not: null } },
+      select: {
+        id: true,
+        taskId: true,
+        attemptNo: true,
+        status: true,
+        submittedAt: true,
+        score: true,
+        passed: true,
+        gradingStatus: true,
+        publishedAt: true,
+        task: { select: { code: true, titleZh: true, titleVi: true, titleEn: true } },
+        paper: {
+          select: {
+            code: true,
+            titleZh: true,
+            titleVi: true,
+            titleEn: true,
+            totalScore: true,
+            passScore: true,
+          },
+        },
+      },
+      orderBy: [{ publishedAt: 'desc' }, { submittedAt: 'desc' }],
+      take,
+    });
+  }
+
+  /** 员工 360 考试块：已发布成绩总数（区块 total 用，与 items 的 take 无关） */
+  countPublishedByEmployee(employeeId: string): Promise<number> {
+    return this.prisma.examAttempt.count({
+      where: { employeeId, publishedAt: { not: null } },
+    });
+  }
+
+  /** 员工 360 考试块：已交卷但成绩未发布的条数（判分中 / 待发布，只给数量不给分数） */
+  countUnpublishedByEmployee(employeeId: string): Promise<number> {
+    return this.prisma.examAttempt.count({
+      where: {
+        employeeId,
+        publishedAt: null,
+        status: { in: ['SUBMITTED', 'EXPIRED'] },
+      },
+    });
+  }
 }

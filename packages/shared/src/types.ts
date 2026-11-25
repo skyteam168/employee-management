@@ -370,6 +370,11 @@ export interface Employee360Section<T> {
   status: Employee360SectionStatus;
   total: number;
   items: T[];
+  /**
+   * 仅考试块使用（M1-09）：该员工尚未发布成绩的作答条数（判分中 / 待发布）。
+   * 只给数量不给分数，避免 360 成为绕过「成绩发布」控制点的旁路。
+   */
+  pendingCount?: number;
 }
 
 /**
@@ -405,26 +410,67 @@ export interface EmployeeAppraisalItem {
   remark?: string | null;
 }
 
-/** 谈话记录（M2 数据源，M1-04 仅定契约） */
+/**
+ * 谈话记录（M1-09 B 段接 M2-01 真实数据）。
+ * 字段与 /talks 列表行对齐，口径完全一致：正文与附件永不进 360；
+ * 机密（CONFIDENTIAL）记录对无 employee:sensitive:read 的账号 contentRestricted=true。
+ */
 export interface EmployeeTalkItem {
   id: string;
   /** 谈话日期 YYYY-MM-DD */
   talkAt: string;
-  /** 谈话类型：入职/转正/绩效/离职等，取值由 M2 字典决定 */
+  /** 谈话类型编码：字典 talk_type 的 itemKey（ONBOARD/ROUTINE/DISCIPLINE/EXIT/CARE） */
   type?: string | null;
+  /** 类型三语标签（缺英/越文时回落中文，再回落编码） */
+  typeLabelZh?: string | null;
+  typeLabelVi?: string | null;
+  typeLabelEn?: string | null;
   topic: string;
-  content?: string | null;
+  /** 机密记录且当前账号无权看正文（360 不返回正文，此标记即遮蔽口径） */
+  contentRestricted?: boolean;
+  secrecy?: TalkSecrecy;
   talkerName?: string | null;
+  deptNameZh?: string | null;
+  deptNameVi?: string | null;
+  participantCount?: number;
+  attachmentCount?: number;
+  version?: number;
+  createdAt?: string;
 }
 
-/** 考试记录（M3 数据源，M1-04 仅定契约） */
+/**
+ * 考试记录（M1-09 B 段接 M3-06/M3-07 已发布成绩）。
+ * 只含 publishedAt 非空的作答（与员工端「我的考试」同口径）；
+ * 未发布的条数由区块 pendingCount 单独给出，不给分数。
+ */
 export interface EmployeeExamItem {
   id: string;
+  /** 考试任务 id（前端如需跳阅卷抽屉用） */
+  taskId?: string | null;
+  /** 任务编号与三语名称 */
+  taskCode?: string | null;
+  taskTitleZh?: string | null;
+  taskTitleVi?: string | null;
+  taskTitleEn?: string | null;
+  /** 试卷编号与三语名称；paperName 为中文回退，兼容旧渲染 */
+  paperCode?: string | null;
   paperName: string;
+  paperNameZh?: string | null;
+  paperNameVi?: string | null;
+  paperNameEn?: string | null;
+  /** 第几次作答（1..maxAttempts） */
+  attemptNo?: number | null;
   /** 交卷时间 YYYY-MM-DD */
   examAt?: string | null;
   score?: number | null;
+  /** 试卷满分 / 及格线 */
+  maxScore?: number | null;
+  passScore?: number | null;
   passed?: boolean | null;
+  /** 判分状态：360 只返回 GRADED（已发布会一并带 publishedAt） */
+  gradingStatus?: string | null;
+  /** 成绩发布时间（ISO） */
+  publishedAt?: string | null;
 }
 
 /** 技能区块：附带缺口统计，前端不用再遍历 */

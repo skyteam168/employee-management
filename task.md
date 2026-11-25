@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-25 12:45 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-25 16:06 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -21,7 +21,7 @@
 | 里程碑 | 内容 | 周数 | 进度 | 状态 |
 |---|---|---|---|---|
 | M0 | 骨架 + 认证 + RBAC + 数据范围 + 组织 + 字典 + 审计 + 员工档案基础 | 2 | 100% | ✅ |
-| M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 + 员工 360 视图 | 2 | 90% | 🔄 |
+| M1 | 员工档案完善（子表/照片/导入导出）+ 技能矩阵 + 员工 360 视图 | 2 | 100% | ✅ |
 | M2 | 谈话记录 + 车间考核 | 2 | 50% | 🔄 |
 | M3 | 题库 + 组卷 + 下发 + 作答 + 判分 | 3 | 78% | 🔄 |
 | M4 | 成绩统计分析 + 班组长评选 | 2 | 0% | ⬜ |
@@ -70,7 +70,7 @@
 - [x] M1-06 员工技能录入、证书及有效期提醒 —— 2026-11-23 完成：`/employees/:id/skills` 评定 upsert + 删除、`/employees/:id/certificates` CRUD、`/certificates/expiring` 到期提醒（过期/30/60/90 天汇总 + 部门筛选，按数据范围裁剪），后端判定到期状态与剩余天数；前端员工列表「技能证书」抽屉（双页签）+ `/certificates` 提醒页 + 三语词条；冒烟 33 PASS；**2026-11-23 admin 浏览器界面验收通过**（详见进度日志）
 - [x] M1-07 技能矩阵看板（车间 × 技能 × 人数热力图）—— **2026-11-23 完成**（08:47 开工登记）；**交付**：①`GET /skill-board`（新增 `modules/skill-board/` + `adapters/http/skill-board.controller.ts`，挂 `employee:skill:read`，数据范围经 `DataScopeService.employeeWhere` 强制拼装）一次返回「车间 × 技能」矩阵：每格 1–5 级分布 + 持有人数 + 平均等级，另汇总在职工数/已评定人数/覆盖率/技能列数/评定记录数/缺口人数/车间行数，支持 `workshopId` / `keyword` / `category` 筛选；**不新增表**，直接聚合 `Employee.workshopId` + `hr_employee_skill` + `hr_position_skill`（缺口口径与 M1-06 一致），未挂车间的员工归「未归属车间」行并置底；②前端 `/skills` 第三页签「能力热力图」：车间行 × 技能列热力矩阵、人数/平均等级双色阶口径、5 张概览指标卡、列合计列与合计行、图例、`generatedDate` 统计日期、空态，中越英三语齐备；③`scripts/smoke-skill-board-m1-07.ps1` **28 PASS / 0 FAIL**，`build:shared` / `@em/api build` / `vue-tsc` / `vite build` 全绿，admin 浏览器实测通过（见进度日志）
 - [x] M1-08 证书表单前端预校验 —— 2026-11-23 完成：`EmployeeSkillDrawer.vue` 增 `validateExpireDate` 自定义规则（到期早于发证即本地红字拦截、不发请求），改发证日期后自动重算到期校验（防止先填到期再改发证绕过），三语词条 `empSkill.form.expireBeforeIssue`；浏览器实测发证 2026-12-01 / 到期 2026-01-01 提交被拦「到期日期不能早于发证日期」、未落库
-- [ ] M1-09 员工 360 视图 B 段：把考核 / 谈话 / 考试接进聚合（依赖 M2-01 谈话记录、M2-04 考核录入、M3-06 判分落地；M1-04 A 段已把契约定死为 `Employee360Section<T>`（`status: READY/FORBIDDEN/MODULE_PENDING` + `total` + `items`）并预留空态结构，届时只改 `Employee360Service` 取数与前端三块占位卡，不动接口路径与字段）
+- [x] M1-09 员工 360 视图 B 段：把考核 / 谈话 / 考试接进聚合（依赖 M2-01 谈话记录、M2-04 考核录入、M3-06 判分落地；M1-04 A 段已把契约定死为 `Employee360Section<T>`（`status: READY/FORBIDDEN/MODULE_PENDING` + `total` + `items`）并预留空态结构，届时只改 `Employee360Service` 取数与前端三块占位卡，不动接口路径与字段）—— 🔄 **2026-11-25 13:46 开工登记**（考核块已在 M2-05 接真数据，本次实际只接谈话 + 考试两块）：方案 `docs/M1-09员工360视图B段设计方案.md`，领导确认口径 ①考试块只显示 `publishedAt` 非空成绩 + `pendingCount` 给未发布条数（不给分数，不绕过成绩发布控制点）②顶部考试指标用平均得分率 `avg(score/maxScore)` ③三块各 5 条、`total` 全量。改造面：shared 扩 `EmployeeTalkItem`/`EmployeeExamItem` 字段与 `Employee360Section.pendingCount`；360 service 注入 `TalkService`（复用保密遮蔽与数据范围）并新增按员工取已发布成绩；前端抽屉两区块替换占位 + 三语；无新表、无新路由、无新页面。顺序：数据层 → 后端 → 前端 → 冒烟 → 浏览器实测。✅ **2026-11-25 16:06 完成**（见进度日志）
 
 ## M2 · 谈话记录 + 车间考核（已完成 ✅ 待验收）
 
@@ -129,7 +129,8 @@
 | M1-04 | 员工 360 视图（A 段） | ✅ 已完成：`GET /employees/:id/360` 五块聚合（档案/技能/证书真实数据 + 考核/谈话/考试占位）、前端「360 视图」抽屉三语、冒烟 30 PASS、admin 浏览器验收通过，待领导验收；B 段见 M1-09 |
 | M1-07 | 技能矩阵看板（车间 × 技能 × 人数热力图） | ✅ 已完成：`GET /skill-board` 聚合接口 + `/skills` 第三页签热力图（双色阶口径、指标卡、合计行列、三语），冒烟 28 PASS，浏览器实测通过，待领导验收 |
 | M1-08 | 证书表单前端日期预校验 | ✅ 已完成：发证晚于到期时本地红字拦截并自动重算，浏览器实测通过，待领导验收 |
-| M1 | 里程碑推进 | 🔄 M1-01～M1-08 已全部交付（90%）；剩 M1-09 员工 360 B 段，依赖 M2/M3 的谈话、考核、考试模块落地 |
+| M1-09 | 员工 360 视图 B 段（谈话 / 考试接真实数据） | ✅ 已完成：谈话块（摘要 + 保密级别 + `正文受限` 遮蔽）与考试块（已发布成绩 + `pendingCount` 待发布 + 平均得分率）接真实数据，三语齐全；冒烟 49 PASS / 0 FAIL（含机密谈话 admin vs 班组长遮蔽对比、自建数据自动清理）；浏览器实测 admin / 班组长 / 三语通过，待领导验收 |
+| M1 | 里程碑推进 | 🔄 M1-01～M1-09 已全部交付（M1 进度 100%），待领导验收 |
 | M2-01 | 谈话记录 | ✅ 已完成：`rec_talk` 三表 + `/talks` 六接口 + 附件上传下载 + 保密级别遮蔽 + `/talks` 页面三语，冒烟 34 PASS，admin 浏览器实测通过，待领导验收 |
 | M2-06 | 表单回车缺陷修复 | ✅ 已完成：6 处 `el-form` 补 `@submit.prevent`（谈话/部门/员工档案/员工技能证/技能表单），构建通过，浏览器复测回车不再关闭抽屉，待领导验收 |
 | M2-02 | 谈话跟进事项 | ✅ 已完成：`rec_talk_follow_up` + 跟进事项增改删完成撤销 + `/talk-follow-ups` 待办页（指标卡/逾期标红/筛选）+ 详情抽屉跟进区段 + 三语，冒烟 58 PASS，admin 浏览器实测通过，待领导验收 |
@@ -167,6 +168,8 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 2026-11-25 16:06 | M1-09 收工 | ①后端：`ExamAttemptRepository.publishedByEmployee` / `countPublishedByEmployee` + `ExamAttemptService` 员工 360 段方法（只取 `publishedAt` 非空、按发布时间倒序、最多 take 条；不做权限判断，由 360 统一裁剪），`Employee360Service` 注入 `TalkService` / `ExamAttemptService` 接线谈话、考试两块，`Employee360Module` 引入 `ExamModule` / `TalkModule`。②前端 `Employee360Drawer.vue` 两个占位区块换真实表格（谈话：类型 / 日期 / 谈话人 / 保密级别 + `正文受限` 标签；考试：共 N 条 + 另有 M 条待发布 + 平均得分率 + 任务 / 试卷 / 次数 / 交卷 / 得分 / 结果），`.pending-list` 改 `.inline-tag`。③三语 `total` / `talk.*` / `secrecy.*` / `exam.*` 齐（`examAvg` 改「平均得分率」）。④构建：`pnpm --filter @em/api build`、`pnpm --filter @em/web type-check` 退出码 0。⑤冒烟 `scripts/smoke-employee-360-m1-09.ps1` **49 PASS / 0 FAIL**：谈话块 READY / 条数与 `/talks` 一致 / 三语标签 / 不返回正文；机密谈话 admin（`employee:sensitive:read`）`contentRestricted=false` vs 班组长 `true`；考试块只含已发布成绩 + `pendingCount=1`；字段与阅卷台一致；区块级 FORBIDDEN 降级；数据范围 403；只读不变。自建机密谈话跑完自动 DELETE，脚本可重复执行（连跑两次结论一致）。⑥浏览器实测：admin 视角 NV0001（谈话 1 条）、NV0002（考试共 1 条 + 另有 1 条待发布 + 20/20 通过）；班组长视角 NV0001 同条机密谈话显示「正文受限」且不含正文；zh / vi / en 三语块标题与指标正常。 |
+| 2026-11-25 13:46 | M1-09 开工登记 | 领导确认口径：①考试块只显示 `publishedAt` 非空成绩，另给 `pendingCount` 未发布条数（不给分数，避免绕过成绩发布控制点）；②顶部考试指标用平均得分率 `avg(score/maxScore)`；③三块各 5 条、`total` 全量；④按方案开工。改造面：shared `EmployeeTalkItem`/`EmployeeExamItem` 扩字段 + `Employee360Section.pendingCount`；后端 360 service 注入 `TalkService`（复用保密遮蔽 / 数据范围 / 三语类型标签）与 `publishedResultsOf`、`pendingResultCount`；前端 `Employee360Drawer.vue` 两区块替换占位 + 三语词条；无新表、无新路由、无新页面。顺序：数据层 → 后端 → 前端 → 冒烟 → 浏览器实测 |
 | 2026-11-25 13:55 | M3-07 收工 | ①后端：确定性洗牌（种子 `任务|人|次数`，只洗单选/多选选项）+ 开考事务落题序/选项序快照 + `buildSession` 按快照返回 + `POST /exam-attempts/:id/events`（本人、进行中、1–20 条、时长 0–7200）与 `GET /:id/events`（`exam:attempt:read`）+ `switchCount` 同事务累加回传 session/心跳/进度 + 错误码 4046；任务 DTO/Repository/Service 透传两开关（默认 true）。②前端：作答页 `visibilitychange` + `blur` 1.5 秒合并上报（含离开时长，失败随心跳重试）+ 顶部「已离开考试界面 N 次」提示；任务表单「防作弊」两开关；进度抽屉「切屏」列；阅卷抽屉事件时间轴；三语齐全。③`scripts/smoke-exam-anti-cheat-m3-07.ps1` **38 PASS / 0 FAIL**（新增 `apps/api/scripts/m3-07-smoke-helpers.ts`：snapshot / task / expect-orders / toggle / clear-events，可直读库校验快照与种子重算结果）。④playwright 实测：NV0002 作答页触发切标签 → 提示「已离开考试界面 1 次，记录将提交阅卷人」→ 管理端回读 1 条 `VISIBILITY_HIDDEN` 1 秒、`switchCount=1`。⑤`@em/api build`、`@em/web type-check` 全绿；开发服务 API 在 3200（后台 t104）。待领导验收 |
 | 2026-11-25 13:30 | M3-07 开工登记 | 领导确认口径：①乱序按任务级开关控制、默认开启；②切屏仅记录 + 页面提示，不阻断、不自动交卷；③不做全屏强制。改造面：新表 `exam_attempt_event`（切屏事件）与 `exam_attempt_question`（题序 / 选项序快照），`exam_attempt` 加 `switchCount` / `lastSwitchAt`，`exam_task` 加 `shuffleQuestions` / `shuffleOptions`；开考事务生成确定性快照、`buildSession` 按快照返回；新增 `POST /exam-attempts/:id/events`（本人上报）与 `GET /:id/events`（阅卷查询）；作答页监听 visibilitychange/blur 上报，任务表单两个乱序开关，进度抽屉切屏列与阅卷抽屉时间轴，三语词条；冒烟 + PC 浏览器实测。顺序：数据层 → 后端 → 前端 → 冒烟 → 浏览器实测 |
 | 2026-11-25 13:20 | M3-06 收工 | ①后端：`exam-grading.repository/service/dto` + `ExamGradingController` 六路由——列表（状态筛选 + 指标卡同 where）、stats、详情（题干/选项/学员作答/标准答案/解析/评分要点）、`PUT :id/scores` 逐题打分、`POST :id/publish` 单条发布、`POST publish` 批量发布；客观题交卷/超时自动判分幂等重算（单选、判断键集合全等满分；多选全对满分否则 0；填空按空命中率 × 分值封顶、两位小数；空白 0 分；`|` 分隔多解忽略大小写），主观题保存即锁分（发布后拒绝再改）；`GRADED` 需卷内全题有分，发布写 `publishedAt/publishedBy` 不可撤回；②shared 契约与错误码 4041–4045、权限码 `exam:result:publish`(442) + 菜单 `exam:grading`(425)，EXAMINER 角色落库；③前端 `/exam/grading`（任务选择 + 6 指标卡 + 状态筛选 + 列表 + 单条/批量发布）与 `ExamGradingDrawer.vue`（客观题只读、主观题打分 + 评语、只提交真正填过的题、发布后全只读），`/exam/my` 增「我的成绩」行与「阅卷中，成绩待发布」提示，三语词条齐全，`view-registry.ts` 已登记；④`@em/web type-check` / `vite build`、`@em/api tsc --noEmit` 全绿（`ExamGrading-*.js` 20.89 kB）；⑤`scripts/smoke-exam-grading-m3-06.ps1` **49 PASS / 0 FAIL**（helper 自动建 `Q-2026-9006` / `P-2026-9006` / `T-2026-9006` 冒烟数据，可重复执行）；⑥浏览器实测：admin `/exam/grading` 选 T-2026-9006（已交卷 2 / 待判分 1 / 待发布 0 / 已发布 1 / 均分 15 / 及格率 100%）→ NV0003 简答 8 分 + 评语保存 → 发布「已发布 1 份，跳过 0 份」→ 抽屉锁定、保存按钮禁用；员工端 NV0003 `/exam/my` 见「我的成绩 8 / 20 不及格」；⑦清理：临时查询脚本已删、误发布数据已 reset；待领导验收 |

@@ -15,6 +15,7 @@ import type {
   ExamAttemptSubmitResult,
   ExamMyExamItem,
   ExamMyExamState,
+  EmployeeExamItem,
 } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { RequestAuth, ResolvedScope } from '../../core/context/auth-context';
@@ -408,6 +409,51 @@ export class ExamAttemptService {
         occurredAt: item.occurredAt.toISOString(),
         durationSeconds: item.durationSeconds,
         userAgent: item.userAgent,
+      })),
+    };
+  }
+
+  // ===================== 员工 360（M1-09）=====================
+
+  /**
+   * 员工 360 考试块：某员工已发布成绩（最多 take 条）+ 全量条数 + 未发布条数。
+   * - 只取 `publishedAt` 非空：与员工端「我的考试」同口径，360 不绕过成绩发布控制点；
+   * - 不做权限判断：功能权限码由 `Employee360Service` 统一判定；
+   * - 不叠加考试任务可见范围（已确认口径）：员工档案可见即其已发布成绩可见，
+   *   否则同一员工在阅卷台与 360 里的条数会不一致。
+   */
+  async publishedResultsOf(
+    employeeId: string,
+    take = 5,
+  ): Promise<{ total: number; pendingCount: number; items: EmployeeExamItem[] }> {
+    const [rows, total, pendingCount] = await Promise.all([
+      this.repo.publishedByEmployee(employeeId, take),
+      this.repo.countPublishedByEmployee(employeeId),
+      this.repo.countUnpublishedByEmployee(employeeId),
+    ]);
+    return {
+      total,
+      pendingCount,
+      items: rows.map((row) => ({
+        id: row.id,
+        taskId: row.taskId,
+        taskCode: row.task.code,
+        taskTitleZh: row.task.titleZh,
+        taskTitleVi: row.task.titleVi,
+        taskTitleEn: row.task.titleEn,
+        paperCode: row.paper.code,
+        paperName: row.paper.titleZh,
+        paperNameZh: row.paper.titleZh,
+        paperNameVi: row.paper.titleVi,
+        paperNameEn: row.paper.titleEn,
+        attemptNo: row.attemptNo,
+        examAt: iso(row.submittedAt)?.slice(0, 10) ?? null,
+        score: row.score === null ? null : Number(row.score),
+        maxScore: Number(row.paper.totalScore),
+        passScore: Number(row.paper.passScore),
+        passed: row.passed ?? null,
+        gradingStatus: row.gradingStatus,
+        publishedAt: iso(row.publishedAt),
       })),
     };
   }
