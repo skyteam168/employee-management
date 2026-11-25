@@ -37,6 +37,6 @@ export class AuthRepository {
   }
 
   updatePassword(id: string, passwordHash: string) {
-    return this.prisma.user.update({ where: { id }, data: { password: passwordHash } });
+    return this.prisma.user.update({ where: { id }, data: { password: passwordHash, mustChangePassword: false } });
   }
 }

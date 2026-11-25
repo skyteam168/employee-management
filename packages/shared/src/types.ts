@@ -75,6 +75,8 @@ export interface LoginResult {
   accessToken: string;
   refreshToken: string;
   user: CurrentUser;
+  /** 是否必须修改初始密码（批量建号的员工账号首次登录为 true，前端强制跳改密页） */
+  mustChangePassword?: boolean;
 }
 
 // ===== 员工 =====

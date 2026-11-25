@@ -99,6 +99,7 @@ export class AuthService {
       accessToken,
       refreshToken,
       user: this.toCurrentUser(principal),
+      mustChangePassword: user.mustChangePassword,
     };
   }
 
@@ -120,6 +121,7 @@ export class AuthService {
       accessToken,
       refreshToken: newRefreshToken,
       user: this.toCurrentUser(principal),
+      mustChangePassword: user.mustChangePassword,
     };
   }
 
