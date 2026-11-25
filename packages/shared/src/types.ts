@@ -1030,3 +1030,117 @@ export interface ExamQuestionSummary {
   /** 各难度题数，三档齐全（M3-02） */
   byDifficulty: Record<ExamQuestionDifficulty, number>;
 }
+// ===================== 组卷（M3-03） =====================
+
+/**
+ * 组卷方式：MANUAL 手动选题（逐题定分值与顺序）/ RANDOM 按规则随机抽题（抽中后固化为题目行）。
+ * 试卷与题库一样是全厂共享配置，不参与数据范围裁剪。
+ */
+export type ExamPaperMode = 'MANUAL' | 'RANDOM';
+
+/** 试卷状态：草稿可改卷/删；已发布冻结，需先撤回草稿 */
+export type ExamPaperStatus = 'DRAFT' | 'PUBLISHED';
+
+/** 试卷里的题目（入卷时固化本题分值） */
+export interface ExamPaperQuestionItem {
+  /** 试卷题目行 id */
+  id: string;
+  questionId: string;
+  code: string;
+  type: ExamQuestionType;
+  difficulty: ExamQuestionDifficulty;
+  contentZh: string;
+  contentVi: string;
+  contentEn?: string | null;
+  /** 本卷分值 */
+  score: number;
+  /** 题库默认分值（提示是否按卷调整过） */
+  defaultScore: number;
+  sortOrder: number;
+}
+
+/** 随机组卷规则项；三项范围条件都可为空（空即不限） */
+export interface ExamPaperRuleItem {
+  id?: string;
+  type?: ExamQuestionType | null;
+  difficulty?: ExamQuestionDifficulty | null;
+  knowledgePointId?: string | null;
+  knowledgePointName?: string | null;
+  /** 抽题数量 */
+  count: number;
+  /** 每题分值 */
+  score: number;
+  sortOrder: number;
+}
+
+export interface ExamPaperListItem {
+  id: string;
+  code: string;
+  titleZh: string;
+  titleVi: string;
+  titleEn?: string | null;
+  mode: ExamPaperMode;
+  status: ExamPaperStatus;
+  totalScore: number;
+  passScore: number;
+  durationMinutes: number;
+  /** 卷内题数 */
+  questionCount: number;
+  version: number;
+  publishedAt?: string | null;
+  updatedAt: string;
+}
+
+export interface ExamPaperDetail extends ExamPaperListItem {
+  remark?: string | null;
+  createdAt: string;
+  questions: ExamPaperQuestionItem[];
+  rules: ExamPaperRuleItem[];
+}
+
+/** 试卷指标卡：与列表同一 where（关键字 + 方式 + 状态） */
+export interface ExamPaperSummary {
+  total: number;
+  draft: number;
+  published: number;
+  manual: number;
+  random: number;
+  /** 平均总分，两位小数 */
+  avgTotalScore: number;
+  /** 平均及格线，两位小数 */
+  avgPassScore: number;
+  /** 平均及格线占总分比例（%），两位小数 */
+  avgPassRate: number;
+}
+
+/** 随机规则试算的单条结果 */
+export interface ExamPaperRulePreviewItem {
+  ruleIndex: number;
+  /** 该规则范围内已发布题数 */
+  matched: number;
+  /** 计划抽取数 */
+  picked: number;
+  /** 实际可满足的抽取数（不足时 < picked） */
+  available: number;
+  score: number;
+}
+
+/** 随机规则试算结果（不落库） */
+export interface ExamPaperPreviewResult {
+  ok: boolean;
+  /** 不足时的提示（指出第几条规则差几道） */
+  message?: string;
+  rules: ExamPaperRulePreviewItem[];
+  totalQuestions: number;
+  totalScore: number;
+  /** 抽样题目（最多前 20 道，供界面预览） */
+  sample: Array<{
+    id: string;
+    code: string;
+    type: ExamQuestionType;
+    difficulty: ExamQuestionDifficulty;
+    contentZh: string;
+    contentVi: string;
+    score: number;
+  }>;
+}

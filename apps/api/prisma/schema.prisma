@@ -1050,6 +1050,7 @@ model ExamQuestion {
   options ExamQuestionOption[]
   rubrics ExamQuestionRubric[]
   knowledgePoints ExamQuestionKnowledgePoint[]
+  paperQuestions ExamPaperQuestion[]
 
   @@index([type])
   @@index([deletedAt])
@@ -1126,6 +1127,7 @@ model ExamKnowledgePoint {
   deletedAt DateTime?
 
   questions ExamQuestionKnowledgePoint[]
+  paperRules ExamPaperRule[]
 
   @@index([enabled, sortOrder])
   @@index([deletedAt])
@@ -1144,4 +1146,105 @@ model ExamQuestionKnowledgePoint {
   @@id([questionId, knowledgePointId])
   @@index([knowledgePointId])
   @@map("exam_question_knowledge_point")
+}
+/// 组卷方式（M3-03）：MANUAL 手动选题 / RANDOM 按规则随机抽题（抽中后固化为试卷题目行）
+enum ExamPaperMode {
+  MANUAL
+  RANDOM
+}
+
+/// 试卷状态（M3-03）：DRAFT 草稿可改卷/删；PUBLISHED 已发布冻结，需先撤回才能改
+enum ExamPaperStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// 试卷（M3-03）：全厂共享配置，不参与数据范围裁剪；
+/// 总分由各题分值合计服务端计算，及格线 0 < passScore ≤ totalScore。
+model ExamPaper {
+  id String @id @default(uuid()) @db.Char(36)
+  /// 试卷编号（业务唯一键，形如 P-2026-0001）
+  code String @unique @db.VarChar(32)
+
+  titleZh String  @db.VarChar(200)
+  titleVi String  @db.VarChar(200)
+  titleEn String? @db.VarChar(200)
+
+  remark String? @db.Text
+
+  mode ExamPaperMode @default(MANUAL)
+
+  /// 总分（= 各题分值合计，服务端算，不接受前端传入）
+  totalScore Decimal @db.Decimal(6, 2)
+  /// 及格线（0 < passScore ≤ totalScore）
+  passScore Decimal @db.Decimal(6, 2)
+  /// 考试时长（分钟）
+  durationMinutes Int @default(60)
+
+  status ExamPaperStatus @default(DRAFT)
+  /// 乐观锁
+  version Int @default(1)
+
+  publishedAt DateTime?
+  createdBy   String?   @db.Char(36)
+  updatedBy   String?   @db.Char(36)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  questions ExamPaperQuestion[]
+  rules     ExamPaperRule[]
+
+  @@index([status])
+  @@index([mode])
+  @@index([deletedAt])
+  @@map("exam_paper")
+}
+
+/// 试卷题目（M3-03）：入卷时固化题目与本题分值，同一题在同一卷内不重复
+model ExamPaperQuestion {
+  id         String       @id @default(uuid()) @db.Char(36)
+  paperId    String       @db.Char(36)
+  paper      ExamPaper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  questionId String       @db.Char(36)
+  question   ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  /// 本题在本卷的分值（组卷时可覆盖题库默认分值）
+  score     Decimal @db.Decimal(6, 2)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@unique([paperId, questionId])
+  @@index([paperId, sortOrder])
+  @@index([questionId])
+  @@map("exam_paper_question")
+}
+
+/// 随机组卷规则（M3-03）：按题型/难度/知识点圈定范围，抽 count 道、每题 score 分；
+/// 规则只对 RANDOM 卷有意义，抽题结果固化到 exam_paper_question，规则留作复现与重抽依据。
+model ExamPaperRule {
+  id      String    @id @default(uuid()) @db.Char(36)
+  paperId String    @db.Char(36)
+  paper   ExamPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  sortOrder Int @default(0)
+
+  type       ExamQuestionType?
+  difficulty ExamQuestionDifficulty?
+
+  knowledgePointId String?             @db.Char(36)
+  knowledgePoint   ExamKnowledgePoint? @relation(fields: [knowledgePointId], references: [id], onDelete: Restrict)
+
+  /// 抽题数量
+  count Int
+  /// 每题分值
+  score Decimal @db.Decimal(6, 2)
+
+  createdAt DateTime @default(now())
+
+  @@index([paperId, sortOrder])
+  @@index([knowledgePointId])
+  @@map("exam_paper_rule")
 }

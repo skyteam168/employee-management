@@ -64,6 +64,12 @@ export const ERRORS = {
   EXAM_KNOWLEDGE_POINT_CODE_EXISTS: { code: 4014, httpStatus: 409, messageZh: '知识点编号已存在', messageVi: 'Mã nhãn kiến thức đã tồn tại', messageEn: 'Knowledge point code already exists' },
   EXAM_KNOWLEDGE_POINT_IN_USE: { code: 4015, httpStatus: 409, messageZh: '知识点已被题目引用，请先解除引用再停用或删除', messageVi: 'Nhãn kiến thức đang được câu hỏi sử dụng', messageEn: 'Knowledge point is referenced by questions' },
   EXAM_QUESTION_REVIEW_REMARK_REQUIRED: { code: 4016, httpStatus: 400, messageZh: '驳回题目必须填写审核意见（至少 2 个字）', messageVi: 'Khi từ chối phải nhập ý kiến duyệt (ít nhất 2 ký tự)', messageEn: 'A rejection remark is required' },
+  EXAM_PAPER_CODE_EXISTS: { code: 4019, httpStatus: 409, messageZh: '试卷编号已存在', messageVi: 'Mã đề thi đã tồn tại', messageEn: 'Exam paper code already exists' },
+  EXAM_PAPER_STATUS_INVALID: { code: 4020, httpStatus: 409, messageZh: '当前试卷状态不允许该操作（已发布需先撤回草稿才能改卷或删除）', messageVi: 'Trạng thái đề thi không cho phép thao tác này', messageEn: 'Operation not allowed in the current paper status' },
+  EXAM_PAPER_QUESTION_INVALID: { code: 4021, httpStatus: 400, messageZh: '试卷题目不可用（不存在、已删除、未发布或重复入卷）', messageVi: 'Câu hỏi không dùng được cho đề thi (không tồn tại, đã xóa, chưa phát hành hoặc trùng)', messageEn: 'Question cannot be used in the paper' },
+  EXAM_PAPER_RULE_INVALID: { code: 4022, httpStatus: 400, messageZh: '随机组卷规则不合法（至少 1 条，数量与分值须为正数）', messageVi: 'Quy tắc tạo đề ngẫu nhiên không hợp lệ', messageEn: 'Random paper rule is invalid' },
+  EXAM_PAPER_RULE_INSUFFICIENT: { code: 4023, httpStatus: 409, messageZh: '题库可选题不足，无法按规则抽题', messageVi: 'Ngân hàng câu hỏi không đủ để bốc theo quy tắc', messageEn: 'Not enough published questions for the rule' },
+  EXAM_PAPER_SCORE_INVALID: { code: 4024, httpStatus: 400, messageZh: '分值不合法（每题分值须大于 0，及格线须大于 0 且不超过总分）', messageVi: 'Điểm số không hợp lệ (điểm mỗi câu > 0, điểm đạt > 0 và không vượt tổng điểm)', messageEn: 'Score is invalid (per-question > 0, pass score must be within total)' },
   EXAM_KNOWLEDGE_POINT_DISABLED: { code: 4017, httpStatus: 409, messageZh: '知识点已停用，不能关联到题目', messageVi: 'Nhãn kiến thức đã ngừng dùng', messageEn: 'Knowledge point is disabled' },
 
   // 评选

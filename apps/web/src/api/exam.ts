@@ -1,6 +1,12 @@
 /** 题库接口（rule.md §7.7：URL 只在本文件出现） */
 import type {
   ExamKnowledgePointItem,
+  ExamPaperDetail,
+  ExamPaperListItem,
+  ExamPaperMode,
+  ExamPaperPreviewResult,
+  ExamPaperStatus,
+  ExamPaperSummary,
   ExamQuestionDetail,
   ExamQuestionDifficulty,
   ExamQuestionListItem,
@@ -132,5 +138,85 @@ export const examKnowledgePointApi = {
   },
   remove(id: string, version: number): Promise<{ id: string }> {
     return http.delete<{ id: string }>(`/exam-knowledge-points/${id}`, { params: { version } });
+  },
+};
+
+/** ===== 组卷（M3-03） ===== */
+
+export interface ExamPaperQuery {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+  mode?: ExamPaperMode;
+  status?: ExamPaperStatus;
+}
+
+/** 手动组卷：入卷题目与本题分值（不传 sortOrder 按数组顺序） */
+export interface ExamPaperQuestionPayload {
+  questionId: string;
+  score: number;
+  sortOrder?: number;
+}
+
+/** 随机组卷：规则项，三项范围条件都可空（空=不限） */
+export interface ExamPaperRulePayload {
+  type?: ExamQuestionType;
+  difficulty?: ExamQuestionDifficulty;
+  knowledgePointId?: string;
+  count: number;
+  score: number;
+  sortOrder?: number;
+}
+
+/** 新建/编辑共用的试卷载荷；编辑时另带 version */
+export interface ExamPaperPayload {
+  code: string;
+  titleZh: string;
+  titleVi: string;
+  titleEn?: string;
+  mode: ExamPaperMode;
+  passScore: number;
+  durationMinutes: number;
+  remark?: string;
+  questions?: ExamPaperQuestionPayload[];
+  rules?: ExamPaperRulePayload[];
+}
+
+export interface ExamPaperUpdatePayload extends ExamPaperPayload {
+  version: number;
+}
+
+export const examPaperApi = {
+  list(params: ExamPaperQuery): Promise<PageResult<ExamPaperListItem>> {
+    return http.get<PageResult<ExamPaperListItem>>('/exam-papers', { params });
+  },
+  stats(params: ExamPaperQuery = {}): Promise<ExamPaperSummary> {
+    return http.get<ExamPaperSummary>('/exam-papers/stats', { params });
+  },
+  /** 自动生成的下一个试卷编号（P-YYYY-####） */
+  nextCode(): Promise<string> {
+    return http.get<string>('/exam-papers/next-code');
+  },
+  detail(id: string): Promise<ExamPaperDetail> {
+    return http.get<ExamPaperDetail>(`/exam-papers/${id}`);
+  },
+  /** 随机规则试算（不落库） */
+  preview(rules: ExamPaperRulePayload[]): Promise<ExamPaperPreviewResult> {
+    return http.post<ExamPaperPreviewResult>('/exam-papers/preview', { rules });
+  },
+  create(payload: ExamPaperPayload): Promise<ExamPaperDetail> {
+    return http.post<ExamPaperDetail>('/exam-papers', payload);
+  },
+  update(id: string, payload: ExamPaperUpdatePayload): Promise<ExamPaperDetail> {
+    return http.patch<ExamPaperDetail>(`/exam-papers/${id}`, payload);
+  },
+  remove(id: string, version: number): Promise<{ ok: true }> {
+    return http.delete<{ ok: true }>(`/exam-papers/${id}`, { params: { version } });
+  },
+  publish(id: string, version: number): Promise<ExamPaperDetail> {
+    return http.post<ExamPaperDetail>(`/exam-papers/${id}/publish`, { version });
+  },
+  withdraw(id: string, version: number): Promise<ExamPaperDetail> {
+    return http.post<ExamPaperDetail>(`/exam-papers/${id}/withdraw`, { version });
   },
 };
