@@ -100,7 +100,7 @@ model Position {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  employees         Employee[]      @relation("EmployeePosition")
+  employees         Employee[]       @relation("EmployeePosition")
   skillRequirements PositionSkill[]
   /// 作为下发目标的岗位（M3-04）
   examTaskTargets   ExamTaskTarget[]
@@ -112,13 +112,15 @@ model Position {
 // ===================== 权限 =====================
 
 model User {
-  id          String  @id @default(uuid()) @db.Char(36)
-  username    String  @unique @db.VarChar(64)
-  password    String  @db.VarChar(120)
-  displayName String  @db.VarChar(100)
-  email       String? @db.VarChar(150)
-  mobile      String? @db.VarChar(30)
-  status      Int     @default(1)
+  id                 String  @id @default(uuid()) @db.Char(36)
+  username           String  @unique @db.VarChar(64)
+  password           String  @db.VarChar(120)
+  displayName        String  @db.VarChar(100)
+  email              String? @db.VarChar(150)
+  mobile             String? @db.VarChar(30)
+  status             Int     @default(1)
+  /// 首次登录必须改密（M3-05 批量建号时置 true）
+  mustChangePassword Boolean @default(false)
 
   employeeId String?   @unique @db.Char(36)
   employee   Employee? @relation(fields: [employeeId], references: [id])
@@ -373,9 +375,11 @@ model Employee {
   appraisalRecords AppraisalRecord[]
 
   /// 作为下发目标的员工（M3-04）
-  examTaskTargets ExamTaskTarget[]
+  examTaskTargets      ExamTaskTarget[]
   /// 被下发参加考试的任务快照（M3-04）
   examTaskParticipants ExamTaskParticipant[]
+  /// 本人的作答记录（M3-05）
+  examAttempts         ExamAttempt[]
 
   @@index([deptId])
   @@index([workshopId])
@@ -1013,7 +1017,7 @@ enum ExamQuestionStatus {
 /// 答案口径——选择题用选项 isCorrect 标记（单选恰好 1 个 / 多选 ≥2 个 / 判断固定两项恰 1 个），
 /// 填空题按空顺序存标准答案（`|` 分隔），简答题存参考答案，实操题用评分表（分项合计 = 题目分值）。
 model ExamQuestion {
-  id String @id @default(uuid()) @db.Char(36)
+  id   String @id @default(uuid()) @db.Char(36)
   /// 题目编号（业务唯一键，形如 Q-2026-0001）
   code String @unique @db.VarChar(32)
 
@@ -1027,8 +1031,8 @@ model ExamQuestion {
   /// 填空题标准答案：按空顺序、以 `|` 分隔（前端按数组维护）
   fillAnswers String? @db.Text
   /// 简答题参考答案（中越）
-  answerZh String? @db.Text
-  answerVi String? @db.Text
+  answerZh    String? @db.Text
+  answerVi    String? @db.Text
 
   /// 解析（中越，选填）
   analysisZh String? @db.Text
@@ -1057,10 +1061,10 @@ model ExamQuestion {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  options ExamQuestionOption[]
-  rubrics ExamQuestionRubric[]
+  options         ExamQuestionOption[]
+  rubrics         ExamQuestionRubric[]
   knowledgePoints ExamQuestionKnowledgePoint[]
-  paperQuestions ExamPaperQuestion[]
+  paperQuestions  ExamPaperQuestion[]
 
   @@index([type])
   @@index([deletedAt])
@@ -1114,7 +1118,7 @@ model ExamQuestionRubric {
 
 /// 知识点标签（M3-02）：全厂共享配置，不按部门切分；停用/删除前需先解除题目引用。
 model ExamKnowledgePoint {
-  id String @id @default(uuid()) @db.Char(36)
+  id   String @id @default(uuid()) @db.Char(36)
   /// 知识点编号（业务唯一键，形如 KP-2026-001）
   code String @unique @db.VarChar(32)
 
@@ -1136,7 +1140,7 @@ model ExamKnowledgePoint {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  questions ExamQuestionKnowledgePoint[]
+  questions  ExamQuestionKnowledgePoint[]
   paperRules ExamPaperRule[]
 
   @@index([enabled, sortOrder])
@@ -1146,8 +1150,8 @@ model ExamKnowledgePoint {
 
 /// 题目 ↔ 知识点（M3-02）：一道题可打多个知识点标签，同一标签可用于多道题
 model ExamQuestionKnowledgePoint {
-  questionId       String @db.Char(36)
-  knowledgePointId String @db.Char(36)
+  questionId       String   @db.Char(36)
+  knowledgePointId String   @db.Char(36)
   createdAt        DateTime @default(now())
 
   question       ExamQuestion       @relation(fields: [questionId], references: [id], onDelete: Cascade)
@@ -1157,6 +1161,7 @@ model ExamQuestionKnowledgePoint {
   @@index([knowledgePointId])
   @@map("exam_question_knowledge_point")
 }
+
 /// 组卷方式（M3-03）：MANUAL 手动选题 / RANDOM 按规则随机抽题（抽中后固化为试卷题目行）
 enum ExamPaperMode {
   MANUAL
@@ -1172,7 +1177,7 @@ enum ExamPaperStatus {
 /// 试卷（M3-03）：全厂共享配置，不参与数据范围裁剪；
 /// 总分由各题分值合计服务端计算，及格线 0 < passScore ≤ totalScore。
 model ExamPaper {
-  id String @id @default(uuid()) @db.Char(36)
+  id   String @id @default(uuid()) @db.Char(36)
   /// 试卷编号（业务唯一键，形如 P-2026-0001）
   code String @unique @db.VarChar(32)
 
@@ -1185,15 +1190,15 @@ model ExamPaper {
   mode ExamPaperMode @default(MANUAL)
 
   /// 总分（= 各题分值合计，服务端算，不接受前端传入）
-  totalScore Decimal @db.Decimal(6, 2)
+  totalScore      Decimal @db.Decimal(6, 2)
   /// 及格线（0 < passScore ≤ totalScore）
-  passScore Decimal @db.Decimal(6, 2)
+  passScore       Decimal @db.Decimal(6, 2)
   /// 考试时长（分钟）
-  durationMinutes Int @default(60)
+  durationMinutes Int     @default(60)
 
-  status ExamPaperStatus @default(DRAFT)
+  status  ExamPaperStatus @default(DRAFT)
   /// 乐观锁
-  version Int @default(1)
+  version Int             @default(1)
 
   publishedAt DateTime?
   createdBy   String?   @db.Char(36)
@@ -1207,7 +1212,9 @@ model ExamPaper {
   rules     ExamPaperRule[]
 
   /// 以本卷下发的考试任务（M3-04）
-  tasks ExamTask[]
+  tasks    ExamTask[]
+  /// 以本卷产生的作答记录（M3-05）
+  attempts ExamAttempt[]
 
   @@index([status])
   @@index([mode])
@@ -1281,7 +1288,7 @@ enum ExamTaskTargetKind {
 /// 考试任务（M3-04）：以某张已发布试卷面向一批人下发，限定作答时间窗与重考次数。
 /// 全厂共享的考试安排，数据范围由「目标部门 / 参与人」决定（见 ExamTaskService.taskWhere）。
 model ExamTask {
-  id String @id @default(uuid()) @db.Char(36)
+  id   String @id @default(uuid()) @db.Char(36)
   /// 任务编号（业务唯一键，形如 T-2026-0001）
   code String @unique @db.VarChar(32)
 
@@ -1315,8 +1322,10 @@ model ExamTask {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  targets          ExamTaskTarget[]
-  participants     ExamTaskParticipant[]
+  targets      ExamTaskTarget[]
+  participants ExamTaskParticipant[]
+  /// 本任务的作答记录（M3-05）
+  attempts     ExamAttempt[]
 
   @@index([paperId])
   @@index([status])
@@ -1360,9 +1369,9 @@ model ExamTaskParticipant {
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
 
   /// 命中来源：DEPT / POSITION / MANUAL（指定人）
-  sourceType ExamTaskTargetKind
+  sourceType     ExamTaskTargetKind
   /// 命中的目标行 id（便于追溯圈人依据）
-  sourceTargetId String? @db.Char(36)
+  sourceTargetId String?            @db.Char(36)
 
   /// 已作答次数（M3-05 起累加，上限 = 任务 maxAttempts）
   attemptCount Int @default(0)
@@ -1373,4 +1382,92 @@ model ExamTaskParticipant {
   @@index([taskId])
   @@index([employeeId])
   @@map("exam_task_participant")
+}
+
+// ===================== 作答端（M3-05） =====================
+
+/// 作答状态：IN_PROGRESS 作答中；SUBMITTED 已交卷（待 M3-06 判分）；EXPIRED 超时未交卷（答案已封存）
+enum ExamAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+/// 作答记录（M3-05）：一人一任务一次作答一行；attemptNo 区分重考，判分结果由 M3-06 回填。
+/// deadlineAt 开考时写死 = min(startedAt + 试卷时长, 任务 endAt)，后续改试卷时长不影响已开考的卷子。
+model ExamAttempt {
+  id String @id @default(uuid()) @db.Char(36)
+
+  taskId String   @db.Char(36)
+  task   ExamTask @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  /// 冗余试卷 id：试卷发布后题目固化，按卷取题并做题目快照
+  paperId String    @db.Char(36)
+  paper   ExamPaper @relation(fields: [paperId], references: [id], onDelete: Restrict)
+
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  /// 第几次作答（1..task.maxAttempts）
+  attemptNo Int
+  status    ExamAttemptStatus @default(IN_PROGRESS)
+
+  startedAt   DateTime
+  /// = min(startedAt + 试卷时长, 任务 endAt)，开考时写死
+  deadlineAt  DateTime
+  submittedAt DateTime?
+  /// 最近一次答案保存时间（断线判定用）
+  lastSavedAt DateTime?
+
+  /// 已作答题数（列表与进度条用，避免每次 count）
+  answeredCount Int @default(0)
+
+  /// M3-06 回填
+  score  Decimal? @db.Decimal(6, 2)
+  passed Boolean?
+
+  /// 设备与断线痕迹，M3-07 直接用
+  deviceInfo       String? @db.VarChar(200)
+  interruptedCount Int     @default(0)
+
+  /// 乐观锁（交卷用）
+  version Int @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  answers ExamAttemptAnswer[]
+
+  /// 防并发重复开考：同一任务同一人同一轮次只有一行
+  @@unique([taskId, employeeId, attemptNo])
+  @@index([employeeId, status])
+  @@index([taskId, status])
+  @@map("exam_attempt")
+}
+
+/// 作答明细（M3-05）：一题一行，逐题 upsert，answerJson 按题型存（TEXT + 服务端结构校验）。
+/// paperQuestionId / questionId 只存 id 不建外键：试卷重建题目时不会牵连已作答数据，取题以试卷快照为准。
+model ExamAttemptAnswer {
+  id        String      @id @default(uuid()) @db.Char(36)
+  attemptId String      @db.Char(36)
+  attempt   ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  /// 指向 ExamPaperQuestion（本卷题位）
+  paperQuestionId String @db.Char(36)
+  /// 冗余题库题目 id，M3-06 判分与 M4 知识点统计用
+  questionId      String @db.Char(36)
+
+  /// 按题型约定的 JSON 文本
+  answerJson String   @db.Text
+  /// 客户端作答时间，冲突合并按新回答时间覆盖旧答案
+  answeredAt DateTime
+  /// M3-06 回填
+  score      Decimal? @db.Decimal(6, 2)
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([attemptId, paperQuestionId])
+  @@index([attemptId])
+  @@index([questionId])
+  @@map("exam_attempt_answer")
 }

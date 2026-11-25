@@ -1256,3 +1256,214 @@ export interface ExamTaskTargetPreviewResult {
     sourceType: ExamTaskTargetType;
   }>;
 }
+// ===================== 作答端（M3-05） =====================
+
+/** 作答状态：IN_PROGRESS 作答中；SUBMITTED 已交卷（待 M3-06 判分）；EXPIRED 超时未交卷（答案已封存） */
+export type ExamAttemptStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'EXPIRED';
+
+/** 「我的考试」分组：待开始 / 进行中 / 已交卷 / 已超时 / 已结束 */
+export type ExamMyExamState = 'NOT_STARTED' | 'ONGOING' | 'SUBMITTED' | 'EXPIRED' | 'ENDED';
+
+/**
+ * 答题端题目选项：**不下发 isCorrect**。
+ * 答题端接口统一用 DTO 白名单出参，禁止直接返回题库实体。
+ */
+export interface ExamAnswerOptionItem {
+  /** 选项键 A/B/C…，提交答案时用它 */
+  key: string;
+  textZh: string;
+  textVi: string;
+  textEn?: string | null;
+  sortOrder: number;
+}
+
+/** 答题端题目快照：不含答案（fillAnswers）、不含解析、不含评分表标准 */
+export interface ExamAnswerQuestionItem {
+  /** 本卷题位 id，保存答案时作为主键 */
+  paperQuestionId: string;
+  questionId: string;
+  type: ExamQuestionType;
+  /** 本题在本卷的分值 */
+  score: number;
+  sortOrder: number;
+  stemZh: string;
+  stemVi: string;
+  stemEn?: string | null;
+  /** 选择题/判断题的实际选项（判断题两项也在这里） */
+  options: ExamAnswerOptionItem[];
+  /** 填空题空数（服务端只给数量，不给参考答案）；非填空题为 null */
+  fillCount: number | null;
+  /** 实操题：答题端只显示提示「本题由考官现场评分」，不产生答案行 */
+  practicalNotice: boolean;
+}
+
+/** 已保存的答案（续答回填用） */
+export interface ExamAttemptAnswerItem {
+  paperQuestionId: string;
+  /** 按题型约定的 JSON 文本，前端 JSON.parse 后回填控件 */
+  answerJson: string;
+  answeredAt: string;
+}
+
+/** 「我的考试」列表行 */
+export interface ExamMyExamItem {
+  taskId: string;
+  taskCode: string;
+  titleZh: string;
+  titleVi: string;
+  titleEn?: string | null;
+  paperId: string;
+  paperTitleZh: string;
+  paperTitleVi: string;
+  startAt: string;
+  endAt: string;
+  durationMinutes: number;
+  totalScore: number;
+  passScore: number;
+  maxAttempts: number;
+  /** 已用次数（参与人快照 attemptCount） */
+  attemptCount: number;
+  state: ExamMyExamState;
+  /** 进行中/最近一次的作答记录；未开考为 null */
+  attemptId: string | null;
+  attemptStatus: ExamAttemptStatus | null;
+  /** 进行中时剩余秒数（服务端算），其他状态为 0 */
+  remainingSeconds: number;
+  deadlineAt: string | null;
+}
+
+/** 「我的考试」指标卡 */
+export interface ExamMyExamSummary {
+  total: number;
+  /** 待开始（含次数未用尽的已结束任务？否：仅未开始的） */
+  notStarted: number;
+  ongoing: number;
+  submitted: number;
+  expired: number;
+}
+
+/** 开考 / 续答返回的作答现场（开考与续答共用同一结构，前端一套代码） */
+export interface ExamAttemptSession {
+  attemptId: string;
+  taskId: string;
+  taskCode: string;
+  titleZh: string;
+  titleVi: string;
+  paperId: string;
+  paperTitleZh: string;
+  paperTitleVi: string;
+  attemptNo: number;
+  status: ExamAttemptStatus;
+  startedAt: string;
+  deadlineAt: string;
+  /** 服务端当前时间，前端据此校准倒计时，不信任本地时钟 */
+  serverNow: string;
+  remainingSeconds: number;
+  totalScore: number;
+  passScore: number;
+  questionCount: number;
+  answeredCount: number;
+  questions: ExamAnswerQuestionItem[];
+  answers: ExamAttemptAnswerItem[];
+}
+
+/** 保存答案请求项（单题或批量，一次 ≤20 条） */
+export interface ExamAnswerSaveItem {
+  paperQuestionId: string;
+  answerJson: string;
+  /** 客户端作答时间（ISO），服务端只在比已存的更新时覆盖 */
+  answeredAt: string;
+}
+
+/** 保存答案结果 */
+export interface ExamAnswerSaveResult {
+  serverNow: string;
+  savedAt: string;
+  /** 本次实际落库条数（被旧时间戳跳过的行不计） */
+  savedCount: number;
+  /** 跳过条数（answeredAt 不新于已存答案） */
+  skippedCount: number;
+  answeredCount: number;
+  remainingSeconds: number;
+}
+
+/** 心跳返回：校准倒计时、刷新断线判定的 lastSavedAt */
+export interface ExamAttemptHeartbeatResult {
+  serverNow: string;
+  remainingSeconds: number;
+  status: ExamAttemptStatus;
+  answeredCount: number;
+  interruptedCount: number;
+}
+
+/** 交卷结果（M3-05 不返回分数，只回状态） */
+export interface ExamAttemptSubmitResult {
+  attemptId: string;
+  status: ExamAttemptStatus;
+  submittedAt: string;
+  answeredCount: number;
+  questionCount: number;
+  /** 始终 false：M3-05 边界不展示成绩，等 M3-06 */
+  scoreVisible: boolean;
+}
+
+/** 管理端作答进度：指标卡 */
+export interface ExamAttemptProgressSummary {
+  total: number;
+  notStarted: number;
+  inProgress: number;
+  submitted: number;
+  expired: number;
+}
+
+/** 管理端作答进度行（一参与人一行） */
+export interface ExamAttemptProgressItem {
+  employeeId: string;
+  employeeNo: string;
+  displayName: string;
+  deptName?: string | null;
+  positionName?: string | null;
+  attemptId: string | null;
+  attemptNo: number;
+  /** 参与人视角状态：未开始 / 作答中 / 已交卷 / 超时 */
+  status: 'NOT_STARTED' | ExamAttemptStatus;
+  startedAt: string | null;
+  submittedAt: string | null;
+  answeredCount: number;
+  /** M3-06 回填前为 null */
+  score: number | null;
+  passed: boolean | null;
+  remainingSeconds: number;
+  /** 该参与人还没有登录账号（提示管理员批量建号） */
+  accountMissing: boolean;
+}
+
+/** 管理端作答进度分页结果 */
+export interface ExamAttemptProgressResult {
+  summary: ExamAttemptProgressSummary;
+  items: ExamAttemptProgressItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** 批量建号结果（决策 1：为缺号参与人建账号） */
+export interface ExamAccountCreateResultItem {
+  employeeNo: string;
+  displayName: string;
+  /** 新建账号时为初始密码；已有账号为 null（不重置） */
+  initPassword: string | null;
+  created: boolean;
+}
+
+/** 批量建号汇总 */
+export interface ExamAccountCreateResult {
+  taskId: string;
+  /** 本次参与人总数 */
+  totalParticipants: number;
+  createdCount: number;
+  skippedCount: number;
+  /** 无员工档案等异常，未能建号 */
+  failedCount: number;
+  items: ExamAccountCreateResultItem[];
+}

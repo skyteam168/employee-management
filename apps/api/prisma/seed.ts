@@ -66,22 +66,22 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'WORKSHOP_MANAGER', nameZh: '车间经理', nameVi: 'Quản đốc xưởng', nameEn: 'Workshop Manager',
-    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'employee:certificate:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:result:read', 'analytics:employee:read', 'system:dept:read'],
+    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'employee:certificate:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:employee:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'WS01' }, { type: ScopeType.DEPT, code: 'WS02' }],
   },
   {
     code: 'DEPT_SUPERVISOR', nameZh: '部门主管', nameVi: 'Trưởng bộ phận', nameEn: 'Dept. Supervisor',
-    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:result:read', 'system:dept:read'],
+    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'DP0101' }],
   },
   {
     code: 'TEAM_LEADER', nameZh: '班组长', nameVi: 'Tổ trưởng', nameEn: 'Team Leader',
-    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:result:read', 'election:vote:cast'],
+    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'election:vote:cast'],
     scopes: [{ type: ScopeType.DEPT, code: 'TM010101' }],
   },
   {
     code: 'EXAMINER', nameZh: '考官', nameVi: 'Giám khảo', nameEn: 'Examiner',
-    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:grade', 'exam:result:read', 'employee:profile:read'],
+    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:read', 'exam:attempt:grade', 'exam:result:read', 'employee:profile:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'F01' }],
   },
   {
@@ -270,6 +270,44 @@ async function main() {
       if (role) await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
     }
     console.log(`  ${u.username} -> ${u.roles.join(',')}`);
+  }
+
+  console.log('--- 6/7 workers (M3-05 参与人账号) ---');
+  // 决策 1：为考试参与人中无账号的人建号；用户名 = 工号，角色 EMPLOYEE，首次登录强制改密。
+  // 只对「不存在」的账号建号，已存在的一律不动（不重置密码、不改角色），保证 seed 可重复执行。
+  const WORKER_INIT_PASSWORD = 'Init@2026';
+  const WORKER_ACCOUNT_SEEDS: { employeeNo: string; displayName: string }[] = [
+    { employeeNo: 'NV0002', displayName: '员工 陈氏平' },
+    { employeeNo: 'NV0003', displayName: '员工 黎文强' },
+    { employeeNo: 'NV0004', displayName: '员工 范氏容' },
+    { employeeNo: 'NV0008', displayName: '员工 武氏梅' },
+  ];
+  const employeeRole = await prisma.role.findUnique({ where: { code: 'EMPLOYEE' } });
+  for (const w of WORKER_ACCOUNT_SEEDS) {
+    const existed = await prisma.user.findUnique({ where: { username: w.employeeNo } });
+    if (existed) {
+      console.log(`  ${w.employeeNo}: 已存在，跳过`);
+      continue;
+    }
+    const employee = await prisma.employee.findUnique({ where: { employeeNo: w.employeeNo } });
+    if (!employee) {
+      console.log(`  ${w.employeeNo}: 无员工档案，跳过`);
+      continue;
+    }
+    const created = await prisma.user.create({
+      data: {
+        id: randomUUID(),
+        username: w.employeeNo,
+        password: await bcrypt.hash(WORKER_INIT_PASSWORD, 10),
+        displayName: employee.nameZh ?? w.displayName,
+        employeeId: employee.id,
+        mustChangePassword: true,
+      },
+    });
+    if (employeeRole) {
+      await prisma.userRole.create({ data: { userId: created.id, roleId: employeeRole.id } });
+    }
+    console.log(`  ${w.employeeNo} -> EMPLOYEE (新建，首次登录强制改密)`);
   }
 
   console.log('--- 7/7 dicts & skills ---');

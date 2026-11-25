@@ -79,6 +79,16 @@ export const ERRORS = {
   EXAM_TASK_TARGET_INVALID: { code: 4030, httpStatus: 400, messageZh: '下发目标不合法（目标类型与部门/岗位/人员不匹配、重复或已停用）', messageVi: 'Đối tượng giao không hợp lệ (loại đối tượng không khớp, trùng hoặc đã ngừng dùng)', messageEn: 'Assignment target is invalid (type mismatch, duplicate or disabled)' },
   EXAM_TASK_ATTEMPT_LIMIT: { code: 4031, httpStatus: 400, messageZh: '作答次数上限须为 1–10 的整数', messageVi: 'Số lần làm bài tối đa phải là số nguyên 1–10', messageEn: 'Attempt limit must be an integer between 1 and 10' },
 
+  // 作答端（M3-05）：4032 空号，「作答记录不存在」沿用 4007 EXAM_ATTEMPT_NOT_FOUND
+  EXAM_ATTEMPT_TASK_NOT_OPEN: { code: 4033, httpStatus: 409, messageZh: '考试未开始或已结束', messageVi: 'Kỳ thi chưa bắt đầu hoặc đã kết thúc', messageEn: 'Exam is not open' },
+  EXAM_ATTEMPT_NOT_PARTICIPANT: { code: 4034, httpStatus: 403, messageZh: '你不在本场考试的参与人名单内', messageVi: 'Bạn không có trong danh sách tham gia kỳ thi này', messageEn: 'You are not a participant of this exam' },
+  EXAM_ATTEMPT_STATUS_INVALID: { code: 4035, httpStatus: 409, messageZh: '当前作答状态不允许该操作（已交卷或已超时）', messageVi: 'Trạng thái bài làm không cho phép thao tác này (đã nộp hoặc đã quá hạn)', messageEn: 'Operation not allowed in the current attempt status' },
+  EXAM_ATTEMPT_LIMIT_REACHED: { code: 4036, httpStatus: 409, messageZh: '作答次数已用尽', messageVi: 'Đã hết số lần làm bài', messageEn: 'Attempt limit reached' },
+  EXAM_ATTEMPT_FORBIDDEN: { code: 4037, httpStatus: 403, messageZh: '不能操作他人的作答记录', messageVi: 'Không thể thao tác bài làm của người khác', messageEn: 'Cannot access another employee’s attempt' },
+  EXAM_ATTEMPT_ANSWER_INVALID: { code: 4038, httpStatus: 400, messageZh: '答案不合法（格式错误、题目不属于本卷或已超时）', messageVi: 'Câu trả lời không hợp lệ (sai định dạng, không thuộc đề thi hoặc đã quá hạn)', messageEn: 'Answer is invalid (bad format, wrong paper or expired)' },
+  EXAM_ATTEMPT_NO_EMPLOYEE: { code: 4039, httpStatus: 403, messageZh: '当前账号未绑定员工档案，无法参加考试', messageVi: 'Tài khoản chưa liên kết hồ sơ nhân viên, không thể tham gia thi', messageEn: 'Account is not linked to an employee profile' },
+  EXAM_ACCOUNT_INIT_PASSWORD_INVALID: { code: 4040, httpStatus: 400, messageZh: '批量建号的初始密码规则不合法（须 6–32 位）', messageVi: 'Quy tắc mật khẩu ban đầu không hợp lệ (6–32 ký tự)', messageEn: 'Initial password rule is invalid (6–32 characters)' },
+
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },
   ELECT_NOT_ELIGIBLE: { code: 5002, httpStatus: 400, messageZh: '不满足参选资格', messageVi: 'Không đủ điều kiện ứng cử', messageEn: 'Not eligible' },

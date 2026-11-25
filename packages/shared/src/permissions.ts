@@ -81,6 +81,7 @@ const ROWS: Row[] = [
   ['exam:paper:publish', '发布试卷', 'Phát hành đề', 'Publish paper', 'BUTTON', 412, 'exam:paper:read'],
   ['exam:task:read', '考试任务查看', 'Xem kỳ thi', 'View exam tasks', 'MENU', 420, undefined, '/exam/tasks', 'calendar'],
   ['exam:task:manage', '下发/取消考试', 'Giao/ Hủy kỳ thi', 'Manage exam tasks', 'BUTTON', 421, 'exam:task:read'],
+  ['exam:attempt:read', '作答进度查看', 'Xem tiến độ làm bài', 'View attempt progress', 'BUTTON', 422, 'exam:task:read'],
   ['exam:attempt:grade', '阅卷评分', 'Chấm bài', 'Grade attempts', 'BUTTON', 430, 'exam:task:read'],
   ['exam:result:read', '考试成绩查看', 'Xem kết quả thi', 'View exam results', 'MENU', 440, undefined, '/exam/results', 'chart'],
   ['exam:result:export', '导出成绩', 'Xuất kết quả', 'Export results', 'BUTTON', 441, 'exam:result:read'],
