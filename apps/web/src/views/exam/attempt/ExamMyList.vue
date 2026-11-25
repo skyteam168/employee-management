@@ -231,6 +231,24 @@ onMounted(load);
             <span>{{ t('examAttempt.mine.col.score') }}</span>
             <span>{{ t('examAttempt.mine.scoreLine', { total: item.totalScore, pass: item.passScore }) }}</span>
           </div>
+          <div v-if="item.gradeVisible" class="mine-card__row is-score">
+            <span>{{ t('examAttempt.mine.myScore') }}</span>
+            <span>
+              <b>{{ item.score }}</b> / {{ item.totalScore }}
+              <el-tag
+                v-if="item.passed !== null && item.passed !== undefined"
+                size="small"
+                :type="item.passed ? 'success' : 'danger'"
+                class="mine-card__result-tag"
+              >
+                {{ item.passed ? t('examAttempt.mine.result.pass') : t('examAttempt.mine.result.fail') }}
+              </el-tag>
+            </span>
+          </div>
+          <div v-else-if="item.state === 'SUBMITTED' || item.state === 'EXPIRED'" class="mine-card__row">
+            <span>{{ t('examAttempt.mine.myScore') }}</span>
+            <span class="mine-card__muted">{{ t('examAttempt.mine.gradingPending') }}</span>
+          </div>
           <div v-if="item.state === 'ONGOING'" class="mine-card__row is-highlight">
             <span>{{ t('examAttempt.mine.col.remaining') }}</span>
             <span>{{ t('examAttempt.mine.remainingValue', { minutes: Math.ceil(item.remainingSeconds / 60) }) }}</span>
@@ -398,6 +416,19 @@ onMounted(load);
 .mine-card__row.is-highlight span:last-child {
   color: var(--el-color-danger);
   font-weight: 600;
+}
+
+.mine-card__row.is-score span:last-child {
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.mine-card__result-tag {
+  margin-left: 6px;
+}
+
+.mine-card__muted {
+  color: var(--el-text-color-placeholder);
 }
 
 @media (max-width: 768px) {

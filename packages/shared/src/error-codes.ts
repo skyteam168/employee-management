@@ -88,6 +88,11 @@ export const ERRORS = {
   EXAM_ATTEMPT_ANSWER_INVALID: { code: 4038, httpStatus: 400, messageZh: '答案不合法（格式错误、题目不属于本卷或已超时）', messageVi: 'Câu trả lời không hợp lệ (sai định dạng, không thuộc đề thi hoặc đã quá hạn)', messageEn: 'Answer is invalid (bad format, wrong paper or expired)' },
   EXAM_ATTEMPT_NO_EMPLOYEE: { code: 4039, httpStatus: 403, messageZh: '当前账号未绑定员工档案，无法参加考试', messageVi: 'Tài khoản chưa liên kết hồ sơ nhân viên, không thể tham gia thi', messageEn: 'Account is not linked to an employee profile' },
   EXAM_ACCOUNT_INIT_PASSWORD_INVALID: { code: 4040, httpStatus: 400, messageZh: '批量建号的初始密码规则不合法（须 6–32 位）', messageVi: 'Quy tắc mật khẩu ban đầu không hợp lệ (6–32 ký tự)', messageEn: 'Initial password rule is invalid (6–32 characters)' },
+  EXAM_GRADING_ATTEMPT_INVALID: { code: 4041, httpStatus: 409, messageZh: '该作答尚未交卷或已超时，暂不能阅卷', messageVi: 'Bài làm chưa nộp hoặc đã quá hạn, chưa thể chấm', messageEn: 'Attempt is not submitted yet; grading is unavailable' },
+  EXAM_GRADING_SCORE_INVALID: { code: 4042, httpStatus: 400, messageZh: '评分不合法（每题得分须在 0 与本题分值之间，评语不超过 500 字）', messageVi: 'Điểm không hợp lệ (trong khoảng 0 đến điểm của câu, nhận xét ≤ 500 ký tự)', messageEn: 'Score is invalid (0..question score, comment ≤ 500 chars)' },
+  EXAM_GRADING_QUESTION_MISMATCH: { code: 4043, httpStatus: 400, messageZh: '题目不属于本次作答的试卷', messageVi: 'Câu hỏi không thuộc đề của bài làm này', messageEn: 'Question does not belong to this attempt' },
+  EXAM_GRADING_INCOMPLETE: { code: 4044, httpStatus: 409, messageZh: '仍有主观题未评分，判分完成后才能发布成绩', messageVi: 'Còn câu tự luận chưa chấm, phải chấm xong mới phát hành điểm', messageEn: 'Manual grading is incomplete; publish is not allowed yet' },
+  EXAM_GRADING_PUBLISHED: { code: 4045, httpStatus: 409, messageZh: '成绩已发布，不可再修改评分', messageVi: 'Điểm đã phát hành, không thể sửa điểm', messageEn: 'Result already published; grading is locked' },
 
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },

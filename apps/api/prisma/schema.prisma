@@ -1393,6 +1393,12 @@ enum ExamAttemptStatus {
   EXPIRED
 }
 
+/// 判分状态（M3-06）：PENDING 待判分（含主观题未评完）；GRADED 判分完成（是否已发布看 publishedAt）
+enum ExamAttemptGradingStatus {
+  PENDING
+  GRADED
+}
+
 /// 作答记录（M3-05）：一人一任务一次作答一行；attemptNo 区分重考，判分结果由 M3-06 回填。
 /// deadlineAt 开考时写死 = min(startedAt + 试卷时长, 任务 endAt)，后续改试卷时长不影响已开考的卷子。
 model ExamAttempt {
@@ -1422,9 +1428,17 @@ model ExamAttempt {
   /// 已作答题数（列表与进度条用，避免每次 count）
   answeredCount Int @default(0)
 
-  /// M3-06 回填
+  /// M3-06 判分：客观题自动分 + 主观题人工分合计；passed = score ≥ 试卷及格线
   score  Decimal? @db.Decimal(6, 2)
   passed Boolean?
+  /// 判分状态与客观题小计（M3-06）
+  gradingStatus  ExamAttemptGradingStatus @default(PENDING)
+  objectiveScore Decimal?                @db.Decimal(6, 2)
+  gradedAt       DateTime?
+  gradedBy       String?                 @db.Char(36)
+  /// 成绩发布（M3-06）：非空即员工端可见分数，发布后不可撤回
+  publishedAt DateTime?
+  publishedBy String?   @db.Char(36)
 
   /// 设备与断线痕迹，M3-07 直接用
   deviceInfo       String? @db.VarChar(200)
@@ -1461,8 +1475,14 @@ model ExamAttemptAnswer {
   answerJson String   @db.Text
   /// 客户端作答时间，冲突合并按新回答时间覆盖旧答案
   answeredAt DateTime
-  /// M3-06 回填
+  /// M3-06 回填：本题得分（客观题自动 / 主观题人工）
   score      Decimal? @db.Decimal(6, 2)
+  /// 自动判分标记：重算只覆盖 autoGraded=true 的行，人工分不覆盖
+  autoGraded Boolean  @default(false)
+  gradedAt   DateTime?
+  gradedBy   String?  @db.Char(36)
+  /// 人工评分评语（≤ 500 字）
+  comment    String?  @db.VarChar(500)
 
   updatedAt DateTime @updatedAt
 

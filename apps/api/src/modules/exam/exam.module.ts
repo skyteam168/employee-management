@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { DataScopeService } from '../../core/data-scope/data-scope.service';
 import { ExamAttemptRepository } from './exam-attempt.repository';
 import { ExamAttemptService } from './exam-attempt.service';
+import { ExamGradingRepository } from './exam-grading.repository';
+import { ExamGradingService } from './exam-grading.service';
 import { ExamKnowledgePointRepository } from './exam-knowledge-point.repository';
 import { ExamKnowledgePointService } from './exam-knowledge-point.service';
 import { ExamPaperRepository } from './exam-paper.repository';
@@ -28,6 +30,8 @@ import { ExamTaskService } from './exam-task.service';
     ExamTaskService,
     ExamAttemptRepository,
     ExamAttemptService,
+    ExamGradingRepository,
+    ExamGradingService,
   ],
   exports: [
     ExamQuestionService,
@@ -39,6 +43,8 @@ import { ExamTaskService } from './exam-task.service';
     ExamTaskRepository,
     ExamAttemptService,
     ExamAttemptRepository,
+    ExamGradingService,
+    ExamGradingRepository,
   ],
 })
 export class ExamModule {}

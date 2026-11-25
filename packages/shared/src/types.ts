@@ -1332,6 +1332,14 @@ export interface ExamMyExamItem {
   /** 进行中时剩余秒数（服务端算），其他状态为 0 */
   remainingSeconds: number;
   deadlineAt: string | null;
+  /** 判分状态（M3-06）；未开考为 null */
+  gradingStatus?: ExamAttemptGradingStatus | null;
+  /** 成绩：仅成绩发布后下发，否则 null（员工端不提前看到分数） */
+  score?: number | null;
+  passed?: boolean | null;
+  /** 成绩是否可见（= 已发布） */
+  gradeVisible?: boolean;
+  publishedAt?: string | null;
 }
 
 /** 「我的考试」指标卡 */
@@ -1468,4 +1476,158 @@ export interface ExamAccountCreateResult {
   /** 无员工档案等异常，未能建号 */
   failedCount: number;
   items: ExamAccountCreateResultItem[];
+}
+
+// ===================== 判分与成绩发布（M3-06） =====================
+
+/** 判分状态：PENDING 待判分（含主观题未评完）；GRADED 判分完成（是否已发布看 publishedAt） */
+export type ExamAttemptGradingStatus = 'PENDING' | 'GRADED';
+
+/** 阅卷列表筛选：PENDING 待判分 / GRADED 判分完成待发布 / PUBLISHED 已发布 */
+export type ExamGradingStatusFilter = 'PENDING' | 'GRADED' | 'PUBLISHED';
+
+/** 阅卷指标卡（与列表同一数据范围口径） */
+export interface ExamGradingSummary {
+  /** 应阅卷份数（已交卷 + 已超时） */
+  submittedCount: number;
+  /** 待判分（含主观题待评） */
+  pendingCount: number;
+  /** 判分完成待发布 */
+  gradedCount: number;
+  /** 已发布 */
+  publishedCount: number;
+  /** 平均分（已判分 + 已发布的作答） */
+  avgScore: number;
+  /** 及格率（%，已判分 + 已发布的作答） */
+  passRate: number;
+  /** 作答中（不参与阅卷，仅提示） */
+  inProgressCount: number;
+}
+
+/** 阅卷列表行（按人取最新一次作答） */
+export interface ExamGradingListItem {
+  attemptId: string;
+  taskId: string;
+  taskCode: string;
+  taskTitleZh: string;
+  taskTitleVi: string;
+  employeeId: string;
+  employeeNo: string;
+  employeeName: string;
+  deptName?: string | null;
+  positionName?: string | null;
+  attemptNo: number;
+  status: ExamAttemptStatus;
+  submittedAt: string | null;
+  answeredCount: number;
+  questionCount: number;
+  /** 客观题自动分小计 */
+  objectiveScore: number | null;
+  /** 待人工评分题数（主观题 / 实操题） */
+  pendingManualCount: number;
+  gradingStatus: ExamAttemptGradingStatus;
+  score: number | null;
+  passed: boolean | null;
+  totalScore: number;
+  passScore: number;
+  gradedAt: string | null;
+  publishedAt: string | null;
+}
+
+/** 阅卷详情题目项：含学员作答、标准答案与评分表（仅 `exam:attempt:grade` 可见） */
+export interface ExamGradingQuestionItem {
+  paperQuestionId: string;
+  questionId: string;
+  type: ExamQuestionType;
+  sortOrder: number;
+  /** 本题在本卷的分值 */
+  score: number;
+  contentZh: string;
+  contentVi: string;
+  contentEn?: string | null;
+  options: {
+    key: string;
+    textZh: string;
+    textVi: string;
+    textEn?: string | null;
+    correct: boolean;
+  }[];
+  /** 学员作答（解析后的结构）；未作答为 null */
+  answer: { keys?: string[]; fills?: string[]; text?: string } | null;
+  answeredAt: string | null;
+  /** 标准答案：选项题 keys、填空题 fills（多解用 | 分隔原样给出）、简答参考 text */
+  standardAnswer: { keys?: string[]; fills?: string[]; text?: string | null };
+  analysisZh?: string | null;
+  analysisVi?: string | null;
+  /** 实操评分表（分项与满分）；其他题型为空数组 */
+  rubric: { nameZh: string; nameVi: string; maxScore: number; sortOrder: number }[];
+  gotScore: number | null;
+  autoGraded: boolean;
+  comment: string | null;
+  gradedByName: string | null;
+  gradedAt: string | null;
+}
+
+/** 阅卷详情（单份作答） */
+export interface ExamGradingDetail {
+  attemptId: string;
+  taskId: string;
+  taskCode: string;
+  taskTitleZh: string;
+  taskTitleVi: string;
+  employeeNo: string;
+  employeeName: string;
+  deptName?: string | null;
+  positionName?: string | null;
+  attemptNo: number;
+  status: ExamAttemptStatus;
+  startedAt: string;
+  submittedAt: string | null;
+  answeredCount: number;
+  questionCount: number;
+  objectiveScore: number | null;
+  score: number | null;
+  totalScore: number;
+  passScore: number;
+  passed: boolean | null;
+  gradingStatus: ExamAttemptGradingStatus;
+  gradedAt: string | null;
+  gradedByName: string | null;
+  publishedAt: string | null;
+  /** 仍待人工评分的题数 */
+  pendingManualCount: number;
+  questions: ExamGradingQuestionItem[];
+}
+
+/** 人工评分项：按题位给分与评语 */
+export interface ExamGradingScoreItem {
+  paperQuestionId: string;
+  /** 0 ≤ score ≤ 本题分值，两位小数 */
+  score: number;
+  comment?: string | null;
+}
+
+/** 人工评分保存结果 */
+export interface ExamGradingSaveResult {
+  attemptId: string;
+  gradingStatus: ExamAttemptGradingStatus;
+  score: number | null;
+  passed: boolean | null;
+  /** 保存后仍待评的题数 */
+  pendingManualCount: number;
+  /** 本次保存后是否已完成全部判分 */
+  graded: boolean;
+}
+
+/** 成绩发布结果 */
+export interface ExamGradingPublishResult {
+  published: number;
+  /** 未达判分完成而跳过的份数 */
+  skipped: number;
+}
+
+/** 批量发布入参：taskId（按任务发布）与 attemptIds（勾选发布）二选一 */
+export interface ExamGradingPublishPayload {
+  taskId?: string;
+  attemptIds?: string[];
 }

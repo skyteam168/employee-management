@@ -82,9 +82,11 @@ const ROWS: Row[] = [
   ['exam:task:read', '考试任务查看', 'Xem kỳ thi', 'View exam tasks', 'MENU', 420, undefined, '/exam/tasks', 'calendar'],
   ['exam:task:manage', '下发/取消考试', 'Giao/ Hủy kỳ thi', 'Manage exam tasks', 'BUTTON', 421, 'exam:task:read'],
   ['exam:attempt:read', '作答进度查看', 'Xem tiến độ làm bài', 'View attempt progress', 'BUTTON', 422, 'exam:task:read'],
-  ['exam:attempt:grade', '阅卷评分', 'Chấm bài', 'Grade attempts', 'BUTTON', 430, 'exam:task:read'],
+  ['exam:attempt:grade', '阅卷评分', 'Chấm bài', 'Grade attempts', 'BUTTON', 430, 'exam:grading'],
+  ['exam:grading', '阅卷与成绩', 'Chấm bài và điểm', 'Grading & results', 'MENU', 425, undefined, '/exam/grading', 'file'],
   ['exam:result:read', '考试成绩查看', 'Xem kết quả thi', 'View exam results', 'MENU', 440, undefined, '/exam/results', 'chart'],
   ['exam:result:export', '导出成绩', 'Xuất kết quả', 'Export results', 'BUTTON', 441, 'exam:result:read'],
+  ['exam:result:publish', '成绩发布', 'Phát hành điểm', 'Publish results', 'BUTTON', 442, 'exam:grading'],
 
   // ===== 班组长评选 =====
   ['election:plan:read', '评选方案查看', 'Xem kế hoạch bầu chọn', 'View elections', 'MENU', 500, undefined, '/elections', 'users'],

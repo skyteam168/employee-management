@@ -19,6 +19,7 @@ import talkMessages from './talk';
 import appraisalMessages from './appraisal';
 import examMessages from './exam';
 import examAttemptMessages from './examAttempt';
+import examGradingMessages from './examGrading';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -58,6 +59,7 @@ export const i18n = createI18n({
       ...appraisalMessages['zh-CN'],
       ...examMessages['zh-CN'],
       ...examAttemptMessages['zh-CN'],
+      ...examGradingMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -73,6 +75,7 @@ export const i18n = createI18n({
       ...appraisalMessages['vi-VN'],
       ...examMessages['vi-VN'],
       ...examAttemptMessages['vi-VN'],
+      ...examGradingMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -88,6 +91,7 @@ export const i18n = createI18n({
       ...appraisalMessages['en-US'],
       ...examMessages['en-US'],
       ...examAttemptMessages['en-US'],
+      ...examGradingMessages['en-US'],
     },
   },
 });

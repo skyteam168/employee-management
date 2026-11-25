@@ -24,6 +24,7 @@ import { ExamQuestionController } from './exam-question.controller';
 import { ExamPaperController } from './exam-paper.controller';
 import { ExamTaskController } from './exam-task.controller';
 import { ExamAttemptController } from './exam-attempt.controller';
+import { ExamGradingController } from './exam-grading.controller';
 import { ExamKnowledgePointController } from './exam-knowledge-point.controller';
 import {
   EmployeeProfileController,
@@ -85,6 +86,7 @@ import { UserController } from './user.controller';
     ExamPaperController,
     ExamTaskController,
     ExamAttemptController,
+    ExamGradingController,
     ExamKnowledgePointController,
     AuditLogController,
     MetaController,

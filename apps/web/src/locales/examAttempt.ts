@@ -30,6 +30,9 @@ const examAttemptMessages = {
         minutes: '{minutes} 分钟',
         scoreLine: '满分 {total} / 及格 {pass}',
         remainingValue: '还剩 {minutes} 分钟',
+        myScore: '我的成绩',
+        gradingPending: '阅卷中，成绩待发布',
+        result: { pass: '及格', fail: '不及格' },
       },
       session: {
         title: '作答',
@@ -128,6 +131,9 @@ const examAttemptMessages = {
         minutes: '{minutes} phút',
         scoreLine: 'Tối đa {total} / đạt {pass}',
         remainingValue: 'Còn {minutes} phút',
+        myScore: 'Điểm của tôi',
+        gradingPending: 'Đang chấm, chờ phát hành điểm',
+        result: { pass: 'Đạt', fail: 'Không đạt' },
       },
       session: {
         title: 'Làm bài',
@@ -226,6 +232,9 @@ const examAttemptMessages = {
         minutes: '{minutes} min',
         scoreLine: 'Total {total} / pass {pass}',
         remainingValue: '{minutes} min left',
+        myScore: 'My score',
+        gradingPending: 'Grading in progress, results not published',
+        result: { pass: 'Pass', fail: 'Fail' },
       },
       session: {
         title: 'Exam session',

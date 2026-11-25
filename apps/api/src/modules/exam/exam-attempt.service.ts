@@ -29,6 +29,7 @@ import {
   type PaperQuestionRow,
 } from './exam-attempt.repository';
 import { ExamTaskRepository } from './exam-task.repository';
+import { ExamGradingService } from './exam-grading.service';
 
 const DEFAULT_PAGE_SIZE = 20;
 /** 心跳间隔超过 90s 视为断线一次（M3-07 防作弊取用） */
@@ -143,6 +144,7 @@ export class ExamAttemptService {
   constructor(
     private readonly repo: ExamAttemptRepository,
     private readonly taskRepo: ExamTaskRepository,
+    private readonly grading: ExamGradingService,
   ) {}
 
   // ===================== 答题端 =====================
@@ -197,6 +199,12 @@ export class ExamAttemptService {
         remainingSeconds:
           attempt?.status === 'IN_PROGRESS' ? remainingSecondsOf(attempt.deadlineAt, now) : 0,
         deadlineAt: iso(attempt?.deadlineAt ?? null),
+        gradingStatus: attempt?.gradingStatus ?? null,
+        // 成绩仅发布后下发，避免员工提前看到分数
+        score: attempt?.publishedAt ? Number(attempt.score ?? 0) : null,
+        passed: attempt?.publishedAt ? (attempt.passed ?? null) : null,
+        gradeVisible: Boolean(attempt?.publishedAt),
+        publishedAt: iso(attempt?.publishedAt ?? null),
       };
     });
   }
@@ -299,6 +307,9 @@ export class ExamAttemptService {
     if (attempt.status === 'IN_PROGRESS') {
       await this.repo.markSubmitted(attempt.id, now);
     }
+
+    // 交卷即自动判客观题（M3-06）；主观题留待阅卷，判分异常不回滚已交卷状态
+    await this.grading.gradeOnSubmit(attempt.id).catch(() => undefined);
 
     const current = (await this.repo.findOwned(attempt.id, attempt.employeeId)) ?? attempt;
     const questionCount = (await this.repo.questions(current.paperId)).length;

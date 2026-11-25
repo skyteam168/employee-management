@@ -81,7 +81,7 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'EXAMINER', nameZh: '考官', nameVi: 'Giám khảo', nameEn: 'Examiner',
-    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:read', 'exam:attempt:grade', 'exam:result:read', 'employee:profile:read'],
+    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:read', 'exam:attempt:grade', 'exam:grading', 'exam:result:read', 'exam:result:publish', 'employee:profile:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'F01' }],
   },
   {

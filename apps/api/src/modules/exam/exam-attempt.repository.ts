@@ -386,6 +386,11 @@ export class ExamAttemptRepository {
         submittedAt: true,
         deadlineAt: true,
         answeredCount: true,
+        // M3-06 判分与成绩发布（员工端仅发布后可见分数）
+        gradingStatus: true,
+        score: true,
+        passed: true,
+        publishedAt: true,
       },
       orderBy: [{ taskId: 'asc' }, { attemptNo: 'desc' }],
     });
