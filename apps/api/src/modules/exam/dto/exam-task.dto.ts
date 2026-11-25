@@ -10,6 +10,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsBoolean,
   Matches,
   Max,
   MaxLength,
@@ -115,6 +116,19 @@ export class CreateExamTaskDto {
   @Min(1, { message: '作答次数上限至少 1' })
   @Max(10, { message: '作答次数上限最多 10' })
   maxAttempts!: number;
+
+  @ApiPropertyOptional({ description: 'M3-07 防作弊：是否打乱题目顺序（默认开）', default: true })
+  @IsOptional()
+  @IsBoolean({ message: '题目乱序开关须为布尔值' })
+  shuffleQuestions?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'M3-07 防作弊：是否打乱选项顺序（仅单选 / 多选，默认开）',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean({ message: '选项乱序开关须为布尔值' })
+  shuffleOptions?: boolean;
 
   @ApiProperty({ description: '下发目标列表', type: [ExamTaskTargetDto] })
   @IsArray()

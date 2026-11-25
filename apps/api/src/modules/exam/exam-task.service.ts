@@ -472,6 +472,8 @@ export class ExamTaskService {
       startAt: new Date(dto.startAt),
       endAt: new Date(dto.endAt),
       maxAttempts: dto.maxAttempts,
+      shuffleQuestions: dto.shuffleQuestions ?? true,
+      shuffleOptions: dto.shuffleOptions ?? true,
     };
   }
 
@@ -502,6 +504,8 @@ export class ExamTaskService {
       startAt: row.startAt.toISOString(),
       endAt: row.endAt.toISOString(),
       maxAttempts: row.maxAttempts,
+      shuffleQuestions: row.shuffleQuestions,
+      shuffleOptions: row.shuffleOptions,
       retakeCount: Math.max(0, row.maxAttempts - 1),
       status: row.status,
       windowState: windowStateOf(row.startAt, row.endAt, now),

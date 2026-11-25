@@ -97,6 +97,14 @@
           </el-col>
         </el-row>
 
+        <el-form-item :label="t('exam.task.form.antiCheat')">
+          <div class="anti-cheat">
+            <el-switch v-model="form.shuffleQuestions" :active-text="t('exam.task.form.shuffleQuestions')" />
+            <el-switch v-model="form.shuffleOptions" :active-text="t('exam.task.form.shuffleOptions')" />
+          </div>
+          <div class="field-hint">{{ t('exam.task.form.antiCheatHint') }}</div>
+        </el-form-item>
+
         <el-form-item :label="t('exam.task.form.remark')">
           <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />
         </el-form-item>
@@ -264,6 +272,8 @@ const form = reactive({
   titleEn: '',
   windowRange: null as [Date, Date] | null,
   maxAttempts: 1,
+  shuffleQuestions: true,
+  shuffleOptions: true,
   remark: '',
   targets: [] as ExamTaskTargetPayload[],
 });
@@ -324,6 +334,8 @@ async function loadTask(id: string): Promise<void> {
   form.titleEn = detail.titleEn ?? '';
   form.windowRange = [new Date(detail.startAt), new Date(detail.endAt)];
   form.maxAttempts = detail.maxAttempts;
+  form.shuffleQuestions = detail.shuffleQuestions;
+  form.shuffleOptions = detail.shuffleOptions;
   form.remark = detail.remark ?? '';
   form.targets = detail.targets.map((target) => ({
     targetType: target.targetType,
@@ -374,6 +386,8 @@ watch(
       titleEn: '',
       windowRange: null,
       maxAttempts: 1,
+      shuffleQuestions: true,
+      shuffleOptions: true,
       remark: '',
       targets: [],
     });
@@ -485,6 +499,8 @@ async function submit(publish: boolean): Promise<void> {
     startAt: form.windowRange[0].toISOString(),
     endAt: form.windowRange[1].toISOString(),
     maxAttempts: form.maxAttempts,
+    shuffleQuestions: form.shuffleQuestions,
+    shuffleOptions: form.shuffleOptions,
     targets: form.targets,
   };
   saving.value = true;
@@ -511,6 +527,12 @@ async function submit(publish: boolean): Promise<void> {
 .task-form {
   padding: 4px 8px 8px;
 }
+.anti-cheat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
 .field-hint {
   margin-top: 4px;
   color: var(--el-text-color-secondary);

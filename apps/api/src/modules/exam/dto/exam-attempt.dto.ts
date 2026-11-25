@@ -115,4 +115,32 @@ export class ExamAttemptProgressQueryDto {
   @Min(1)
   @Max(100)
   pageSize?: number;
+}/** 防作弊事件类型（M3-07，与 Prisma 枚举 ExamAttemptEventKind 一致） */
+export const ATTEMPT_EVENT_KINDS = ['VISIBILITY_HIDDEN', 'WINDOW_BLUR'] as const;
+
+/** 单条切屏事件：客户端只给类型与离开时长，时间由服务端落库 */
+export class AttemptEventItemDto {
+  @ApiProperty({
+    description: '事件类型：VISIBILITY_HIDDEN 页面隐藏（切标签/切后台）/ WINDOW_BLUR 窗口失焦',
+    enum: ATTEMPT_EVENT_KINDS,
+  })
+  @IsIn(ATTEMPT_EVENT_KINDS, { message: '切屏事件类型不合法' })
+  kind!: (typeof ATTEMPT_EVENT_KINDS)[number];
+
+  @ApiPropertyOptional({ description: '本次离开页面时长（秒，0–7200）', minimum: 0, maximum: 7200 })
+  @IsOptional()
+  @IsInt({ message: '离开时长必须是整数秒' })
+  @Min(0, { message: '离开时长不能为负' })
+  @Max(7200, { message: '离开时长超过上限' })
+  durationSeconds?: number;
+}
+
+export class ReportAttemptEventsDto {
+  @ApiProperty({ description: '切屏事件（1–20 条）', type: [AttemptEventItemDto] })
+  @IsArray({ message: '切屏事件必须是数组' })
+  @ArrayMinSize(1, { message: '至少上报 1 条切屏事件' })
+  @ArrayMaxSize(20, { message: '单次最多上报 20 条切屏事件' })
+  @ValidateNested({ each: true })
+  @Type(() => AttemptEventItemDto)
+  items!: AttemptEventItemDto[];
 }

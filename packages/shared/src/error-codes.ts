@@ -93,6 +93,7 @@ export const ERRORS = {
   EXAM_GRADING_QUESTION_MISMATCH: { code: 4043, httpStatus: 400, messageZh: '题目不属于本次作答的试卷', messageVi: 'Câu hỏi không thuộc đề của bài làm này', messageEn: 'Question does not belong to this attempt' },
   EXAM_GRADING_INCOMPLETE: { code: 4044, httpStatus: 409, messageZh: '仍有主观题未评分，判分完成后才能发布成绩', messageVi: 'Còn câu tự luận chưa chấm, phải chấm xong mới phát hành điểm', messageEn: 'Manual grading is incomplete; publish is not allowed yet' },
   EXAM_GRADING_PUBLISHED: { code: 4045, httpStatus: 409, messageZh: '成绩已发布，不可再修改评分', messageVi: 'Điểm đã phát hành, không thể sửa điểm', messageEn: 'Result already published; grading is locked' },
+  EXAM_ATTEMPT_EVENT_INVALID: { code: 4046, httpStatus: 400, messageZh: '切屏上报参数不合法（一次 1–20 条，类型须为页面隐藏或窗口失焦，时长 0–7200 秒）', messageVi: 'Tham số báo cáo chuyển màn hình không hợp lệ (1–20 bản ghi, loại phải là ẩn trang hoặc mất tiêu điểm, thời lượng 0–7200 giây)', messageEn: 'Invalid screen-switch report (1–20 items, kind must be visibility-hidden or window-blur, duration 0–7200s)' },
 
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },

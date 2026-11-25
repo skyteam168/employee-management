@@ -41,6 +41,9 @@ export interface ExamTaskPayload {
   endAt: string;
   /** 作答次数上限 1–10（重考次数 = 上限 − 1） */
   maxAttempts: number;
+  /** M3-07 防作弊：是否打乱题目 / 选项顺序（默认开，不传按开启处理） */
+  shuffleQuestions?: boolean;
+  shuffleOptions?: boolean;
   targets: ExamTaskTargetPayload[];
 }
 

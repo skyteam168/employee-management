@@ -54,6 +54,17 @@ const examGradingMessages = {
       pendingManualCount: '待评 {count} 题',
       drawer: {
         title: '阅卷：{code} {name}',
+        switch: {
+          title: '防作弊记录',
+          count: '切屏 / 失焦 {count} 次',
+          maxDuration: '单次最长离开 {seconds} 秒',
+          empty: '本次作答没有切屏记录',
+          duration: '离开 {seconds} 秒',
+          kind: {
+            VISIBILITY_HIDDEN: '切出页面（切标签 / 切后台）',
+            WINDOW_BLUR: '窗口失焦',
+          },
+        },
         info: {
           employeeNo: '工号',
           dept: '部门',
@@ -139,6 +150,17 @@ const examGradingMessages = {
       pendingManualCount: 'Chờ chấm {count} câu',
       drawer: {
         title: 'Chấm bài: {code} {name}',
+        switch: {
+          title: 'Nhật ký chống gian lận',
+          count: 'Chuyển màn hình / mất tiêu điểm {count} lần',
+          maxDuration: 'Lần rời lâu nhất {seconds} giây',
+          empty: 'Bài làm này không có lần chuyển màn hình nào',
+          duration: 'Rời {seconds} giây',
+          kind: {
+            VISIBILITY_HIDDEN: 'Rời trang (chuyển tab / xuống nền)',
+            WINDOW_BLUR: 'Mất tiêu điểm cửa sổ',
+          },
+        },
         info: {
           employeeNo: 'Mã NV',
           dept: 'Bộ phận',
@@ -224,6 +246,17 @@ const examGradingMessages = {
       pendingManualCount: '{count} to grade',
       drawer: {
         title: 'Grading: {code} {name}',
+        switch: {
+          title: 'Anti-cheat log',
+          count: '{count} screen switch(es)',
+          maxDuration: 'Longest absence {seconds}s',
+          empty: 'No screen switches for this attempt',
+          duration: 'Away {seconds}s',
+          kind: {
+            VISIBILITY_HIDDEN: 'Left the page (tab switch / background)',
+            WINDOW_BLUR: 'Window lost focus',
+          },
+        },
         info: {
           employeeNo: 'Emp. no.',
           dept: 'Department',

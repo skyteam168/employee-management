@@ -10,7 +10,13 @@ import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowLeft, ArrowRight, Check, Document, Flag, Refresh } from '@element-plus/icons-vue';
-import type { ExamAttemptAnswerItem, ExamAttemptSession, ExamAttemptSubmitResult } from '@em/shared';
+import type {
+  ExamAttemptAnswerItem,
+  ExamAttemptEventKind,
+  ExamAttemptEventReportItem,
+  ExamAttemptSession,
+  ExamAttemptSubmitResult,
+} from '@em/shared';
 import examAttemptApi from '@/api/examAttempt';
 import { formatDateTime } from '@/utils/datetime';
 import ExamAnswerSheet, { type AnswerSheetItem } from './components/ExamAnswerSheet.vue';
@@ -42,6 +48,14 @@ const submitting = ref(false);
 const finished = ref<ExamAttemptSubmitResult | null>(null);
 const sheetVisible = ref(false);
 const timeoutHandled = ref(false);
+
+/** 防作弊（M3-07）：切屏 / 失焦记录——只记录 + 页面提示，不阻断、不自动交卷 */
+const switchCount = ref(0);
+const pendingSwitchEvents: ExamAttemptEventReportItem[] = [];
+let reportingSwitches = false;
+let hiddenAt: number | null = null;
+let blurAt: number | null = null;
+let lastSwitchAt = 0;
 
 const autosave = useAttemptAutosave(attemptId, {
   onServerClock: (_serverNow, remainingSeconds) => syncClock(remainingSeconds),
@@ -121,6 +135,7 @@ async function load(): Promise<void> {
   try {
     const data = await examAttemptApi.session(attemptId);
     session.value = data;
+    switchCount.value = data.switchCount;
     syncClock(data.remainingSeconds);
     if (data.status === 'IN_PROGRESS') {
       const merged = autosave.hydrate(data.answers);
@@ -152,6 +167,8 @@ function startTimers(): void {
       .heartbeat(attemptId)
       .then((result) => {
         syncClock(result.remainingSeconds);
+        switchCount.value = result.switchCount;
+        void flushSwitchEvents();
         if (result.status !== 'IN_PROGRESS') timeoutHandled.value = true;
       })
       .catch(() => {
@@ -243,6 +260,64 @@ function backToMine(): void {
   void router.replace('/exam/my');
 }
 
+/**
+ * 防作弊（M3-07）：切屏 / 失焦记录。
+ * 切标签时 blur 与 visibilitychange 成对触发，以「页面隐藏」为准记一条；回到页面时带离开时长上报。
+ * 上报失败不打扰作答，随心跳或下一次切屏重传；只记录，封卷与处置由阅卷人决定。
+ */
+const SWITCH_MERGE_MS = 1500;
+const SWITCH_MAX_SECONDS = 7200;
+
+function queueSwitchEvent(kind: ExamAttemptEventKind, durationMs: number): void {
+  if (!active.value) return;
+  const seconds = Math.max(0, Math.min(SWITCH_MAX_SECONDS, Math.round(durationMs / 1000)));
+  pendingSwitchEvents.push({ kind, durationSeconds: seconds });
+  lastSwitchAt = Date.now();
+  switchCount.value += 1;
+  void flushSwitchEvents();
+}
+
+async function flushSwitchEvents(): Promise<void> {
+  if (reportingSwitches || pendingSwitchEvents.length === 0 || !active.value) return;
+  reportingSwitches = true;
+  const batch = pendingSwitchEvents.splice(0, 20);
+  try {
+    const result = await examAttemptApi.reportEvents(attemptId, batch);
+    switchCount.value = result.switchCount;
+  } catch {
+    pendingSwitchEvents.unshift(...batch);
+  } finally {
+    reportingSwitches = false;
+  }
+}
+
+function onVisibilityChange(): void {
+  if (!active.value) return;
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = hiddenAt ?? Date.now();
+    blurAt = null; // 切后台以页面隐藏为准，避免回到页面时重复记一条
+    return;
+  }
+  if (hiddenAt === null) return;
+  const duration = Date.now() - hiddenAt;
+  hiddenAt = null;
+  queueSwitchEvent('VISIBILITY_HIDDEN', duration);
+}
+
+function onWindowBlur(): void {
+  // 切标签时 blur 先于 visibilitychange，抑制窗口内不单独记
+  if (!active.value || document.visibilityState === 'hidden') return;
+  if (Date.now() - lastSwitchAt < SWITCH_MERGE_MS) return;
+  blurAt = Date.now();
+}
+
+function onWindowFocus(): void {
+  if (blurAt === null) return;
+  const duration = Date.now() - blurAt;
+  blurAt = null;
+  queueSwitchEvent('WINDOW_BLUR', duration);
+}
+
 /** 离开保护：作答中刷新 / 关闭 / 路由离开都提示（切后台不拦，只记服务端断线计数） */
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   if (!active.value) return;
@@ -269,11 +344,18 @@ onBeforeRouteLeave(async () => {
 
 onMounted(() => {
   window.addEventListener('beforeunload', onBeforeUnload);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('focus', onWindowFocus);
   void load();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('blur', onWindowBlur);
+  window.removeEventListener('focus', onWindowFocus);
+  void flushSwitchEvents();
   stopTimers();
 });
 </script>
@@ -323,6 +405,14 @@ onBeforeUnmount(() => {
       </el-result>
 
       <template v-else>
+        <el-alert
+          v-if="switchCount > 0"
+          class="attempt-switch-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="t('examAttempt.session.switchNotice', { count: switchCount })"
+        />
         <div class="attempt-top">
           <div class="attempt-top__title">
             <h2>{{ title }}</h2>
@@ -414,6 +504,10 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   display: flex;
   gap: 8px;
+}
+
+.attempt-switch-alert {
+  margin-bottom: 10px;
 }
 
 .attempt-top {

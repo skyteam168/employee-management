@@ -4,6 +4,8 @@ import { ERRORS } from '@em/shared';
 import type {
   ExamAnswerQuestionItem,
   ExamAnswerSaveResult,
+  ExamAttemptEventReportResult,
+  ExamAttemptEventsResult,
   ExamAttemptHeartbeatResult,
   ExamAttemptProgressItem,
   ExamAttemptProgressResult,
@@ -18,10 +20,12 @@ import { BizException } from '../../common/exceptions/biz.exception';
 import type { RequestAuth, ResolvedScope } from '../../core/context/auth-context';
 import type {
   ExamAttemptProgressQueryDto,
+  ReportAttemptEventsDto,
   SaveAnswerItemDto,
   StartExamAttemptDto,
   SubmitExamAttemptDto,
 } from './dto/exam-attempt.dto';
+import { buildAttemptOrders, orderOptionsByKeys } from './exam-shuffle';
 import {
   ExamAttemptRepository,
   type AnswerWriteData,
@@ -238,6 +242,15 @@ export class ExamAttemptService {
     );
     const deviceInfo = (dto.deviceInfo ?? auth.userAgent ?? '').slice(0, 200) || null;
 
+    // M3-07：开考时一次生成题序 / 选项序快照（种子 = 任务|人|次数），续答 / 刷新 / 换端都按同一顺序
+    const paperRows = await this.repo.questions(task.paperId);
+    const orders = buildAttemptOrders(
+      paperRows,
+      `${task.id}|${employeeId}|${used + 1}`,
+      task.shuffleQuestions,
+      task.shuffleOptions,
+    );
+
     try {
       const created = await this.repo.createAttempt({
         taskId: task.id,
@@ -247,6 +260,7 @@ export class ExamAttemptService {
         startedAt: now,
         deadlineAt,
         deviceInfo,
+        orders,
       });
       return this.buildSession(created, now);
     } catch (error) {
@@ -338,7 +352,63 @@ export class ExamAttemptService {
       remainingSeconds: remainingSecondsOf(fresh.deadlineAt, now),
       status: fresh.status,
       answeredCount: fresh.answeredCount,
+      switchCount: fresh.switchCount,
       interruptedCount: row?.interruptedCount ?? fresh.interruptedCount,
+    };
+  }
+
+  /**
+   * 切屏上报（M3-07）：本人 + 进行中；客户端只给类型与离开时长，落库时间由服务端决定。
+   * 只记录不阻断（口径：处置权在阅卷人，不做自动交卷）。
+   */
+  async reportEvents(
+    id: string,
+    dto: ReportAttemptEventsDto,
+    auth: RequestAuth,
+  ): Promise<ExamAttemptEventReportResult> {
+    const attempt = await this.assertOwned(id, auth);
+    const now = new Date();
+    const fresh = await this.refreshExpiry(attempt, now);
+    if (fresh.status !== 'IN_PROGRESS') {
+      throw new BizException(ERRORS.EXAM_ATTEMPT_STATUS_INVALID, `status=${fresh.status}`);
+    }
+
+    const items = dto.items.map((item) => ({
+      kind: item.kind,
+      durationSeconds: item.durationSeconds ?? null,
+    }));
+    const userAgent = (auth.userAgent ?? '').slice(0, 200) || null;
+    const switchCount = await this.repo.appendEvents(fresh.id, items, now, userAgent);
+
+    return { acceptedCount: items.length, switchCount, serverNow: now.toISOString() };
+  }
+
+  /** 切屏记录（管理端阅卷台）：明细 + 汇总；数据范围沿用任务可见范围 */
+  async events(id: string, auth: RequestAuth): Promise<ExamAttemptEventsResult> {
+    const detail = await this.repo.eventDetail(id, 200);
+    if (!detail.attempt) throw new BizException(ERRORS.EXAM_ATTEMPT_FORBIDDEN, `id=${id}`);
+    const visible = await this.taskRepo.existsVisible(
+      detail.attempt.taskId,
+      this.taskScopeWhere(auth.scope) ?? {},
+    );
+    if (!visible) throw new BizException(ERRORS.EXAM_ATTEMPT_FORBIDDEN, `id=${id}`);
+
+    return {
+      attemptId: detail.attempt.id,
+      switchCount: detail.attempt.switchCount,
+      lastSwitchAt: iso(detail.attempt.lastSwitchAt),
+      totalCount: detail.total,
+      maxDurationSeconds: detail.items.reduce(
+        (max, item) => Math.max(max, item.durationSeconds ?? 0),
+        0,
+      ),
+      items: detail.items.map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        occurredAt: item.occurredAt.toISOString(),
+        durationSeconds: item.durationSeconds,
+        userAgent: item.userAgent,
+      })),
     };
   }
 
@@ -378,6 +448,7 @@ export class ExamAttemptService {
         startedAt: iso(attempt?.startedAt ?? null),
         submittedAt: iso(attempt?.submittedAt ?? null),
         answeredCount: attempt?.answeredCount ?? 0,
+        switchCount: attempt?.switchCount ?? 0,
         score: attempt?.score === null || attempt?.score === undefined ? null : Number(attempt.score),
         passed: attempt?.passed ?? null,
         remainingSeconds: attempt?.status === 'IN_PROGRESS' ? remainingSecondsOf(attempt.deadlineAt, now) : 0,
@@ -474,26 +545,42 @@ export class ExamAttemptService {
 
   /** 作答现场：题目白名单快照 + 已存答案（不含任何答案/解析字段） */
   private async buildSession(attempt: AttemptRow, now: Date): Promise<ExamAttemptSession> {
-    const [rows, answers] = await Promise.all([
+    const [rows, answers, orderRows] = await Promise.all([
       this.repo.questions(attempt.paperId),
       this.repo.answers(attempt.id),
+      this.repo.questionOrders(attempt.id),
     ]);
 
-    const questions: ExamAnswerQuestionItem[] = rows.map((row) => ({
+    // M3-07：按开考快照的题序与选项序输出；快照缺失的历史作答回退原序
+    const orderMap = new Map(orderRows.map((order) => [order.paperQuestionId, order]));
+    const orderedRows =
+      orderRows.length > 0
+        ? [...rows].sort(
+            (left, right) =>
+              (orderMap.get(left.id)?.sortOrder ?? Number.MAX_SAFE_INTEGER) -
+                (orderMap.get(right.id)?.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+              left.sortOrder - right.sortOrder,
+          )
+        : rows;
+
+    const questions: ExamAnswerQuestionItem[] = orderedRows.map((row, rowIndex) => ({
       paperQuestionId: row.id,
       questionId: row.questionId,
       type: row.question.type,
       score: Number(row.score),
-      sortOrder: row.sortOrder,
+      sortOrder: rowIndex + 1,
       stemZh: row.question.contentZh,
       stemVi: row.question.contentVi,
       stemEn: row.question.contentEn,
-      options: row.question.options.map((option) => ({
+      options: orderOptionsByKeys(
+        row.question.options,
+        orderMap.get(row.id)?.optionOrderJson,
+      ).map((option, optionIndex) => ({
         key: option.optionKey,
         textZh: option.textZh,
         textVi: option.textVi,
         textEn: option.textEn,
-        sortOrder: option.sortOrder,
+        sortOrder: optionIndex + 1,
       })),
       fillCount: fillCountOf(row.question.fillAnswers),
       practicalNotice: row.question.type === 'PRACTICAL',
@@ -521,6 +608,7 @@ export class ExamAttemptService {
       passScore: Number(attempt.paper.passScore),
       questionCount: questions.length,
       answeredCount: answers.length,
+      switchCount: attempt.switchCount,
       questions: sealed ? [] : questions,
       answers: sealed
         ? []

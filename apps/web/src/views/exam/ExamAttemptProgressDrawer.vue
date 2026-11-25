@@ -57,6 +57,13 @@ function statusTag(status: ExamAttemptProgressItem['status']): 'info' | 'warning
   return STATUS_TAG[status] ?? '';
 }
 
+/** M3-07：切屏次数颜色——≥5 红、≥3 橙，其余灰 */
+function switchTag(count: number): 'info' | 'warning' | 'danger' {
+  if (count >= 5) return 'danger';
+  if (count >= 3) return 'warning';
+  return 'info';
+}
+
 async function fetchList(): Promise<void> {
   if (!props.task) return;
   loading.value = true;
@@ -150,6 +157,24 @@ watch(
         </el-table-column>
         <el-table-column :label="t('examAttempt.progress.col.answered')" width="90" align="center">
           <template #default="{ row }">{{ row.attemptId ? row.answeredCount : '—' }}</template>
+        </el-table-column>
+        <el-table-column
+          :label="t('examAttempt.progress.col.switchCount')"
+          width="96"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span v-if="!row.attemptId">—</span>
+            <el-tag
+              v-else-if="row.switchCount > 0"
+              size="small"
+              :type="switchTag(row.switchCount)"
+              effect="light"
+            >
+              {{ row.switchCount }}
+            </el-tag>
+            <span v-else>0</span>
+          </template>
         </el-table-column>
         <el-table-column :label="t('examAttempt.progress.col.startedAt')" width="140">
           <template #default="{ row }">{{ formatDateTime(row.startedAt) }}</template>

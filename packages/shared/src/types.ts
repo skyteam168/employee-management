@@ -1189,6 +1189,10 @@ export interface ExamTaskListItem {
   endAt: string;
   /** 作答次数上限（1–10） */
   maxAttempts: number;
+  /** M3-07 防作弊：是否打乱题目顺序 */
+  shuffleQuestions: boolean;
+  /** M3-07 防作弊：是否打乱选项顺序（仅单选 / 多选） */
+  shuffleOptions: boolean;
   /** 重考次数 = maxAttempts − 1（派生字段） */
   retakeCount: number;
   status: ExamTaskStatus;
@@ -1373,6 +1377,8 @@ export interface ExamAttemptSession {
   passScore: number;
   questionCount: number;
   answeredCount: number;
+  /** M3-07 防作弊：本份作答累计切屏 / 失焦次数（前端提示用） */
+  switchCount: number;
   questions: ExamAnswerQuestionItem[];
   answers: ExamAttemptAnswerItem[];
 }
@@ -1402,6 +1408,8 @@ export interface ExamAttemptHeartbeatResult {
   serverNow: string;
   remainingSeconds: number;
   status: ExamAttemptStatus;
+  /** M3-07 防作弊：本份作答累计切屏次数（前端提示条与心跳同步） */
+  switchCount: number;
   answeredCount: number;
   interruptedCount: number;
 }
@@ -1440,6 +1448,8 @@ export interface ExamAttemptProgressItem {
   startedAt: string | null;
   submittedAt: string | null;
   answeredCount: number;
+  /** M3-07 防作弊：本份作答累计切屏 / 失焦次数（0 为未切屏） */
+  switchCount: number;
   /** M3-06 回填前为 null */
   score: number | null;
   passed: boolean | null;
@@ -1630,4 +1640,44 @@ export interface ExamGradingPublishResult {
 export interface ExamGradingPublishPayload {
   taskId?: string;
   attemptIds?: string[];
+}// ===================== 防作弊（M3-07） =====================
+
+/** 防作弊事件类型：VISIBILITY_HIDDEN 页面隐藏（切标签 / 切后台）；WINDOW_BLUR 窗口失焦 */
+export type ExamAttemptEventKind = 'VISIBILITY_HIDDEN' | 'WINDOW_BLUR';
+
+/** 上报用事件：客户端只给类型与离开时长，落库时间由服务端决定 */
+export interface ExamAttemptEventReportItem {
+  kind: ExamAttemptEventKind;
+  /** 本次离开页面时长（秒，0–7200） */
+  durationSeconds?: number;
+}
+
+/** 切屏上报结果 */
+export interface ExamAttemptEventReportResult {
+  /** 本次实际落库条数 */
+  acceptedCount: number;
+  /** 本份作答累计切屏 / 失焦次数 */
+  switchCount: number;
+  serverNow: string;
+}
+
+/** 切屏事件明细（管理端查看，时间倒序） */
+export interface ExamAttemptEventItem {
+  id: string;
+  kind: ExamAttemptEventKind;
+  occurredAt: string;
+  durationSeconds: number | null;
+  userAgent: string | null;
+}
+
+/** 切屏记录汇总（阅卷抽屉用） */
+export interface ExamAttemptEventsResult {
+  attemptId: string;
+  switchCount: number;
+  lastSwitchAt: string | null;
+  /** 明细条数（≤200） */
+  totalCount: number;
+  /** 单次最长离开时长（秒） */
+  maxDurationSeconds: number;
+  items: ExamAttemptEventItem[];
 }

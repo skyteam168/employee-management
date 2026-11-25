@@ -1236,12 +1236,14 @@ model ExamPaperQuestion {
 
   createdAt DateTime @default(now())
 
+  /// 含本卷题位的作答顺序快照（M3-07）
+  attemptQuestions ExamAttemptQuestion[]
+
   @@unique([paperId, questionId])
   @@index([paperId, sortOrder])
   @@index([questionId])
   @@map("exam_paper_question")
 }
-
 /// 随机组卷规则（M3-03）：按题型/难度/知识点圈定范围，抽 count 道、每题 score 分；
 /// 规则只对 RANDOM 卷有意义，抽题结果固化到 exam_paper_question，规则留作复现与重抽依据。
 model ExamPaperRule {
@@ -1306,6 +1308,10 @@ model ExamTask {
 
   /// 作答次数上限（1–10）；重考次数 = maxAttempts − 1
   maxAttempts Int @default(1)
+
+  /// 防作弊（M3-07）：开考时是否打乱题目顺序 / 选项顺序（默认开；关闭时按组卷顺序展示）
+  shuffleQuestions Boolean @default(true)
+  shuffleOptions   Boolean @default(true)
 
   status ExamTaskStatus @default(DRAFT)
 
@@ -1444,6 +1450,10 @@ model ExamAttempt {
   deviceInfo       String? @db.VarChar(200)
   interruptedCount Int     @default(0)
 
+  /// 防作弊（M3-07）：切屏 / 失焦次数与最近一次时间（事件明细见 exam_attempt_event）
+  switchCount  Int       @default(0)
+  lastSwitchAt DateTime?
+
   /// 乐观锁（交卷用）
   version Int @default(1)
 
@@ -1451,6 +1461,9 @@ model ExamAttempt {
   updatedAt DateTime @updatedAt
 
   answers ExamAttemptAnswer[]
+  /// 防作弊（M3-07）：本次作答的题目 / 选项顺序快照与切屏事件
+  questionOrders ExamAttemptQuestion[]
+  events         ExamAttemptEvent[]
 
   /// 防并发重复开考：同一任务同一人同一轮次只有一行
   @@unique([taskId, employeeId, attemptNo])
@@ -1490,4 +1503,54 @@ model ExamAttemptAnswer {
   @@index([attemptId])
   @@index([questionId])
   @@map("exam_attempt_answer")
+}
+// ===================== 防作弊（M3-07） =====================
+
+/// 防作弊事件类型（M3-07）：VISIBILITY_HIDDEN 页面隐藏（切标签 / 切后台）；WINDOW_BLUR 窗口失焦
+enum ExamAttemptEventKind {
+  VISIBILITY_HIDDEN
+  WINDOW_BLUR
+}
+
+/// 作答题目顺序快照（M3-07）：开考时按任务开关一次生成，续答 / 刷新 / 断线重连按此顺序展示，
+/// 保证同一份作答前后顺序一致。判分仍按 paperQuestionId 与选项 optionKey，不受展示顺序影响。
+model ExamAttemptQuestion {
+  id        String      @id @default(uuid()) @db.Char(36)
+  attemptId String      @db.Char(36)
+  attempt   ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  /// 指向 ExamPaperQuestion（本卷题位）
+  paperQuestionId String            @db.Char(36)
+  paperQuestion   ExamPaperQuestion @relation(fields: [paperQuestionId], references: [id], onDelete: Cascade)
+
+  /// 本次作答中该题的位置（1 起）
+  sortOrder Int
+  /// 该题选项展示顺序（optionKey 数组 JSON，如 ["C","A","B","D"]）；无选项题型为 null
+  optionOrderJson String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@unique([attemptId, paperQuestionId])
+  @@index([attemptId, sortOrder])
+  @@map("exam_attempt_question")
+}
+
+/// 切屏 / 失焦事件（M3-07）：只追加、随作答级联清理；occurredAt 用服务端时间，客户端时间不采信。
+model ExamAttemptEvent {
+  id        String      @id @default(uuid()) @db.Char(36)
+  attemptId String      @db.Char(36)
+  attempt   ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  kind ExamAttemptEventKind
+  /// 服务端落库时间
+  occurredAt DateTime @default(now())
+  /// 本次离开页面的时长（秒，0–7200）；回到页面时上报
+  durationSeconds Int?
+  /// 上报时的浏览器 UA（截断 200 字），用于区分 PC / 平板
+  userAgent String? @db.VarChar(200)
+
+  createdAt DateTime @default(now())
+
+  @@index([attemptId, occurredAt])
+  @@map("exam_attempt_event")
 }

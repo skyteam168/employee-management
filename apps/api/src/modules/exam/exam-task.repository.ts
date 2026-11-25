@@ -12,6 +12,9 @@ export const taskListSelect = {
   startAt: true,
   endAt: true,
   maxAttempts: true,
+  /** M3-07 防作弊开关 */
+  shuffleQuestions: true,
+  shuffleOptions: true,
   status: true,
   version: true,
   publishedAt: true,
@@ -83,6 +86,8 @@ export const taskStateSelect = {
   status: true,
   version: true,
   maxAttempts: true,
+  shuffleQuestions: true,
+  shuffleOptions: true,
   startAt: true,
   endAt: true,
   targets: { select: { targetType: true, deptId: true, positionId: true, employeeId: true } },
@@ -120,6 +125,9 @@ export interface TaskWriteData {
   startAt: Date;
   endAt: Date;
   maxAttempts: number;
+  /** M3-07 防作弊：开考时是否打乱题目 / 选项顺序 */
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
 }
 
 export interface TargetWriteData {

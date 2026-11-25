@@ -38,6 +38,35 @@
           </el-descriptions-item>
         </el-descriptions>
 
+        <div
+          v-if="switchInfo"
+          class="switch-block"
+          :class="{ 'switch-block--risk': switchInfo.switchCount >= 3 }"
+        >
+          <div class="switch-block__head">
+            <span class="switch-block__title">{{ t('examGrading.drawer.switch.title') }}</span>
+            <el-tag
+              size="small"
+              :type="switchInfo.switchCount >= 5 ? 'danger' : switchInfo.switchCount > 0 ? 'warning' : 'info'"
+            >
+              {{ t('examGrading.drawer.switch.count', { count: switchInfo.switchCount }) }}
+            </el-tag>
+            <span v-if="switchInfo.maxDurationSeconds > 0" class="switch-block__max">
+              {{ t('examGrading.drawer.switch.maxDuration', { seconds: switchInfo.maxDurationSeconds }) }}
+            </span>
+          </div>
+          <div v-if="switchInfo.items.length === 0" class="switch-block__empty">
+            {{ t('examGrading.drawer.switch.empty') }}
+          </div>
+          <ul v-else class="switch-block__list">
+            <li v-for="item in switchInfo.items" :key="item.id" class="switch-block__item">
+              <span class="switch-block__time">{{ formatDateTime(item.occurredAt) }}</span>
+              <span class="switch-block__kind">{{ kindText(item.kind) }}</span>
+              <span class="switch-block__duration">{{ durationText(item.durationSeconds) }}</span>
+            </li>
+          </ul>
+        </div>
+
         <el-alert
           v-if="detail.publishedAt"
           type="success"
@@ -191,12 +220,15 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type {
+  ExamAttemptEventKind,
+  ExamAttemptEventsResult,
   ExamGradingDetail,
   ExamGradingQuestionItem,
   ExamGradingScoreItem,
   ExamQuestionType,
 } from '@em/shared';
 import examGradingApi from '@/api/examGrading';
+import examAttemptApi from '@/api/examAttempt';
 import { formatDateTime } from '@/utils/datetime';
 
 const props = defineProps<{ modelValue: boolean; attemptId: string; canPublish?: boolean }>();
@@ -210,6 +242,16 @@ const { t, locale } = useI18n();
 const loading = ref(false);
 const saving = ref(false);
 const detail = ref<ExamGradingDetail | null>(null);
+/** M3-07：切屏 / 失焦记录（拿不到时为 null，不阻碍阅卷） */
+const switchInfo = ref<ExamAttemptEventsResult | null>(null);
+
+function kindText(kind: ExamAttemptEventKind): string {
+  return t(`examGrading.drawer.switch.kind.${kind}`);
+}
+
+function durationText(seconds: number | null): string {
+  return seconds === null ? '—' : t('examGrading.drawer.switch.duration', { seconds });
+}
 /** 人工评分输入：只提交考官真正填过的题（未填保持 undefined，不当作 0 分） */
 const inputs = reactive<Record<string, { score: number | undefined; comment: string }>>({});
 
@@ -287,8 +329,13 @@ async function load(): Promise<void> {
   if (!props.attemptId) return;
   loading.value = true;
   try {
-    const data = await examGradingApi.detail(props.attemptId);
+    const [data, events] = await Promise.all([
+      examGradingApi.detail(props.attemptId),
+      // 切屏记录（M3-07）拿不到不影响阅卷，失败静默
+      examAttemptApi.events(props.attemptId).catch(() => null),
+    ]);
     detail.value = data;
+    switchInfo.value = events;
     Object.keys(inputs).forEach((key) => delete inputs[key]);
     for (const item of data.questions) {
       inputs[item.paperQuestionId] = {
@@ -366,6 +413,57 @@ watch(
 }
 .info-block {
   margin-bottom: 12px;
+}
+
+/* M3-07 切屏记录：≥3 次橙色提醒、≥5 次红色 */
+.switch-block {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.switch-block--risk {
+  border-color: var(--el-color-warning-light-5);
+}
+.switch-block__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.switch-block__title {
+  font-weight: 600;
+}
+.switch-block__max {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.switch-block__empty {
+  margin-top: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.switch-block__list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.switch-block__item {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+.switch-block__time {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+}
+.switch-block__duration {
+  margin-left: auto;
 }
 .lock-alert {
   margin-bottom: 12px;

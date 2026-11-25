@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { ExamAttemptEventKind } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 /**
@@ -28,6 +29,15 @@ export const answerQuestionSelect = {
 } satisfies Prisma.ExamPaperQuestionSelect;
 
 export type PaperQuestionRow = Prisma.ExamPaperQuestionGetPayload<{ select: typeof answerQuestionSelect }>;
+
+/** 开考时落库的顺序快照入参（M3-07） */
+export interface AttemptOrderInput {
+  paperQuestionId: string;
+  /** 本次作答中的位置（1 起） */
+  sortOrder: number;
+  /** 选项展示顺序（optionKey 数组 JSON）；无选项题型为 null */
+  optionOrderJson: string | null;
+}
 
 /** 作答记录关联：任务时间窗/次数 + 试卷时长/分值 */
 export const attemptInclude = {
@@ -121,6 +131,9 @@ export class ExamAttemptRepository {
         endAt: true,
         maxAttempts: true,
         paperId: true,
+        /** M3-07 防作弊开关 */
+        shuffleQuestions: true,
+        shuffleOptions: true,
         paper: { select: { id: true, durationMinutes: true, status: true, totalScore: true } },
       },
     });
@@ -162,7 +175,7 @@ export class ExamAttemptRepository {
     });
   }
 
-  /** 开考事务：创建 attempt 并累加参与人已用次数 */
+  /** 开考事务：创建 attempt、落题目/选项顺序快照（M3-07）并累加参与人已用次数 */
   async createAttempt(data: {
     taskId: string;
     paperId: string;
@@ -171,6 +184,8 @@ export class ExamAttemptRepository {
     startedAt: Date;
     deadlineAt: Date;
     deviceInfo: string | null;
+    /** M3-07：开考时按任务开关生成的顺序快照 */
+    orders: AttemptOrderInput[];
   }): Promise<AttemptRow> {
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.examAttempt.create({
@@ -186,6 +201,16 @@ export class ExamAttemptRepository {
         },
         include: attemptInclude,
       });
+      if (data.orders.length > 0) {
+        await tx.examAttemptQuestion.createMany({
+          data: data.orders.map((order) => ({
+            attemptId: created.id,
+            paperQuestionId: order.paperQuestionId,
+            sortOrder: order.sortOrder,
+            optionOrderJson: order.optionOrderJson,
+          })),
+        });
+      }
       await tx.examTaskParticipant.update({
         where: { taskId_employeeId: { taskId: data.taskId, employeeId: data.employeeId } },
         data: { attemptCount: { increment: 1 } },
@@ -358,6 +383,8 @@ export class ExamAttemptRepository {
           answeredCount: true,
           score: true,
           passed: true,
+          /** M3-07 防作弊：切屏次数 */
+          switchCount: true,
         },
       }),
     ]);
@@ -394,5 +421,57 @@ export class ExamAttemptRepository {
       },
       orderBy: [{ taskId: 'asc' }, { attemptNo: 'desc' }],
     });
+  }
+
+  /** 顺序快照（M3-07）：本次作答的题序与选项序 */
+  questionOrders(attemptId: string) {
+    return this.prisma.examAttemptQuestion.findMany({
+      where: { attemptId },
+      select: { paperQuestionId: true, sortOrder: true, optionOrderJson: true },
+    });
+  }
+
+  /** 切屏事件（M3-07）：只追加，并同步 attempt 上的累计次数 */
+  async appendEvents(
+    attemptId: string,
+    items: { kind: ExamAttemptEventKind; durationSeconds: number | null }[],
+    now: Date,
+    userAgent: string | null,
+  ): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.examAttemptEvent.createMany({
+        data: items.map((item) => ({
+          attemptId,
+          kind: item.kind,
+          occurredAt: now,
+          durationSeconds: item.durationSeconds,
+          userAgent,
+        })),
+      });
+      const updated = await tx.examAttempt.update({
+        where: { id: attemptId },
+        data: { switchCount: { increment: items.length }, lastSwitchAt: now },
+        select: { switchCount: true },
+      });
+      return updated.switchCount;
+    });
+  }
+
+  /** 切屏事件明细（管理端，时间倒序，最多 200 条） */
+  async eventDetail(attemptId: string, take: number) {
+    const [attempt, items, total] = await Promise.all([
+      this.prisma.examAttempt.findUnique({
+        where: { id: attemptId },
+        select: { id: true, taskId: true, switchCount: true, lastSwitchAt: true },
+      }),
+      this.prisma.examAttemptEvent.findMany({
+        where: { attemptId },
+        select: { id: true, kind: true, occurredAt: true, durationSeconds: true, userAgent: true },
+        orderBy: { occurredAt: 'desc' },
+        take,
+      }),
+      this.prisma.examAttemptEvent.count({ where: { attemptId } }),
+    ]);
+    return { attempt, items, total };
   }
 }

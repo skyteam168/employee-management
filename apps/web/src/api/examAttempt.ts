@@ -2,6 +2,9 @@
 import type {
   ExamAnswerSaveItem,
   ExamAnswerSaveResult,
+  ExamAttemptEventReportItem,
+  ExamAttemptEventReportResult,
+  ExamAttemptEventsResult,
   ExamAttemptHeartbeatResult,
   ExamAttemptProgressResult,
   ExamAttemptSession,
@@ -48,6 +51,17 @@ export const examAttemptApi = {
   /** 心跳：校准倒计时与服务端断线计数 */
   heartbeat(id: string): Promise<ExamAttemptHeartbeatResult> {
     return http.post<ExamAttemptHeartbeatResult>(`/exam-attempts/${id}/heartbeat`, {});
+  },
+  /** 切屏上报（M3-07：本人 + 进行中，1–20 条/次，服务端记时间） */
+  reportEvents(
+    id: string,
+    items: ExamAttemptEventReportItem[],
+  ): Promise<ExamAttemptEventReportResult> {
+    return http.post<ExamAttemptEventReportResult>(`/exam-attempts/${id}/events`, { items });
+  },
+  /** 管理端·切屏记录（需要 exam:attempt:read） */
+  events(id: string): Promise<ExamAttemptEventsResult> {
+    return http.get<ExamAttemptEventsResult>(`/exam-attempts/${id}/events`);
   },
   /** 管理端·作答进度（需要 exam:attempt:read） */
   progress(params: ExamAttemptProgressQuery): Promise<ExamAttemptProgressResult> {

@@ -2,6 +2,8 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from 
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   ExamAnswerSaveResult,
+  ExamAttemptEventReportResult,
+  ExamAttemptEventsResult,
   ExamAttemptHeartbeatResult,
   ExamAttemptProgressResult,
   ExamAttemptSession,
@@ -15,6 +17,7 @@ import type { RequestAuth } from '../../core/context/auth-context';
 import { PERM } from '../../core/permissions';
 import {
   ExamAttemptProgressQueryDto,
+  ReportAttemptEventsDto,
   SaveAnswersDto,
   StartExamAttemptDto,
   SubmitExamAttemptDto,
@@ -94,5 +97,27 @@ export class ExamAttemptController {
     @CurrentUser() auth: RequestAuth,
   ): Promise<ExamAttemptHeartbeatResult> {
     return this.service.heartbeat(id, auth);
+  }
+
+  @Post(':id/events')
+  @ApiOperation({
+    summary: '切屏上报（M3-07：本人 + 进行中；1–20 条，服务端记时间；只记录不阻断）',
+  })
+  reportEvents(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReportAttemptEventsDto,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<ExamAttemptEventReportResult> {
+    return this.service.reportEvents(id, dto, auth);
+  }
+
+  @Get(':id/events')
+  @RequirePermissions(PERM.EXAM_ATTEMPT_READ)
+  @ApiOperation({ summary: '管理端·切屏记录（明细 + 汇总，阅卷台用；数据范围沿用任务）' })
+  events(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<ExamAttemptEventsResult> {
+    return this.service.events(id, auth);
   }
 }
