@@ -15,6 +15,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/dto/page-query.dto';
+import type { AgentScopeMode } from '@em/shared';
 
 export class AgentClientQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ description: '1 启用 0 停用' })
@@ -50,6 +51,21 @@ export class CreateAgentClientDto {
   @IsString({ each: true })
   @MaxLength(80, { each: true })
   toolNames?: string[];
+
+  @ApiPropertyOptional({
+    description: '数据范围档位：INHERIT 同归属用户（默认）/ DEPT 指定部门子树 / SELF 仅本人',
+    enum: ['INHERIT', 'DEPT', 'SELF'],
+  })
+  @IsOptional()
+  @IsIn(['INHERIT', 'DEPT', 'SELF'])
+  scopeMode?: AgentScopeMode;
+
+  @ApiPropertyOptional({ description: 'DEPT 模式选中的部门 id（可多选，运行时会展开子树）', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID(undefined, { each: true })
+  scopeDeptIds?: string[];
 }
 
 export class UpdateAgentClientDto {
@@ -72,6 +88,21 @@ export class UpdateAgentClientDto {
   @IsInt()
   @IsIn([0, 1])
   status?: number;
+
+  @ApiPropertyOptional({
+    description: '数据范围档位：INHERIT / DEPT / SELF（不传则保持原值）',
+    enum: ['INHERIT', 'DEPT', 'SELF'],
+  })
+  @IsOptional()
+  @IsIn(['INHERIT', 'DEPT', 'SELF'])
+  scopeMode?: AgentScopeMode;
+
+  @ApiPropertyOptional({ description: 'DEPT 模式的部门 id（全量覆盖，不传则保持原值）', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID(undefined, { each: true })
+  scopeDeptIds?: string[];
 }
 
 export class AgentGrantItemDto {

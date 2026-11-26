@@ -16,7 +16,8 @@
  * 临时新建一个无授权客户端（结束时删除），不硬编码任何真实凭据。
  */
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -80,7 +81,7 @@ async function rpc(body, opts = {}) {
   } catch {
     /* 可能是 SSE，保留原文 */
   }
-  return { status: res.status, sessionId: res.headers.get('mcp-session-id'), text, json };
+  return { status: res.status, sessionId: res.headers.get('mcp-session-id'), retryAfter: res.headers.get('retry-after'), text, json };
 }
 
 const INIT = {
@@ -520,6 +521,411 @@ async function logSuite(clientId) {
   check('lastUsedAt 已更新', Boolean(client.lastUsedAt), String(client.lastUsedAt));
 }
 
+// ===================== M5-03：client_credentials + 数据范围收窄 =====================
+
+/** .env 只用于自签测试令牌（JWT_SECRET）与拼接口前缀，不打印内容 */
+const ENV_MAP = (() => {
+  try {
+    const map = new Map();
+    for (const line of readFileSync(resolve(API_ROOT, '.env'), 'utf8').split(/\r?\n/)) {
+      const match = /^\s*([A-Za-z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
+      if (match) map.set(match[1], match[2].replace(/^["']|["']$/g, ''));
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+})();
+const JWT_SECRET = ENV_MAP.get('JWT_SECRET') ?? '';
+const API_PREFIX = (ENV_MAP.get('API_PREFIX') || '/api/v1').replace(/\/+$/, '');
+
+function b64url(value) {
+  return Buffer.from(value).toString('base64url');
+}
+
+/** 本地签 HS256 JWT：只用来自造「过期 / typ 不符 / 员工 JWT」这类应当被拒的令牌 */
+function signJwt(payload, expiresInSeconds) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = { ...payload, iat: now, ...(expiresInSeconds === undefined ? {} : { exp: now + expiresInSeconds }) };
+  const data = `${b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64url(JSON.stringify(body))}`;
+  const signature = createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
+  return `${data}.${signature}`;
+}
+
+async function tokenEndpoint(form, headers = {}) {
+  const res = await fetch(`${API_BASE}/mcp/oauth/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    body: new URLSearchParams(form).toString(),
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* 非 JSON 保留原文 */
+  }
+  return { status: res.status, json, text };
+}
+
+/** 建一个临时 agent_client（连同工具授权），结束时统一清理 */
+async function createTempClient(options) {
+  const secret = makeSecret();
+  const created = await prisma.agentClient.create({
+    data: {
+      clientId: `agt_probe_${randomBytes(5).toString('hex')}`,
+      clientSecretHash: await bcrypt.hash(secret, 10),
+      name: options.name,
+      ownerUserId: options.ownerUserId,
+      status: options.status ?? 1,
+      scopeMode: options.scopeMode ?? 'INHERIT',
+      scopeDeptIds: options.scopeDeptIds ?? [],
+    },
+  });
+  const sensitive = options.sensitive ?? [];
+  const isSensitive = (toolName) => (typeof sensitive.has === 'function' ? sensitive.has(toolName) : sensitive.includes(toolName));
+  for (const toolName of options.tools ?? []) {
+    await prisma.agentToolGrant.create({
+      data: {
+        agentClientId: created.id,
+        toolName,
+        mode: 'READ',
+        allowSensitive: isSensitive(toolName),
+        requiresConfirmation: false,
+      },
+    });
+  }
+  cleanup.push(async () => {
+    await prisma.agentToolGrant.deleteMany({ where: { agentClientId: created.id } });
+    await prisma.agentClient.delete({ where: { id: created.id } });
+  });
+  return { client: created, secret };
+}
+
+async function issueFor(clientId, secret) {
+  const res = await tokenEndpoint({ grant_type: 'client_credentials', client_id: clientId, client_secret: secret });
+  return { ...res, token: res.json?.access_token ?? '' };
+}
+
+async function m5_03Suite(tempSecret) {
+  console.log('\n=== M5-03：client_credentials 与数据范围收窄 ===');
+  const demo = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
+  const admin = await prisma.user.findUnique({ where: { username: 'admin' }, select: { id: true, username: true } });
+  const hr = await prisma.user.findUnique({ where: { username: 'hr01' }, select: { id: true, employeeId: true } });
+  const mgr = await prisma.user.findUnique({ where: { username: 'mgr01' }, select: { id: true } });
+
+  // ---- A1 正确密钥签发 ----
+  const issued = await issueFor(CLIENT_ID, tempSecret);
+  const token = issued.token;
+  const demoAuth = `Bearer ${token}`;
+  check(
+    'A1 client_credentials 签发令牌（Bearer / 900s / scope）',
+    issued.status === 200 &&
+      issued.json?.token_type === 'Bearer' &&
+      issued.json?.expires_in === 900 &&
+      issued.json?.scope === 'mcp:tools' &&
+      typeof token === 'string' &&
+      token.split('.').length === 3,
+    `status=${issued.status} ttl=${issued.json?.expires_in} scope=${issued.json?.scope}`,
+  );
+
+  // ---- A2 错误凭据：三类都 9101 且不泄露原因 ----
+  const badSecret = await tokenEndpoint({ grant_type: 'client_credentials', client_id: CLIENT_ID, client_secret: SEC_MARK + 'wrong' });
+  const ghost = await tokenEndpoint({ grant_type: 'client_credentials', client_id: 'agt_probe_missing', client_secret: SEC_MARK + 'wrong' });
+  const disabled = await createTempClient({ name: 'M5-03 探针-停用', ownerUserId: hr?.id ?? demo.ownerUserId, status: 0 });
+  const disabledRes = await tokenEndpoint({
+    grant_type: 'client_credentials',
+    client_id: disabled.client.clientId,
+    client_secret: disabled.secret,
+  });
+  const leakCount = [badSecret, ghost, disabledRes].filter((item) =>
+    /(secret|not.?found|disabled|不存在|停用|vô hiệu|không tìm)/i.test(item.text),
+  ).length;
+  check(
+    'A2 错误密钥 / 不存在 / 已停用 → 401 + 9101 且不泄露原因',
+    [badSecret, ghost, disabledRes].every((item) => item.status === 401 && item.json?.code === 9101) && leakCount === 0,
+    `status=${[badSecret.status, ghost.status, disabledRes.status].join('/')} leak=${leakCount}`,
+  );
+
+  // ---- A3 非 client_credentials / 缺参 ----
+  const passwordGrant = await tokenEndpoint({ grant_type: 'password', client_id: CLIENT_ID, client_secret: tempSecret });
+  const missingSecret = await tokenEndpoint({ grant_type: 'client_credentials', client_id: CLIENT_ID });
+  check(
+    'A3 grant_type=password / 缺 client_secret → 400 + 9001',
+    passwordGrant.status === 400 &&
+      passwordGrant.json?.code === 9001 &&
+      missingSecret.status === 400 &&
+      missingSecret.json?.code === 9001,
+    `password=${passwordGrant.status}/${passwordGrant.json?.code} missing=${missingSecret.status}/${missingSecret.json?.code}`,
+  );
+
+  // ---- A4 用令牌调 initialize + 7 个只读工具（独立客户端，避免与主套件共用限流额度） ----
+  const tokenClient = await createTempClient({
+    name: 'M5-03 探针-令牌通道',
+    ownerUserId: demo.ownerUserId,
+    tools: ALL_TOOLS,
+    sensitive: SENSITIVE_TOOLS,
+  });
+  const tokenIssued = await issueFor(tokenClient.client.clientId, tokenClient.secret);
+  const tokenAuth = `Bearer ${tokenIssued.token}`;
+  const sampleEmp = await prisma.employee.findFirst({
+    where: { deletedAt: null, employmentStatus: 'ACTIVE' },
+    select: { id: true },
+    orderBy: { employeeNo: 'asc' },
+  });
+  const tokenInit = await rpc(INIT, { auth: tokenAuth });
+  const a4Calls = [
+    ['employee.search', { page: 1, pageSize: 3 }],
+    ['employee.get_profile', { employeeId: sampleEmp?.id }],
+    ['employee.skill_matrix', {}],
+    ['talk.list', { page: 1, pageSize: 2 }],
+    ['appraisal.list', { page: 1, pageSize: 2 }],
+    ['exam.result_summary', {}],
+    ['election.candidates', {}],
+  ];
+  const a4Results = [];
+  for (const [name, args] of a4Calls) a4Results.push({ name, ...(await callTool(tokenAuth, name, args)) });
+  check(
+    'A4 令牌调 initialize + 7 个只读工具全部成功',
+    tokenInit.status === 200 && a4Results.every((item) => item.ok),
+    a4Results.filter((item) => !item.ok).map((item) => `${item.name}:${item.code}`).join(',') || `init=${tokenInit.status}`,
+  );
+
+  // ---- A5 篡改签名 / 过期 / typ 不符 ----
+  const parts = token.split('.');
+  const tampered = `${parts[0]}.${parts[1]}.${(parts[2] ?? '').slice(0, -4)}AAAA`;
+  const expired = signJwt({ typ: 'agent', sub: demo.id, cid: CLIENT_ID, sfp: 'deadbeef', scope: 'mcp:tools' }, -120);
+  const wrongType = signJwt({ typ: 'user', sub: demo.id, cid: CLIENT_ID, sfp: 'deadbeef', scope: 'mcp:tools' }, 600);
+  const a5 = [];
+  for (const [name, value] of [
+    ['tampered', tampered],
+    ['expired', expired],
+    ['typ=user', wrongType],
+  ]) {
+    const res = await rpc(INIT, { auth: `Bearer ${value}` });
+    a5.push({ name, status: res.status, code: res.json?.error?.data?.errorCode });
+  }
+  check(
+    'A5 篡改签名 / 已过期 / typ 非 agent → 401 + 9101',
+    a5.every((item) => item.status === 401 && item.code === 9101),
+    a5.map((item) => `${item.name}=${item.status}/${item.code}`).join(' '),
+  );
+
+  // ---- A6 员工登录 JWT 与 Agent 链路隔离 ----
+  if (admin) {
+    const employeeJwt = signJwt({ sub: admin.id, username: admin.username, type: 'access' }, 600);
+    const a6 = await rpc(INIT, { auth: `Bearer ${employeeJwt}` });
+    check(
+      'A6 员工 JWT 不能调 MCP（typ 隔离）→ 401 + 9101',
+      a6.status === 401 && a6.json?.error?.data?.errorCode === 9101,
+      `status=${a6.status} code=${a6.json?.error?.data?.errorCode}`,
+    );
+  } else {
+    check('A6 员工 JWT 不能调 MCP（typ 隔离）', false, 'admin 用户不存在，无法自签');
+  }
+
+  // ---- A7 轮换密钥后旧令牌失效 ----
+  const rotated = makeSecret();
+  const hashBeforeRotate = demo.clientSecretHash;
+  await prisma.agentClient.update({ where: { id: demo.id }, data: { clientSecretHash: await bcrypt.hash(rotated, 10) } });
+  let a7;
+  try {
+    a7 = await rpc(INIT, { auth: demoAuth });
+  } finally {
+    // 恢复原哈希：sfp 依赖哈希值，重新 hash 同一密钥也会让 A8 的令牌失效
+    await prisma.agentClient.update({ where: { id: demo.id }, data: { clientSecretHash: hashBeforeRotate } });
+  }
+  check(
+    'A7 轮换密钥后旧令牌失效（sfp 不匹配）→ 401 + 9101',
+    a7.status === 401 && a7.json?.error?.data?.errorCode === 9101,
+    `status=${a7.status}`,
+  );
+
+  // ---- A8 停用客户端后旧令牌失效 ----
+  await prisma.agentClient.update({ where: { id: demo.id }, data: { status: 0 } });
+  let a8;
+  try {
+    a8 = await rpc(INIT, { auth: demoAuth });
+  } finally {
+    await prisma.agentClient.update({ where: { id: demo.id }, data: { status: 1 } });
+  }
+  check('A8 停用客户端后旧令牌失效 → 401 + 9101', a8.status === 401 && a8.json?.error?.data?.errorCode === 9101, `status=${a8.status}`);
+
+  // ---- A9 DEPT 收窄 ----
+  const ws = await prisma.dept.findFirst({ where: { code: 'WS01' }, select: { id: true, path: true, nameZh: true } });
+  const hrId = hr?.id ?? demo.ownerUserId;
+  if (ws) {
+    const depts = await prisma.dept.findMany({ select: { id: true, path: true } });
+    const subtree = depts.filter((item) => item.path?.startsWith(ws.path ?? '') || item.id === ws.id).map((item) => item.id);
+    const dbAll = await prisma.employee.count({ where: { deletedAt: null, employmentStatus: 'ACTIVE' } });
+    const dbSubtree = await prisma.employee.count({
+      where: { deletedAt: null, employmentStatus: 'ACTIVE', deptId: { in: subtree } },
+    });
+    const deptClient = await createTempClient({
+      name: 'M5-03 探针-DEPT',
+      ownerUserId: hrId,
+      scopeMode: 'DEPT',
+      scopeDeptIds: [ws.id],
+      tools: ['employee.search', 'employee.get_profile'],
+      sensitive: ['employee.get_profile'],
+    });
+    const deptIssued = await issueFor(deptClient.client.clientId, deptClient.secret);
+    const deptAuth = `Bearer ${deptIssued.token}`;
+    const narrowed = await callTool(deptAuth, 'employee.search', { page: 1, pageSize: 20 });
+    const sampleIds = (narrowed.payload?.items ?? []).slice(0, 2).map((item) => item.id);
+    const details = [];
+    for (const id of sampleIds) details.push(await callTool(deptAuth, 'employee.get_profile', { employeeId: id }));
+    const allInside = details.every((item) => item.ok && subtree.includes(item.payload?.deptId));
+    check(
+      'A9 DEPT 模式结果收窄到部门子树',
+      narrowed.ok && narrowed.payload.total === dbSubtree && dbSubtree < dbAll && allInside,
+      `tool=${narrowed.payload?.total} subtree=${dbSubtree} all=${dbAll} dept=${ws.nameZh} inside=${allInside}`,
+    );
+  } else {
+    check('A9 DEPT 模式结果收窄到部门子树', false, '部门 WS01 不存在');
+  }
+
+  // ---- A10 SELF 收窄 ----
+  if (hr?.employeeId) {
+    const selfClient = await createTempClient({
+      name: 'M5-03 探针-SELF',
+      ownerUserId: hr.id,
+      scopeMode: 'SELF',
+      tools: ['employee.get_profile'],
+      sensitive: ['employee.get_profile'],
+    });
+    const selfIssued = await issueFor(selfClient.client.clientId, selfClient.secret);
+    const selfAuth = `Bearer ${selfIssued.token}`;
+    const selfProfile = await callTool(selfAuth, 'employee.get_profile', { employeeId: hr.employeeId });
+    const otherEmp = await prisma.employee.findFirst({
+      where: { deletedAt: null, id: { not: hr.employeeId } },
+      select: { id: true },
+    });
+    const otherProfile = await callTool(selfAuth, 'employee.get_profile', { employeeId: otherEmp?.id });
+    check(
+      'A10 SELF 模式仅本人可见（他人 → 403/1005）',
+      selfProfile.ok && selfProfile.payload?.id === hr.employeeId && otherProfile.ok === false && [1005, 9002].includes(otherProfile.code),
+      `self=${selfProfile.ok} other=${otherProfile.code}`,
+    );
+  } else {
+    check('A10 SELF 模式仅本人可见（他人 → 403/1005）', false, 'hr01 无员工档案');
+  }
+
+  // ---- A11 配置越权校验（走管理接口，用 admin 员工 JWT） ----
+  if (admin && mgr) {
+    const admDept = await prisma.dept.findFirst({ where: { code: 'ADM' }, select: { id: true } });
+    const adminJwt = signJwt({ sub: admin.id, username: admin.username, type: 'access' }, 600);
+    const createClientApi = async (body) => {
+      const res = await fetch(`${API_BASE}${API_PREFIX}/agent-clients`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${adminJwt}` },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        /* 非 JSON 保留原文 */
+      }
+      return { status: res.status, json, text };
+    };
+    const over = await createClientApi({
+      name: 'M5-03 探针-越权',
+      ownerUserId: mgr.id,
+      scopeMode: 'DEPT',
+      scopeDeptIds: [admDept.id],
+    });
+    const noDept = await createClientApi({ name: 'M5-03 探针-空部门', ownerUserId: mgr.id, scopeMode: 'DEPT', scopeDeptIds: [] });
+    check(
+      'A11 越界部门 → 9105；DEPT 不给部门 → 9001',
+      over.status === 403 && over.json?.code === 9105 && noDept.status === 400 && noDept.json?.code === 9001,
+      `over=${over.status}/${over.json?.code} noDept=${noDept.status}/${noDept.json?.code}`,
+    );
+  } else {
+    check('A11 越界部门 → 9105；DEPT 不给部门 → 9001', false, 'admin/mgr01 用户不存在');
+  }
+
+  // ---- A12 MCP_LEGACY_BEARER=false 时关闭长期密钥通道 ----
+  {
+    const tmpPort = 3298;
+    const tmpBase = `http://127.0.0.1:${tmpPort}`;
+    const tmpProc = spawn(process.execPath, [resolve(API_ROOT, 'dist/main.js')], {
+      cwd: API_ROOT,
+      env: { ...process.env, PORT: String(tmpPort), MCP_LEGACY_BEARER: 'false' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let tmpErr = '';
+    tmpProc.stderr.on('data', (chunk) => {
+      tmpErr += chunk.toString('utf8');
+    });
+    try {
+      let ready = false;
+      for (let i = 0; i < 40; i += 1) {
+        await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+        try {
+          const probe = await fetch(`${tmpBase}/mcp`, { method: 'GET' });
+          if (probe.status === 405 || probe.status === 401) {
+            ready = true;
+            break;
+          }
+        } catch {
+          /* 端口未就绪 */
+        }
+      }
+      if (!ready) throw new Error(`临时实例未就绪 ${tmpErr.slice(-200)}`);
+      const tmpInit = async (auth) => {
+        const res = await fetch(`${tmpBase}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: auth },
+          body: JSON.stringify(INIT),
+        });
+        const text = await res.text();
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          /* SSE 保留原文 */
+        }
+        return { status: res.status, json };
+      };
+      const legacyOnTmp = await tmpInit(`Bearer ${CLIENT_ID}.${tempSecret}`);
+      const tokenOnTmp = await tmpInit(tokenAuth);
+      check(
+        'A12 MCP_LEGACY_BEARER=false：旧密钥 9101、令牌通道仍可用',
+        legacyOnTmp.status === 401 && legacyOnTmp.json?.error?.data?.errorCode === 9101 && tokenOnTmp.status === 200,
+        `legacy=${legacyOnTmp.status} token=${tokenOnTmp.status}`,
+      );
+    } catch (error) {
+      check('A12 MCP_LEGACY_BEARER=false：旧密钥 9101、令牌通道仍可用', false, error.message);
+    } finally {
+      tmpProc.kill();
+    }
+  }
+
+  // ---- A13 限流 60 次/分钟 ----
+  {
+    const rlClient = await createTempClient({ name: 'M5-03 探针-限流', ownerUserId: hrId, tools: ['system.ping'] });
+    const rlIssued = await issueFor(rlClient.client.clientId, rlClient.secret);
+    const rlAuth = `Bearer ${rlIssued.token}`;
+    let okCount = 0;
+    let limited = null;
+    for (let i = 0; i < 61; i += 1) {
+      const res = await rpc(
+        { jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name: 'system.ping', arguments: {} } },
+        { auth: rlAuth },
+      );
+      if (res.status === 200) okCount += 1;
+      if (res.status === 429 && !limited) limited = res;
+    }
+    check(
+      'A13 第 61 次调用触发限流 → 429 + 9106 + Retry-After',
+      okCount === 60 && limited?.json?.error?.data?.errorCode === 9106 && Number(limited?.retryAfter) > 0,
+      `ok=${okCount} status=${limited?.status} code=${limited?.json?.error?.data?.errorCode} retryAfter=${limited?.retryAfter}`,
+    );
+  }
+}
+
 async function main() {
   const client = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
   if (!client) {
@@ -562,6 +968,7 @@ async function main() {
     await businessSuite(tempSecret);
     await unauthorizedClientSuite();
     await stdioSuite(tempSecret);
+    await m5_03Suite(tempSecret);
     await logSuite(CLIENT_ID);
   } finally {
     for (const step of cleanup.reverse()) {

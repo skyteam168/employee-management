@@ -1,5 +1,5 @@
 import type { AgentToolGrant } from '@prisma/client';
-import type { McpToolDef } from '@em/shared';
+import type { AgentScopeMode, McpToolDef } from '@em/shared';
 
 /**
  * MCP 侧的身份（M5-01）。
@@ -15,6 +15,12 @@ export interface McpPrincipal {
   name: string;
   /** 主体账号：M5-03 之后的数据范围以此为上限（rule.md §10.3） */
   ownerUserId: string;
+  /** 数据范围档位（M5-03）：INHERIT 继承 owner / DEPT 指定部门子树 / SELF 仅本人 */
+  scopeMode: AgentScopeMode;
+  /** DEPT 模式订阅的部门根节点 id（其余模式为空数组） */
+  scopeDeptIds: string[];
+  /** 密钥哈希指纹：令牌签发时写入 sfp，用于判断密钥是否已轮换（不可逆） */
+  secretFingerprint: string;
   /** toolName → 授权项 */
   grants: Map<string, AgentToolGrant>;
 }
@@ -28,6 +34,8 @@ export interface McpCallContext {
   transport: McpTransportKind;
   /** 响应文案语言（取自请求头 Accept-Language），如 zh-CN / vi / en */
   locale: string;
+  /** 本次调用的数据范围档位（M5-04 落库用） */
+  scopeMode?: AgentScopeMode;
 }
 
 export interface McpToolResult {

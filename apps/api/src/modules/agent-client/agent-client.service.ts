@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import bcrypt from 'bcryptjs';
 import { AgentToolGrant } from '@prisma/client';
-import { ERRORS, findMcpTool, MCP_TOOLS, type McpToolDef } from '@em/shared';
+import { ERRORS, findMcpTool, MCP_TOOLS, type McpToolDef, type AgentScopeMode } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { RequestAuth } from '../../core/context/auth-context';
+import { AccessService } from '../../core/access/access.service';
 import { AuditService } from '../../core/audit/audit.service';
 import { AgentClientRepository, type AgentClientSafe } from './agent-client.repository';
+import { AgentScopeService, readScopeDeptIds, type DeptLabel } from './agent-scope.service';
 import type {
   AgentCallLogQueryDto,
   AgentClientQueryDto,
@@ -16,7 +18,11 @@ import type {
   UpdateAgentGrantsDto,
 } from './dto/agent-client.dto';
 
-export interface AgentClientRow extends AgentClientSafe {
+export interface AgentClientRow extends Omit<AgentClientSafe, 'scopeDeptIds'> {
+  /** 已从 Json 归一化为 string[] */
+  scopeDeptIds: string[];
+  /** 部门根节点名称（列表列与编辑回显） */
+  scopeDeptLabels: DeptLabel[];
   ownerName: string;
   grantCount: number;
   logCount: number;
@@ -40,6 +46,8 @@ export class AgentClientService {
   constructor(
     private readonly repo: AgentClientRepository,
     private readonly auditService: AuditService,
+    private readonly access: AccessService,
+    private readonly scope: AgentScopeService,
   ) {}
 
   async list(query: AgentClientQueryDto): Promise<{
@@ -56,13 +64,19 @@ export class AgentClientService {
     const ownerIds = Array.from(new Set(items.map((item) => item.ownerUserId)));
     const owners = await this.repo.findUsersByIds(ownerIds);
     const ownerName = new Map(owners.map((user) => [user.id, user.displayName || user.username]));
+    const labelById = await this.loadLabels(items.flatMap((item) => readScopeDeptIds(item.scopeDeptIds)));
     return {
-      items: items.map((item) => ({
-        ...item,
-        ownerName: ownerName.get(item.ownerUserId) ?? '-',
-        grantCount: item._count.toolGrants,
-        logCount: item._count.callLogs,
-      })),
+      items: items.map((item) => {
+        const scopeDeptIds = readScopeDeptIds(item.scopeDeptIds);
+        return {
+          ...item,
+          scopeDeptIds,
+          scopeDeptLabels: scopeDeptIds.map((id) => labelById.get(id)).filter((label): label is DeptLabel => Boolean(label)),
+          ownerName: ownerName.get(item.ownerUserId) ?? '-',
+          grantCount: item._count.toolGrants,
+          logCount: item._count.callLogs,
+        } as AgentClientRow;
+      }),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -72,8 +86,12 @@ export class AgentClientService {
   async detail(id: string): Promise<AgentClientRow> {
     const client = await this.clientOrThrow(id);
     const [grants, owner] = await Promise.all([this.repo.findGrants(id), this.repo.findUserById(client.ownerUserId)]);
+    const scopeDeptIds = readScopeDeptIds(client.scopeDeptIds);
+    const labelById = await this.loadLabels(scopeDeptIds);
     return {
       ...client,
+      scopeDeptIds,
+      scopeDeptLabels: scopeDeptIds.map((deptId) => labelById.get(deptId)).filter((label): label is DeptLabel => Boolean(label)),
       ownerName: owner ? owner.displayName || owner.username : '-',
       grantCount: grants.length,
       logCount: 0,
@@ -88,6 +106,9 @@ export class AgentClientService {
     const owner = await this.repo.findUserById(ownerUserId);
     if (!owner) throw new BizException(ERRORS.SYS_NOT_FOUND, `owner user ${ownerUserId} not found`);
 
+    // M5-03：数据范围不得超过 owner（rule.md §10.3）
+    const scopeConfig = await this.normalizeScope(dto.scopeMode, dto.scopeDeptIds, ownerUserId);
+
     const toolNames = Array.from(new Set(dto.toolNames ?? []));
     this.assertToolNames(toolNames);
 
@@ -99,6 +120,8 @@ export class AgentClientService {
       name: dto.name,
       description: dto.description,
       ownerUserId,
+      scopeMode: scopeConfig.scopeMode,
+      scopeDeptIds: scopeConfig.scopeDeptIds,
     });
     if (toolNames.length > 0) {
       await this.repo.replaceGrants(created.id, this.buildGrants(toolNames));
@@ -107,6 +130,8 @@ export class AgentClientService {
       clientId: created.clientId,
       name: created.name,
       ownerUserId,
+      scopeMode: scopeConfig.scopeMode,
+      scopeDeptIds: scopeConfig.scopeDeptIds,
       toolNames,
     });
     return { id: created.id, clientId: created.clientId, clientSecret };
@@ -114,14 +139,27 @@ export class AgentClientService {
 
   async update(id: string, dto: UpdateAgentClientDto, auth: RequestAuth): Promise<AgentClientRow> {
     const client = await this.clientOrThrow(id);
+    // 未传则保持原值；传了任一项都重新做越权校验（DEPT 子树 ⊆ owner 范围）
+    const scopeConfig = await this.normalizeScope(
+      dto.scopeMode ?? client.scopeMode,
+      dto.scopeDeptIds ?? readScopeDeptIds(client.scopeDeptIds),
+      client.ownerUserId,
+    );
     const updated = await this.repo.update(id, {
       name: dto.name,
       description: dto.description,
       status: dto.status,
+      scopeMode: scopeConfig.scopeMode,
+      scopeDeptIds: scopeConfig.scopeDeptIds,
     });
     await this.audit(auth, 'update', id, { clientId: client.clientId, ...dto });
+    const labelById = await this.loadLabels(scopeConfig.scopeDeptIds);
     return {
       ...updated,
+      scopeDeptIds: scopeConfig.scopeDeptIds,
+      scopeDeptLabels: scopeConfig.scopeDeptIds
+        .map((deptId) => labelById.get(deptId))
+        .filter((label): label is DeptLabel => Boolean(label)),
       ownerName: '-',
       grantCount: (await this.repo.findGrants(id)).length,
       logCount: 0,
@@ -223,6 +261,34 @@ export class AgentClientService {
   /** secret 形如 sk_<32 位 base64url>；库里只存 bcrypt 哈希 */
   private generateSecret(): string {
     return `sk_${randomBytes(24).toString('base64url')}`;
+  }
+
+  /** 部门 id → 名称映射（批量，避免 N+1） */
+  private async loadLabels(deptIds: string[]): Promise<Map<string, DeptLabel>> {
+    const labels = await this.scope.labels(Array.from(new Set(deptIds)));
+    return new Map(labels.map((label) => [label.id, label]));
+  }
+
+  /**
+   * 归一化数据范围配置：非 DEPT 模式清空部门列表；
+   * DEPT 模式要求非空且「部门子树 ⊆ owner 范围」，越界抛 9105（rule.md §10.3）。
+   */
+  private async normalizeScope(
+    scopeMode: AgentScopeMode | undefined,
+    scopeDeptIds: string[] | undefined,
+    ownerUserId: string,
+  ): Promise<{ scopeMode: AgentScopeMode; scopeDeptIds: string[] }> {
+    const mode: AgentScopeMode = scopeMode ?? 'INHERIT';
+    if (mode !== 'DEPT') return { scopeMode: mode, scopeDeptIds: [] };
+    const ids = Array.from(new Set(scopeDeptIds ?? []));
+    // DEPT 模式必须给出至少一个部门（A11）：这是参数缺失，不是越权，返回 9001
+    if (ids.length === 0) {
+      throw new BizException(ERRORS.SYS_VALIDATION_FAILED, 'scopeDeptIds is required when scopeMode=DEPT');
+    }
+    const owner = await this.access.resolve(ownerUserId);
+    if (!owner) throw new BizException(ERRORS.AGENT_UNAUTHORIZED, 'owner user disabled or missing');
+    await this.scope.assertWithinOwner(owner, ids);
+    return { scopeMode: 'DEPT', scopeDeptIds: ids };
   }
 
   private async clientOrThrow(id: string): Promise<AgentClientSafe> {

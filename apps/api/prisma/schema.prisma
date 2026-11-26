@@ -51,6 +51,16 @@ enum ScopeType {
   SELF
 }
 
+/// Agent 客户端的数据范围档位（M5-03）：只能收窄、不能放大 owner 的范围（rule.md §10.3）
+enum AgentScopeMode {
+  /// 与 owner 完全一致（默认，等于 M5-02 行为）
+  INHERIT
+  /// 限定在指定部门子树 ∩ owner 范围
+  DEPT
+  /// 仅 owner 本人对应的员工档案
+  SELF
+}
+
 // ===================== 组织 =====================
 
 model Dept {
@@ -564,6 +574,10 @@ model AgentClient {
   /// 数据范围不得超过 owner（rule.md §10.3）
   ownerUserId      String    @db.Char(36)
   status           Int       @default(1)
+  /// 数据范围档位（M5-03）：INHERIT 继承 owner / DEPT 指定部门 / SELF 仅本人
+  scopeMode        AgentScopeMode @default(INHERIT)
+  /// DEPT 模式订阅的部门根节点 id 数组（运行时按 path 展开子树）
+  scopeDeptIds     Json?
   lastUsedAt       DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -572,6 +586,7 @@ model AgentClient {
   callLogs   McpCallLog[]
 
   @@index([ownerUserId])
+  @@index([scopeMode])
   @@map("agent_client")
 }
 

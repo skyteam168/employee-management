@@ -133,6 +133,8 @@ export const ERRORS = {
   AGENT_TOOL_FORBIDDEN: { code: 9102, httpStatus: 403, messageZh: 'Agent 未获授权调用该工具', messageVi: 'Agent không được phép dùng công cụ này', messageEn: 'Tool not granted' },
   AGENT_CONFIRM_REQUIRED: { code: 9103, httpStatus: 428, messageZh: '该操作需要人工确认', messageVi: 'Cần xác nhận thủ công', messageEn: 'Confirmation required' },
   AGENT_TOOL_NOT_IMPLEMENTED: { code: 9104, httpStatus: 501, messageZh: '该工具尚未实现', messageVi: 'Công cụ chưa được triển khai', messageEn: 'Tool not implemented' },
+  AGENT_SCOPE_DENIED: { code: 9105, httpStatus: 403, messageZh: 'Agent 数据范围超出归属用户的可授权范围', messageVi: 'Phạm vi dữ liệu của Agent vượt quá phạm vi của người sở hữu', messageEn: 'Agent data scope exceeds owner scope' },
+  AGENT_RATE_LIMITED: { code: 9106, httpStatus: 429, messageZh: 'Agent 调用过于频繁，请稍后再试', messageVi: 'Agent gọi quá nhanh, vui lòng thử lại sau', messageEn: 'Agent rate limit exceeded' },
 } as const;
 
 export type ErrorKey = keyof typeof ERRORS;

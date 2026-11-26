@@ -46,6 +46,14 @@
         <el-table-column :label="t('agent.column.logCount')" width="90" align="center">
           <template #default="{ row }">{{ row.logCount }}</template>
         </el-table-column>
+        <el-table-column :label="t('agent.column.scope')" min-width="200">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.scopeMode === 'INHERIT' ? 'info' : 'warning'" effect="plain">
+              {{ t(`agent.scopeMode.${row.scopeMode}`) }}
+            </el-tag>
+            <span v-if="row.scopeMode === 'DEPT'" class="scope-depts">{{ deptText(row) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column :label="t('agent.column.status')" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="plain">
@@ -95,6 +103,31 @@
         </el-form-item>
         <el-form-item :label="t('agent.form.description')" prop="description">
           <el-input v-model="form.description" type="textarea" :rows="2" maxlength="255" show-word-limit />
+        </el-form-item>
+        <el-form-item :label="t('agent.form.scope')" prop="scopeMode">
+          <el-radio-group v-model="form.scopeMode" @change="onScopeModeChange">
+            <el-radio-button value="INHERIT">{{ t('agent.scopeMode.INHERIT') }}</el-radio-button>
+            <el-radio-button value="DEPT">{{ t('agent.scopeMode.DEPT') }}</el-radio-button>
+            <el-radio-button value="SELF">{{ t('agent.scopeMode.SELF') }}</el-radio-button>
+          </el-radio-group>
+          <p class="scope-tip">{{ t(`agent.scopeTip.${form.scopeMode}`) }}</p>
+        </el-form-item>
+        <el-form-item
+          v-if="form.scopeMode === 'DEPT'"
+          :label="t('agent.form.scopeDept')"
+          prop="scopeDeptIds"
+        >
+          <el-select
+            v-model="form.scopeDeptIds"
+            multiple
+            filterable
+            clearable
+            :placeholder="t('agent.form.scopeDeptPlaceholder')"
+            style="width: 100%"
+          >
+            <el-option v-for="dept in deptOptions" :key="dept.id" :label="deptLabel(dept)" :value="dept.id" />
+          </el-select>
+          <p class="scope-tip">{{ t('agent.form.scopeDeptTip') }}</p>
         </el-form-item>
         <el-form-item v-if="formEditingId" :label="t('agent.form.status')" prop="status">
           <el-switch v-model="form.status" :active-value="1" :inactive-value="0" />
@@ -253,6 +286,7 @@ import { Plus, Refresh, Search } from '@element-plus/icons-vue';
 import { MCP_TOOLS, mcpToolDesc, mcpToolName, type McpToolDef } from '@em/shared';
 import agentApi from '@/api/agent';
 import type { AgentCallLogRow, AgentClientRow, AgentGrantPayload } from '@/api/agent';
+import deptApi, { type DeptItem } from '@/api/dept';
 import { useAppStore, useAuthStore } from '@/stores';
 import { formatDateTime } from '@/utils/datetime';
 
@@ -322,10 +356,59 @@ const form = reactive({
   description: '',
   status: 1,
   toolNames: [] as string[],
+  /** M5-03：数据范围档位与选中的部门（DEPT 模式） */
+  scopeMode: 'INHERIT' as 'INHERIT' | 'DEPT' | 'SELF',
+  scopeDeptIds: [] as string[],
 });
+
+const deptOptions = ref<DeptItem[]>([]);
+
+/** 部门名按当前语言取（与部门树、员工列表口径一致） */
+function deptLabel(dept: DeptItem): string {
+  const lang = String(appStore.locale ?? 'zh-CN');
+  if (lang.startsWith('vi')) return dept.nameVi || dept.nameZh;
+  if (lang.startsWith('en')) return dept.nameEn || dept.nameZh;
+  return dept.nameZh || dept.nameVi;
+}
+
+/** 列表列里的部门摘要（最多 3 个，其余折叠为 +N） */
+function deptText(row: AgentClientRow): string {
+  const labels = (row.scopeDeptLabels ?? []).map((item) => {
+    const lang = String(appStore.locale ?? 'zh-CN');
+    return lang.startsWith('vi') ? item.nameVi || item.nameZh : item.nameZh || item.nameVi;
+  });
+  if (labels.length === 0) return '-';
+  const head = labels.slice(0, 3).join('、');
+  return labels.length > 3 ? `${head} +${labels.length - 3}` : head;
+}
+
+async function loadDepts(): Promise<void> {
+  try {
+    deptOptions.value = await deptApi.flat();
+  } catch {
+    deptOptions.value = [];
+  }
+}
+
+/** 切到非 DEPT 时清空已选部门，避免提交无关 id */
+function onScopeModeChange(): void {
+  if (form.scopeMode !== 'DEPT') form.scopeDeptIds = [];
+}
 
 const formRules = computed<FormRules>(() => ({
   name: [{ required: true, message: t('agent.validation.nameRequired'), trigger: 'blur' }],
+  scopeDeptIds:
+    form.scopeMode === 'DEPT'
+      ? [
+          {
+            required: true,
+            type: 'array' as const,
+            min: 1,
+            message: t('agent.validation.scopeDeptRequired'),
+            trigger: 'change',
+          },
+        ]
+      : [],
 }));
 
 function openForm(row?: AgentClientRow): void {
@@ -334,6 +417,8 @@ function openForm(row?: AgentClientRow): void {
   form.description = row?.description ?? '';
   form.status = row?.status ?? 1;
   form.toolNames = [];
+  form.scopeMode = row?.scopeMode ?? 'INHERIT';
+  form.scopeDeptIds = [...(row?.scopeDeptIds ?? [])];
   formVisible.value = true;
 }
 
@@ -349,6 +434,8 @@ async function submitForm(): Promise<void> {
         name: form.name,
         description: form.description || undefined,
         status: form.status,
+        scopeMode: form.scopeMode,
+        scopeDeptIds: form.scopeMode === 'DEPT' ? form.scopeDeptIds : [],
       });
       ElMessage.success(t('agent.updated', { name: form.name }));
       formVisible.value = false;
@@ -358,6 +445,8 @@ async function submitForm(): Promise<void> {
         name: form.name,
         description: form.description || undefined,
         toolNames: form.toolNames,
+        scopeMode: form.scopeMode,
+        scopeDeptIds: form.scopeMode === 'DEPT' ? form.scopeDeptIds : [],
       });
       formVisible.value = false;
       ElMessage.success(t('agent.created', { name: form.name }));
@@ -532,10 +621,26 @@ async function openLogs(row: AgentClientRow): Promise<void> {
   await loadLogs();
 }
 
-onMounted(() => loadClients());
+onMounted(() => {
+  void loadClients();
+  void loadDepts();
+});
 </script>
 
 <style scoped>
+.scope-depts {
+  margin-left: 8px;
+  color: var(--fk-text-muted, #6b7685);
+  font-size: 12px;
+}
+
+.scope-tip {
+  margin: 4px 0 0;
+  color: var(--fk-text-muted, #6b7685);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .page {
   padding: 4px 0 16px;
 }

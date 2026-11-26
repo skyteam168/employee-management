@@ -27,6 +27,7 @@ export const agentMessages = {
         owner: '归属人',
         grantCount: '授权工具',
         logCount: '调用数',
+        scope: '数据范围',
         status: '状态',
         lastUsedAt: '最后调用',
         createdAt: '创建时间',
@@ -49,6 +50,16 @@ export const agentMessages = {
         READ: '只读',
         WRITE: '写入',
       },
+      scopeMode: {
+        INHERIT: '同归属人',
+        DEPT: '指定部门',
+        SELF: '仅本人',
+      },
+      scopeTip: {
+        INHERIT: '与归属人的数据范围完全一致（推荐）',
+        DEPT: '只能看到所选部门及下级部门的数据，且不会超出归属人自身的范围',
+        SELF: '只能看到归属人本人的员工档案，不包含其部门',
+      },
       form: {
         createTitle: '新增 Agent 客户端',
         editTitle: '编辑 Agent 客户端',
@@ -57,6 +68,10 @@ export const agentMessages = {
         tools: '初始授权工具',
         toolsTip: '创建后可在「工具授权」里调整',
         status: '状态',
+        scope: '数据范围',
+        scopeDept: '订阅部门',
+        scopeDeptPlaceholder: '选择一个或多个部门（含下级）',
+        scopeDeptTip: '运行时会展开所选部门的全部下级；超出归属人范围的部门无法保存',
       },
       secret: {
         title: '客户端密钥（只显示这一次）',
@@ -93,6 +108,7 @@ export const agentMessages = {
       copied: '已复制',
       validation: {
         nameRequired: '请填写客户端名称',
+        scopeDeptRequired: '「指定部门」模式至少要选一个部门',
       },
     },
   },
@@ -120,6 +136,7 @@ export const agentMessages = {
         owner: 'Người phụ trách',
         grantCount: 'Công cụ được cấp',
         logCount: 'Số lần gọi',
+        scope: 'Phạm vi dữ liệu',
         status: 'Trạng thái',
         lastUsedAt: 'Lần gọi cuối',
         createdAt: 'Ngày tạo',
@@ -142,6 +159,16 @@ export const agentMessages = {
         READ: 'Chỉ đọc',
         WRITE: 'Ghi',
       },
+      scopeMode: {
+        INHERIT: 'Theo người phụ trách',
+        DEPT: 'Phòng ban chỉ định',
+        SELF: 'Chỉ cá nhân',
+      },
+      scopeTip: {
+        INHERIT: 'Trùng đúng phạm vi dữ liệu của người phụ trách (khuyến nghị)',
+        DEPT: 'Chỉ thấy dữ liệu của phòng ban đã chọn và cấp dưới, không vượt quá phạm vi của người phụ trách',
+        SELF: 'Chỉ thấy hồ sơ nhân viên của chính người phụ trách, không gồm phòng ban',
+      },
       form: {
         createTitle: 'Thêm Agent',
         editTitle: 'Sửa Agent',
@@ -150,6 +177,10 @@ export const agentMessages = {
         tools: 'Công cụ cấp quyền ban đầu',
         toolsTip: 'Có thể điều chỉnh lại trong mục Cấp quyền công cụ',
         status: 'Trạng thái',
+        scope: 'Phạm vi dữ liệu',
+        scopeDept: 'Phòng ban',
+        scopeDeptPlaceholder: 'Chọn một hoặc nhiều phòng ban (gồm cấp dưới)',
+        scopeDeptTip: 'Khi gọi sẽ mở rộng toàn bộ cấp dưới của phòng ban đã chọn; phòng ban vượt phạm vi người phụ trách không lưu được',
       },
       secret: {
         title: 'Khoá của Agent (chỉ hiển thị một lần)',
@@ -186,6 +217,7 @@ export const agentMessages = {
       copied: 'Đã sao chép',
       validation: {
         nameRequired: 'Vui lòng nhập tên Agent',
+        scopeDeptRequired: 'Chế độ Phòng ban chỉ định cần chọn ít nhất một phòng ban',
       },
     },
   },
@@ -213,6 +245,7 @@ export const agentMessages = {
         owner: 'Owner',
         grantCount: 'Granted tools',
         logCount: 'Calls',
+        scope: 'Data scope',
         status: 'Status',
         lastUsedAt: 'Last call',
         createdAt: 'Created',
@@ -235,6 +268,16 @@ export const agentMessages = {
         READ: 'Read',
         WRITE: 'Write',
       },
+      scopeMode: {
+        INHERIT: 'Same as owner',
+        DEPT: 'Selected depts',
+        SELF: 'Owner only',
+      },
+      scopeTip: {
+        INHERIT: 'Exactly the owner data scope (recommended)',
+        DEPT: 'Only the selected departments and their sub-departments, never beyond the owner scope',
+        SELF: 'Only the owner’s own employee record, without the department',
+      },
       form: {
         createTitle: 'New Agent client',
         editTitle: 'Edit Agent client',
@@ -243,6 +286,10 @@ export const agentMessages = {
         tools: 'Initial tool grants',
         toolsTip: 'Adjustable later under Tool grants',
         status: 'Status',
+        scope: 'Data scope',
+        scopeDept: 'Departments',
+        scopeDeptPlaceholder: 'Pick one or more departments (sub-departments included)',
+        scopeDeptTip: 'Sub-departments are expanded at call time; departments beyond the owner scope cannot be saved',
       },
       secret: {
         title: 'Client secret (shown only once)',
@@ -279,6 +326,7 @@ export const agentMessages = {
       copied: 'Copied',
       validation: {
         nameRequired: 'Please enter the client name',
+        scopeDeptRequired: 'Select at least one department for the Selected depts mode',
       },
     },
   },

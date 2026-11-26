@@ -10,7 +10,10 @@ import { ElectionModule } from '../modules/election/election.module';
 import { McpAuthService } from './mcp-auth.service';
 import { McpCallLogService } from './mcp-call-log.service';
 import { McpGateway } from './mcp-gateway';
+import { McpRateLimitService } from './mcp-rate-limit.service';
 import { McpRequestAuthService } from './mcp-request-auth.service';
+import { McpScopeNarrowService } from './mcp-scope-narrow.service';
+import { McpTokenService } from './mcp-token.service';
 import { McpToolRegistry } from './mcp-tool.registry';
 
 /**
@@ -33,7 +36,16 @@ import { McpToolRegistry } from './mcp-tool.registry';
     ExamResultModule,
     ElectionModule,
   ],
-  providers: [McpAuthService, McpRequestAuthService, McpToolRegistry, McpCallLogService, McpGateway],
-  exports: [McpGateway, McpAuthService, McpToolRegistry],
+  providers: [
+    McpAuthService,
+    McpTokenService,
+    McpScopeNarrowService,
+    McpRateLimitService,
+    McpRequestAuthService,
+    McpToolRegistry,
+    McpCallLogService,
+    McpGateway,
+  ],
+  exports: [McpGateway, McpAuthService, McpTokenService, McpRateLimitService, McpToolRegistry],
 })
 export class McpModule {}

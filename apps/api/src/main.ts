@@ -3,7 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { AuditService } from './core/audit/audit.service';
 import { McpGateway } from './mcp/mcp-gateway';
+import { McpRateLimitService } from './mcp/mcp-rate-limit.service';
+import { createMcpTokenHandler, type McpTokenHandler } from './mcp/mcp-token.handler';
+import { McpTokenService } from './mcp/mcp-token.service';
 import { createMcpHttpHandler, type McpHttpHandler } from './mcp/mcp-http.handler';
 
 async function bootstrap(): Promise<void> {
@@ -38,9 +42,24 @@ async function bootstrap(): Promise<void> {
     const mcpPath = config.get<string>('MCP_HTTP_PATH') ?? '/mcp';
     const httpInstance = app.getHttpAdapter().getInstance() as {
       all: (path: string, handler: McpHttpHandler) => void;
+      post: (path: string, handler: McpTokenHandler) => void;
     };
-    httpInstance.all(mcpPath, createMcpHttpHandler(app.get(McpGateway), new Logger('McpHttp')));
+    httpInstance.all(
+      mcpPath,
+      createMcpHttpHandler(app.get(McpGateway), app.get(McpRateLimitService), new Logger('McpHttp')),
+    );
+    // M5-03：client_credentials 令牌端点（同样不进 Nest 路由链，返回标准 OAuth2 字段）
+    httpInstance.post(
+      `${mcpPath}/oauth/token`,
+      createMcpTokenHandler(
+        app.get(McpGateway),
+        app.get(McpTokenService),
+        app.get(AuditService),
+        new Logger('McpToken'),
+      ),
+    );
     logger.log(`MCP Streamable HTTP: http://localhost:${port}${mcpPath}`);
+    logger.log(`MCP OAuth 令牌端点: http://localhost:${port}${mcpPath}/oauth/token`);
   }
 
   await app.listen(port);

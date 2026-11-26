@@ -35,6 +35,14 @@ export class AccessRepository {
     });
   }
 
+  findDeptLabels(ids: string[]) {
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.prisma.dept.findMany({
+      where: { id: { in: ids }, deletedAt: null },
+      select: { id: true, nameZh: true, nameVi: true },
+    });
+  }
+
   /** 按路径前缀取子树（参数化 IN，禁止字符串拼 SQL） */
   findDescendantDeptIds(basePaths: string[]) {
     if (basePaths.length === 0) return Promise.resolve([]);

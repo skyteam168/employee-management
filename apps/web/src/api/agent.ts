@@ -1,5 +1,5 @@
 /** Agent 接入管理接口（M5-00，rule.md §7.7：URL 只在本文件出现） */
-import type { McpToolDef } from '@em/shared';
+import type { AgentScopeMode, McpToolDef } from '@em/shared';
 import { http } from './http';
 
 export type { McpToolDef };
@@ -12,6 +12,12 @@ export interface AgentClientRow {
   ownerUserId: string;
   ownerName: string;
   status: number;
+  /** 数据范围档位（M5-03）：INHERIT / DEPT / SELF */
+  scopeMode: AgentScopeMode;
+  /** DEPT 模式选中的部门 id */
+  scopeDeptIds: string[];
+  /** 部门名称（按语言取 nameZh / nameVi） */
+  scopeDeptLabels: Array<{ id: string; nameZh: string; nameVi: string }>;
   lastUsedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -72,12 +78,16 @@ export interface CreateAgentClientPayload {
   description?: string;
   ownerUserId?: string;
   toolNames?: string[];
+  scopeMode?: AgentScopeMode;
+  scopeDeptIds?: string[];
 }
 
 export interface UpdateAgentClientPayload {
   name?: string;
   description?: string;
   status?: number;
+  scopeMode?: AgentScopeMode;
+  scopeDeptIds?: string[];
 }
 
 export interface AgentGrantPayload {

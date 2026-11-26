@@ -5,6 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { BizException } from '../common/exceptions/biz.exception';
 import { ERRORS } from '@em/shared';
 import type { McpGateway } from './mcp-gateway';
+import type { McpRateLimitService } from './mcp-rate-limit.service';
 import type { McpPrincipal } from './mcp.types';
 
 /** express 已解析好的请求（含 body 与 ip），只依赖 Node 类型，避免与平台的 express 版本耦合 */
@@ -72,7 +73,11 @@ function sendJsonRpcError(
  * 走 Controller 会被 ValidationPipe / TransformInterceptor（{code,data,message} 包装）/ 异常过滤器破坏报文。
  * 采用 stateless 模式（sessionIdGenerator: undefined）：每个 POST 独立建 Server + Transport，响应结束即销毁。
  */
-export function createMcpHttpHandler(gateway: McpGateway, logger: Logger) {
+export function createMcpHttpHandler(
+  gateway: McpGateway,
+  rateLimit: McpRateLimitService,
+  logger: Logger,
+) {
   return async function mcpHttpHandler(req: McpHttpRequest, res: ServerResponse): Promise<void> {
     for (const [key, value] of Object.entries(CORS_HEADERS)) res.setHeader(key, value);
 
@@ -94,16 +99,24 @@ export function createMcpHttpHandler(gateway: McpGateway, logger: Logger) {
 
     const credential = gateway.parseAuthorization(headerValue(req.headers.authorization));
     if (!credential) {
-      sendJsonRpcError(res, 401, -32001, 'Agent unauthorized: Authorization header must be "Bearer <clientId>.<secret>"', {
-        'WWW-Authenticate': 'Bearer realm="mcp"',
-      }, { errorCode: ERRORS.AGENT_UNAUTHORIZED.code });
+      sendJsonRpcError(
+        res,
+        401,
+        -32001,
+        'Agent unauthorized: Authorization must be "Bearer <access_token>" (or legacy "Bearer <clientId>.<secret>")',
+        { 'WWW-Authenticate': 'Bearer realm="mcp"' },
+        { errorCode: ERRORS.AGENT_UNAUTHORIZED.code },
+      );
       logger.warn(`MCP 鉴权失败 trace=${traceId}: 凭据格式不符 code=9101`);
       return;
     }
 
     let principal: McpPrincipal;
     try {
-      principal = await gateway.authenticate(credential.clientId, credential.secret);
+      principal =
+        credential.kind === 'token'
+          ? await gateway.authenticateToken(credential.token)
+          : await gateway.authenticate(credential.clientId, credential.secret);
     } catch (error) {
       if (error instanceof BizException) {
         sendJsonRpcError(res, error.def.httpStatus, -32001, 'Agent unauthorized', {
@@ -114,6 +127,23 @@ export function createMcpHttpHandler(gateway: McpGateway, logger: Logger) {
       logger.error(`MCP 鉴权异常 trace=${traceId}: ${(error as Error).message}`);
       sendJsonRpcError(res, 500, -32603, 'Internal error');
       return;
+    }
+
+    // M5-03：单 Agent 限流（60 次/分钟，rule.md §10.3），超限 9106 + Retry-After
+    const quota = rateLimit.consume(principal.agentClientId);
+    if (!quota.ok) {
+      sendJsonRpcError(
+        res,
+        ERRORS.AGENT_RATE_LIMITED.httpStatus,
+        -32002,
+        'Agent rate limit exceeded',
+        { 'Retry-After': String(quota.retryAfterSeconds) },
+        { errorCode: ERRORS.AGENT_RATE_LIMITED.code },
+      );
+      return;
+    }
+    if (credential.kind === 'legacy' && gateway.legacyBearerEnabled) {
+      logger.debug(`MCP 使用长期密钥鉴权（兼容通道）clientId=${principal.clientId} trace=${traceId}`);
     }
 
     const server = gateway.createServer(principal, {

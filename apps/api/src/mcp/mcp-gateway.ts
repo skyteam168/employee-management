@@ -4,7 +4,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { ERRORS, mcpToolDesc, mcpToolName } from '@em/shared';
 import { BizException } from '../common/exceptions/biz.exception';
-import { McpAuthService } from './mcp-auth.service';
+import { McpAuthService, type McpBearer } from './mcp-auth.service';
 import { McpCallLogService } from './mcp-call-log.service';
 import { McpToolRegistry } from './mcp-tool.registry';
 import type { McpCallContext, McpPrincipal, McpToolOutcome, McpTransportKind } from './mcp.types';
@@ -45,9 +45,27 @@ export class McpGateway {
     return this.auth.authenticate(clientId, secret);
   }
 
-  /** 解析 `Authorization: Bearer <clientId>.<secret>`（HTTP 入口用） */
-  parseAuthorization(header?: string | string[] | null): { clientId: string; secret: string } | null {
-    return this.auth.parseAuthorization(header);
+  /** M5-03：校验 client_credentials 令牌 */
+  authenticateToken(token: string): Promise<McpPrincipal> {
+    return this.auth.authenticateToken(token);
+  }
+
+  /**
+   * 解析 `Authorization: Bearer <token|clientId.secret>`（HTTP 入口用）。
+   * `MCP_LEGACY_BEARER=false` 时不再接受长期密钥（计划在 M6 安全自查时关闭）。
+   */
+  parseAuthorization(header?: string | string[] | null): McpBearer | null {
+    const parsed = this.auth.parseAuthorization(header);
+    if (!parsed) return null;
+    if (parsed.kind === 'legacy' && !this.legacyBearerEnabled) {
+      this.logger.warn(`长期密钥 Bearer 通道已关闭，拒绝 clientId=${parsed.clientId}`);
+      return null;
+    }
+    return parsed;
+  }
+
+  get legacyBearerEnabled(): boolean {
+    return (this.config.get<string>('MCP_LEGACY_BEARER') ?? 'true').toLowerCase() !== 'false';
   }
 
   /** 每个连接（HTTP 每个请求、stdio 一次）建一个 Server 实例 */

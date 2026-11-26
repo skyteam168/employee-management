@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AgentClient, AgentToolGrant, McpCallLog, Prisma } from '@prisma/client';
+import { AgentClient, AgentScopeMode, AgentToolGrant, McpCallLog, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 export interface AgentClientListFilter {
@@ -20,6 +20,8 @@ const CLIENT_SELECT = {
   description: true,
   ownerUserId: true,
   status: true,
+  scopeMode: true,
+  scopeDeptIds: true,
   lastUsedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -65,6 +67,32 @@ export class AgentClientRepository {
 
   findByClientId(clientId: string): Promise<AgentClient | null> {
     return this.prisma.agentClient.findUnique({ where: { clientId } });
+  }
+
+  /** 令牌验签后的二次校验要素（含密钥哈希，只在本仓储内部使用，不得直接透出到接口） */
+  findAuthById(id: string): Promise<{
+    id: string;
+    clientId: string;
+    name: string;
+    ownerUserId: string;
+    status: number;
+    clientSecretHash: string;
+    scopeMode: AgentScopeMode;
+    scopeDeptIds: Prisma.JsonValue;
+  } | null> {
+    return this.prisma.agentClient.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        clientId: true,
+        name: true,
+        ownerUserId: true,
+        status: true,
+        clientSecretHash: true,
+        scopeMode: true,
+        scopeDeptIds: true,
+      },
+    });
   }
 
   create(data: Prisma.AgentClientUncheckedCreateInput): Promise<AgentClientSafe> {

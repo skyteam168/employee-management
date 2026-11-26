@@ -5,6 +5,6 @@ import { AccessService } from './access.service';
 @Global()
 @Module({
   providers: [AccessRepository, AccessService],
-  exports: [AccessService],
+  exports: [AccessService, AccessRepository],
 })
 export class AccessModule {}

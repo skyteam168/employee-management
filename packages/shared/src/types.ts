@@ -2454,4 +2454,30 @@ export interface ElectionObjectionPage {
   page: number;
   pageSize: number;
   rows: ElectionObjectionRow[];
+}// ===================== Agent 接入（M5-03） =====================
+
+/**
+ * Agent 数据范围档位（只能收窄、不能放大 owner 的范围，rule.md §10.3）。
+ * INHERIT 与 owner 完全一致；DEPT 取「指定部门子树 ∩ owner 范围」；SELF 仅 owner 本人档案。
+ */
+export type AgentScopeMode = 'INHERIT' | 'DEPT' | 'SELF';
+
+/** 客户端数据范围视图（列表列与编辑回显） */
+export interface AgentClientScopeView {
+  scopeMode: AgentScopeMode;
+  /** DEPT 模式选中的部门根节点 id（其余模式为空数组） */
+  scopeDeptIds: string[];
+  /** 部门根节点（列表列与编辑回显共用；前端按当前语言取 nameZh / nameVi） */
+  scopeDeptLabels: Array<{ id: string; nameZh: string; nameVi: string }>;
+}
+
+/** client_credentials 令牌响应（POST /mcp/oauth/token） */
+export interface AgentTokenResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  /** 有效期（秒），默认 900 */
+  expires_in: number;
+  /** 令牌作用域，固定 mcp:tools */
+  scope: string;
+  client_id: string;
 }
