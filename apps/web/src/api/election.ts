@@ -128,8 +128,8 @@ export const electionApi = {
     return http.post<ElectionScoringOverview>(`/elections/${id}/open`);
   },
   /** 关闭投票并结算（OPEN → CLOSED）—— election:plan:manage（501） */
-  closeVoting(id: string): Promise<ElectionScoringOverview> {
-    return http.post<ElectionScoringOverview>(`/elections/${id}/close`);
+  closeVoting(id: string): Promise<ElectionResult> {
+    return http.post<ElectionResult>(`/elections/${id}/close`);
   },
   /** 投票看板（候选人 + 我的投票）—— election:vote:read（506） */
   voteBoard(id: string): Promise<ElectionVoteBoard> {

@@ -57,7 +57,7 @@
           </span>
         </div>
       </template>
-      <el-table :data="result.rows" size="small" border :empty-text="t('elections.result.noResult')">
+      <el-table :data="result.rows" size="small" border :empty-text="resultEmptyText">
         <el-table-column prop="rank" :label="t('elections.result.rank')" width="70" />
         <el-table-column prop="employeeNo" :label="t('elections.page.candidate.employeeNo')" width="110" />
         <el-table-column prop="name" :label="t('elections.result.employee')" min-width="110" />
@@ -95,9 +95,9 @@
     <el-card v-if="result" shadow="never">
       <el-tabs v-model="activeTab">
         <el-tab-pane :label="t('elections.result.terms')" name="terms">
-          <el-table :data="terms" size="small" border :empty-text="t('elections.result.noResult')">
+          <el-table :data="terms" size="small" border :empty-text="termsEmptyText">
             <el-table-column prop="employeeNo" :label="t('elections.page.candidate.employeeNo')" width="110" />
-            <el-table-column prop="employeeName" :label="t('elections.result.employee')" min-width="110" />
+            <el-table-column prop="name" :label="t('elections.result.employee')" min-width="110" />
             <el-table-column prop="electionName" :label="t('elections.result.batch')" min-width="180" />
             <el-table-column prop="termNo" :label="t('elections.scoring.maxTerms')" width="100" />
             <el-table-column :label="t('elections.result.startDate')" width="120">
@@ -130,7 +130,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('elections.result.objections')" name="objections">
-          <el-table :data="objections" size="small" border :empty-text="t('elections.result.noResult')">
+          <el-table :data="objections" size="small" border :empty-text="objectionsEmptyText">
             <el-table-column prop="employeeNo" :label="t('elections.page.candidate.employeeNo')" width="110" />
             <el-table-column prop="candidateName" :label="t('elections.result.employee')" min-width="120" />
             <el-table-column prop="reason" :label="t('elections.result.objectionReason')" min-width="240" />
@@ -222,6 +222,18 @@ const result = ref<ElectionResult | null>(null);
 const terms = ref<ElectionTermRow[]>([]);
 const objections = ref<ElectionObjectionRow[]>([]);
 const activeTab = ref<'terms' | 'objections'>('terms');
+
+/** 三张表空态：未结算（scoredAt 为空）统一提示「该批次尚未结算」，结算后按表区分 */
+const settled = computed(() => !!result.value?.scoredAt);
+const resultEmptyText = computed(() =>
+  settled.value ? t('elections.result.noCandidates') : t('elections.result.noResult'),
+);
+const termsEmptyText = computed(() =>
+  settled.value ? t('elections.result.noTerms') : t('elections.result.noResult'),
+);
+const objectionsEmptyText = computed(() =>
+  settled.value ? t('elections.result.noObjection') : t('elections.result.noResult'),
+);
 
 const terminateVisible = ref(false);
 const terminateReason = ref('');

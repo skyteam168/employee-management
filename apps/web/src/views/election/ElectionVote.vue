@@ -76,10 +76,10 @@
             {{ row.seniorityMonths === null ? '-' : t('elections.vote.seniority', { months: row.seniorityMonths }) }}
           </template>
         </el-table-column>
-        <el-table-column :label="t('elections.vote.appraisal')" width="90">
+        <el-table-column :label="t('elections.vote.appraisal')" width="100">
           <template #default="{ row }">{{ percent(row.appraisalScoreRate) }}</template>
         </el-table-column>
-        <el-table-column :label="t('elections.vote.exam')" width="90">
+        <el-table-column :label="t('elections.vote.exam')" width="100">
           <template #default="{ row }">{{ percent(row.examScoreRate) }}</template>
         </el-table-column>
         <el-table-column :label="t('elections.vote.skill')" width="90">
@@ -133,8 +133,9 @@ const progressPercent = computed(() => {
   return Math.round((board.value.myVotedCount / board.value.candidateCount) * 100);
 });
 
+/** 接口返回的考核/考试得分率已是 0–100 百分数（如 88.8），按 1 位小数直接展示，不能再 ×100 */
 function percent(value: number | null): string {
-  return value === null ? '-' : `${Math.round(value * 1000) / 10}%`;
+  return value === null ? '-' : `${Number(value.toFixed(1))}%`;
 }
 
 function formatWindow(start: string | null, end: string | null): string {
