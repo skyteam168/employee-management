@@ -71,12 +71,12 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'DEPT_SUPERVISOR', nameZh: '部门主管', nameVi: 'Trưởng bộ phận', nameEn: 'Dept. Supervisor',
-    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'system:dept:read'],
+    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'analytics:employee:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'DP0101' }],
   },
   {
     code: 'TEAM_LEADER', nameZh: '班组长', nameVi: 'Tổ trưởng', nameEn: 'Team Leader',
-    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'election:vote:cast'],
+    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'analytics:employee:read', 'election:vote:cast'],
     scopes: [{ type: ScopeType.DEPT, code: 'TM010101' }],
   },
   {
@@ -110,6 +110,13 @@ const EMPLOYEE_SEEDS: EmployeeSeed[] = [
   { employeeNo: 'NV0006', nameZh: '邓文雄', nameVi: 'Đặng Văn Hùng', gender: Gender.MALE, deptCode: 'TM010101', employeeType: EmployeeType.CADRE, positionName: '班组长', positionCode: 'P005', hireDate: '2018-02-12', phone: '0901234006', idCardMask: '001****2350', currentTask: '班组排产与质量' },
   { employeeNo: 'NV0007', nameZh: '裴氏兰', nameVi: 'Bùi Thị Lan', gender: Gender.FEMALE, deptCode: 'ADM', employeeType: EmployeeType.CADRE, positionName: '人事专员', hireDate: '2019-08-19', phone: '0901234007', idCardMask: '001****2351', currentTask: '人事与考勤' },
   { employeeNo: 'NV0008', nameZh: '武氏梅', nameVi: 'Vũ Thị Mai', gender: Gender.FEMALE, deptCode: 'TM010201', employeeType: EmployeeType.STAFF, positionName: '缝纫工', positionCode: 'P001', hireDate: '2024-04-02', phone: '0901234008', idCardMask: '001****2352', currentTask: '锁边' },
+  // M4-03：4 个班组各补到 3 名一线员工（排名样本 ≥ minSample=3；NV0006 为班组长，不计入班组样本人数）
+  { employeeNo: 'NV0009', nameZh: '武文德', nameVi: 'Vũ Văn Đức', gender: Gender.MALE, deptCode: 'TM010101', employeeType: EmployeeType.STAFF, positionName: '裁剪工', positionCode: 'P003', hireDate: '2023-08-14', phone: '0901234009', idCardMask: '001****2353', currentTask: '裁片分片' },
+  { employeeNo: 'NV0010', nameZh: '黄氏秋', nameVi: 'Hoàng Thị Thu', gender: Gender.FEMALE, deptCode: 'TM010102', employeeType: EmployeeType.STAFF, positionName: '裁剪工', positionCode: 'P003', hireDate: '2023-03-20', phone: '0901234010', idCardMask: '001****2354', currentTask: '拉布' },
+  { employeeNo: 'NV0011', nameZh: '阮文海', nameVi: 'Nguyễn Văn Hải', gender: Gender.MALE, deptCode: 'TM010102', employeeType: EmployeeType.STAFF, positionName: '裁剪工', positionCode: 'P003', hireDate: '2024-06-11', phone: '0901234011', idCardMask: '001****2355', currentTask: '自动裁床操作' },
+  { employeeNo: 'NV0012', nameZh: '陈文俊', nameVi: 'Trần Văn Tuấn', gender: Gender.MALE, deptCode: 'TM010201', employeeType: EmployeeType.STAFF, positionName: '缝纫工', positionCode: 'P001', hireDate: '2023-09-04', phone: '0901234012', idCardMask: '001****2356', currentTask: '平车缝制' },
+  { employeeNo: 'NV0013', nameZh: '黎氏香', nameVi: 'Lê Thị Hương', gender: Gender.FEMALE, deptCode: 'TM020101', employeeType: EmployeeType.STAFF, positionName: '包装工', hireDate: '2024-01-15', phone: '0901234013', idCardMask: '001****2357', currentTask: '成衣折叠' },
+  { employeeNo: 'NV0014', nameZh: '范文俊', nameVi: 'Phạm Văn Tuấn', gender: Gender.MALE, deptCode: 'TM020101', employeeType: EmployeeType.STAFF, positionName: '包装工', hireDate: '2024-11-25', phone: '0901234014', idCardMask: '001****2358', currentTask: '装箱标签' },
 ];
 
 const DICT_SEEDS: { code: string; nameZh: string; nameVi: string; items: [string, string, string][] }[] = [
@@ -209,16 +216,40 @@ async function main() {
   ];
 
   // employees 先于 users 建立关联，这里先写员工
+  /** 按部门编码沿 parentCode 链取祖先（车间 / 部门 / 班组），不依赖 DEPT_SEEDS 里的随机 id */
+  const parentCodeOf = new Map(DEPT_SEEDS.map((d) => [d.code, d.parentCode] as const));
+  const deptSeedByCode = new Map(DEPT_SEEDS.map((d) => [d.code, d] as const));
+  const ancestorsOf = (code: string): DeptSeed[] => {
+    const list: DeptSeed[] = [];
+    const self = deptSeedByCode.get(code);
+    if (self) list.push(self); // 自身也算（班组员工 deptId 即班组，teamId = 自身）
+    let cur = parentCodeOf.get(code) ?? null;
+    let guard = 0;
+    while (cur && guard++ < 20) {
+      const seed = deptSeedByCode.get(cur);
+      if (seed) list.push(seed);
+      cur = parentCodeOf.get(cur) ?? null;
+    }
+    return list;
+  };
   console.log('--- 5/7 employees ---');
   for (const e of EMPLOYEE_SEEDS) {
     const deptId = deptIdByCode.get(e.deptCode)!;
-    const ancestors = DEPT_SEEDS.filter((d) => deptPathByCode.get(e.deptCode)!.includes(`/${d.id}/`));
+    // 祖先按**部门编码**链推导（不能用 DEPT_SEEDS 里的随机 id：重跑 seed 时部门已存在 id 不同，会导致车间/部门/班组为 null）
+    const ancestors = ancestorsOf(e.deptCode);
     const workshop = ancestors.find((a) => a.type === DeptType.WORKSHOP);
     const department = ancestors.find((a) => a.type === DeptType.DEPARTMENT);
     const team = ancestors.find((a) => a.type === DeptType.TEAM);
-    await prisma.employee.upsert({
+    const orgIds = {
+      deptId,
+      workshopId: workshop ? (deptIdByCode.get(workshop.code) ?? null) : null,
+      departmentId: department ? (deptIdByCode.get(department.code) ?? null) : null,
+      teamId: team ? (deptIdByCode.get(team.code) ?? null) : null,
+    };
+    const savedEmp = await prisma.employee.upsert({
       where: { employeeNo: e.employeeNo },
       update: {},
+      select: { id: true, deptId: true, workshopId: true, departmentId: true, teamId: true },
       create: {
         id: randomUUID(),
         employeeNo: e.employeeNo,
@@ -231,9 +262,9 @@ async function main() {
         nationality: 'Việt Nam',
         idCardNoMask: e.idCardMask,
         deptId,
-        workshopId: workshop ? deptIdByCode.get(workshop.code) : null,
-        departmentId: department ? deptIdByCode.get(department.code) : null,
-        teamId: team ? deptIdByCode.get(team.code) : null,
+        workshopId: orgIds.workshopId,
+        departmentId: orgIds.departmentId,
+        teamId: orgIds.teamId,
         positionName: e.positionName,
         employeeType: e.employeeType,
         employmentStatus: EmploymentStatus.ACTIVE,
@@ -247,6 +278,15 @@ async function main() {
         habits: 'Đi làm sớm',
       },
     });
+    // 自愈：历史数据里车间/部门/班组为 null 的员工（旧版祖先判定抛错导致）按当前主档补齐
+    if (
+      savedEmp.deptId !== orgIds.deptId ||
+      savedEmp.workshopId !== orgIds.workshopId ||
+      savedEmp.departmentId !== orgIds.departmentId ||
+      savedEmp.teamId !== orgIds.teamId
+    ) {
+      await prisma.employee.update({ where: { id: savedEmp.id }, data: orgIds });
+    }
   }
   console.log(`  employees: ${EMPLOYEE_SEEDS.length}`);
 
