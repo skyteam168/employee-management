@@ -14,6 +14,7 @@ coverage/
 # temporary files
 .tmp-*
 !.tmp-/.gitkeep
+.tmp/
 # playwright capture dumps
 .playwright-mcp/
 # 临时验证脚本与诊断产物（不入仓，避免种子口令等调试信息进历史）

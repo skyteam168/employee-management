@@ -81,7 +81,7 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'EXAMINER', nameZh: '考官', nameVi: 'Giám khảo', nameEn: 'Examiner',
-    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:read', 'exam:attempt:grade', 'exam:grading', 'exam:result:read', 'exam:result:publish', 'employee:profile:read'],
+    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:read', 'exam:attempt:grade', 'exam:grading', 'exam:result:read', 'exam:result:publish', 'exam:result:export', 'employee:profile:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'F01' }],
   },
   {
@@ -255,7 +255,12 @@ async function main() {
     const employee = u.employeeNo ? await prisma.employee.findUnique({ where: { employeeNo: u.employeeNo } }) : null;
     const user = await prisma.user.upsert({
       where: { username: u.username },
-      update: { displayName: u.displayName, employeeId: employee?.id ?? null },
+      update: {
+        displayName: u.displayName,
+        employeeId: employee?.id ?? null,
+        // 种子账号密码以本文件为准，重跑 seed 即同步（否则历史密码残留，冒烟/文档账号不一致）
+        password: await bcrypt.hash(u.password, 10),
+      },
       create: {
         id: randomUUID(),
         username: u.username,

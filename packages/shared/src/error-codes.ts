@@ -95,6 +95,10 @@ export const ERRORS = {
   EXAM_GRADING_PUBLISHED: { code: 4045, httpStatus: 409, messageZh: '成绩已发布，不可再修改评分', messageVi: 'Điểm đã phát hành, không thể sửa điểm', messageEn: 'Result already published; grading is locked' },
   EXAM_ATTEMPT_EVENT_INVALID: { code: 4046, httpStatus: 400, messageZh: '切屏上报参数不合法（一次 1–20 条，类型须为页面隐藏或窗口失焦，时长 0–7200 秒）', messageVi: 'Tham số báo cáo chuyển màn hình không hợp lệ (1–20 bản ghi, loại phải là ẩn trang hoặc mất tiêu điểm, thời lượng 0–7200 giây)', messageEn: 'Invalid screen-switch report (1–20 items, kind must be visibility-hidden or window-blur, duration 0–7200s)' },
 
+  // 成绩统计（M4-01）：4047–4049 空闲，按方案占用 4050 / 4051
+  EXAM_RESULT_RANGE_INVALID: { code: 4050, httpStatus: 400, messageZh: '统计区间不合法（开始日期不能晚于结束日期，且不超过 366 天）', messageVi: 'Khoảng thống kê không hợp lệ (ngày bắt đầu không sau ngày kết thúc và không quá 366 ngày)', messageEn: 'Invalid range (start after end, or longer than 366 days)' },
+  EXAM_RESULT_EXPORT_TOO_LARGE: { code: 4051, httpStatus: 400, messageZh: '导出数据量超过单次上限（20000 行），请缩小筛选范围', messageVi: 'Dữ liệu xuất vượt giới hạn một lần (20000 dòng), vui lòng thu hẹp bộ lọc', messageEn: 'Export exceeds the 20000-row limit; narrow the filters' },
+
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },
   ELECT_NOT_ELIGIBLE: { code: 5002, httpStatus: 400, messageZh: '不满足参选资格', messageVi: 'Không đủ điều kiện ứng cử', messageEn: 'Not eligible' },

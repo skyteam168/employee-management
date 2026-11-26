@@ -1727,3 +1727,87 @@ export interface ExamAttemptEventsResult {
   maxDurationSeconds: number;
   items: ExamAttemptEventItem[];
 }
+
+// ===================== 成绩统计（M4-01） =====================
+
+/** 趋势粒度：区间 ≤ 60 天按日，> 60 天按 ISO 周（时区 Asia/Ho_Chi_Minh） */
+export type ExamResultGranularity = 'day' | 'week';
+
+/** 得分率分档键：<60 / 60–69.99 / 70–79.99 / 80–89.99 / ≥90 */
+export type ExamResultScoreBucketKey = 'lt60' | 'b60' | 'b70' | 'b80' | 'b90';
+
+/** 得分率分布档（按得分率百分比分档，跨试卷可比） */
+export interface ExamResultScoreBucket {
+  bucket: ExamResultScoreBucketKey;
+  count: number;
+}
+
+/** 成绩统计 KPI（只算已发布成绩；参考率含未发布交卷） */
+export interface ExamResultKpi {
+  /** 应考人数：参与人快照去重 */
+  participantCount: number;
+  /** 实考人数：有交卷记录去重（含未发布） */
+  attemptedCount: number;
+  /** 作答人次（含重考） */
+  attemptCount: number;
+  /** 参考率 % = 实考人数 ÷ 应考人数 */
+  attendanceRate: number;
+  /** 纳入统计的已发布成绩条数（同人同任务取最新一次，即去重后人数） */
+  publishedCount: number;
+  /** 通过率 %（只算已发布成绩） */
+  passRate: number;
+  /** 平均分 */
+  avgScore: number;
+  /** 平均得分率 % */
+  avgScoreRate: number;
+  maxScore: number;
+  minScore: number;
+  /** 已交卷未发布（提示用，不计入通过率 / 平均分） */
+  pendingPublishCount: number;
+}
+
+/** 趋势点 */
+export interface ExamResultTrendPoint {
+  /** 日：2026-11-05；周：2026-W45 */
+  bucket: string;
+  /** 区间起点（ISO 日期） */
+  startDate: string;
+  attemptCount: number;
+  publishedCount: number;
+  passRate: number;
+  avgScoreRate: number;
+}
+
+/** 任务维度统计行 */
+export interface ExamResultTaskRow {
+  taskId: string;
+  code: string;
+  titleZh: string;
+  titleVi: string;
+  titleEn?: string | null;
+  paperCode: string;
+  totalScore: number;
+  passScore: number;
+  participantCount: number;
+  attemptedCount: number;
+  attemptCount: number;
+  publishedCount: number;
+  passRate: number;
+  avgScore: number;
+  avgScoreRate: number;
+  /** 该任务最近一次成绩发布时间（无发布为 null） */
+  lastPublishedAt: string | null;
+}
+
+/** 成绩统计汇总（`GET /exam-results/summary`） */
+export interface ExamResultSummary {
+  range: { from: string; to: string; granularity: ExamResultGranularity };
+  kpi: ExamResultKpi;
+  distribution: {
+    scoreRate: ExamResultScoreBucket[];
+    pass: { passed: number; failed: number };
+  };
+  trend: ExamResultTrendPoint[];
+  /** 按最近发布时间倒序，最多 20 场 */
+  byTask: ExamResultTaskRow[];
+}
