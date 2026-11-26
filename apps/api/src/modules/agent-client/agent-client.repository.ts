@@ -79,6 +79,11 @@ export class AgentClientRepository {
     await this.prisma.agentClient.update({ where: { id }, data: { clientSecretHash } });
   }
 
+  /** MCP 调用时更新最近使用时间（M5-01；写入频率由 McpAuthService 节流） */
+  async touchLastUsed(id: string): Promise<void> {
+    await this.prisma.agentClient.update({ where: { id }, data: { lastUsedAt: new Date() } });
+  }
+
   async remove(id: string): Promise<void> {
     await this.prisma.agentClient.delete({ where: { id } });
   }

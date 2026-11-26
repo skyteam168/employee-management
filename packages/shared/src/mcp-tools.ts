@@ -143,6 +143,19 @@ export const MCP_TOOLS: McpToolDef[] = [
     descVi: 'Tạo bản nháp đánh giá, cần confirm_token; việc trình duyệt vẫn do người dùng làm trên hệ thống',
     descEn: 'Create an appraisal draft with confirm_token; submission for approval stays manual',
   },
+  {
+    name: 'system.ping',
+    group: 'system',
+    mode: 'READ',
+    sensitive: false,
+    requiresConfirmation: false,
+    nameZh: '连通性测试',
+    nameVi: 'Kiểm tra kết nối',
+    nameEn: 'Ping',
+    descZh: '返回服务时间与当前客户端标识，用于验证 Agent 接入链路是否通畅',
+    descVi: 'Trả về giờ máy chủ và mã ứng dụng hiện tại để kiểm tra kết nối Agent',
+    descEn: 'Return server time and the calling client id; used to verify the agent link',
+  },
 ];
 
 export const MCP_TOOL_NAMES: string[] = MCP_TOOLS.map((tool) => tool.name);

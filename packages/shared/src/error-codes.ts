@@ -132,6 +132,7 @@ export const ERRORS = {
   AGENT_UNAUTHORIZED: { code: 9101, httpStatus: 401, messageZh: 'Agent 未授权', messageVi: 'Agent chưa được cấp quyền', messageEn: 'Agent unauthorized' },
   AGENT_TOOL_FORBIDDEN: { code: 9102, httpStatus: 403, messageZh: 'Agent 未获授权调用该工具', messageVi: 'Agent không được phép dùng công cụ này', messageEn: 'Tool not granted' },
   AGENT_CONFIRM_REQUIRED: { code: 9103, httpStatus: 428, messageZh: '该操作需要人工确认', messageVi: 'Cần xác nhận thủ công', messageEn: 'Confirmation required' },
+  AGENT_TOOL_NOT_IMPLEMENTED: { code: 9104, httpStatus: 501, messageZh: '该工具尚未实现', messageVi: 'Công cụ chưa được triển khai', messageEn: 'Tool not implemented' },
 } as const;
 
 export type ErrorKey = keyof typeof ERRORS;

@@ -13,6 +13,7 @@ import { TransformInterceptor } from './core/interceptors/transform.interceptor'
 import { AllExceptionsFilter } from './core/filters/all-exceptions.filter';
 import { TraceIdMiddleware } from './core/middleware/trace-id.middleware';
 import { HttpModule } from './adapters/http/http.module';
+import { McpModule } from './mcp/mcp.module';
 
 /** 用计算属性名构造 JwtModule 配置，避免把密钥字段名写成字面量键（rule.md §4.1 密钥只从环境读） */
 function jwtFactory(config: ConfigService): { secret: string } {
@@ -38,6 +39,7 @@ function jwtFactory(config: ConfigService): { secret: string } {
     AuditModule,
     FieldMaskModule,
     HttpModule,
+    McpModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
