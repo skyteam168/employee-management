@@ -2208,4 +2208,244 @@ export interface ElectionCandidatePage {
   page: number;
   pageSize: number;
   rows: ElectionCandidateRow[];
+}// ===================== 班组长评选：加权评分 / 投票 / 公示 / 任期（M4-05） =====================
+
+/** 投票选项：赞成 / 反对 / 弃权 */
+export type ElectionVoteChoice = 'APPROVE' | 'REJECT' | 'ABSTAIN';
+
+/** 任期状态：生效 / 到期 / 终止 */
+export type ElectionTermStatus = 'ACTIVE' | 'EXPIRED' | 'TERMINATED';
+
+/** 公示异议处理状态 */
+export type ElectionObjectionStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+/** 当选名额模式：按班组各取 N 名 / 全批次前 N 名 */
+export type ElectionQuotaMode = 'PER_TEAM' | 'OVERALL';
+
+export interface ElectionScoringWeights {
+  appraisal: number;
+  exam: number;
+  skill: number;
+  seniority: number;
+  vote: number;
+}
+
+/** 批次评分与任期配置（存 `sel_election.scoringConfig`，逐批次可调） */
+export interface ElectionScoringConfig {
+  weights: ElectionScoringWeights;
+  /** 工龄满分月数（默认 60） */
+  targetSeniorityMonths: number;
+  quotaMode: ElectionQuotaMode;
+  quotaPerTeam: number;
+  quotaOverall: number;
+  /** 开放投票时的窗口天数（默认 7） */
+  voteDays: number;
+  /** 公示天数（默认 5） */
+  publishDays: number;
+  /** 任期月数（默认 12） */
+  termMonths: number;
+  /** 最多连任届数（默认 2） */
+  maxTerms: number;
+}
+
+export const ELECTION_SCORING_DEFAULT_CONFIG: ElectionScoringConfig = {
+  weights: { appraisal: 30, exam: 25, skill: 15, seniority: 10, vote: 20 },
+  targetSeniorityMonths: 60,
+  quotaMode: 'PER_TEAM',
+  quotaPerTeam: 1,
+  quotaOverall: 1,
+  voteDays: 7,
+  publishDays: 5,
+  termMonths: 12,
+  maxTerms: 2,
+};
+
+/** 配置域（前端表单与后端 DTO 共用） */
+export const ELECTION_SCORING_LIMITS = {
+  targetSeniorityMonths: { min: 1, max: 600 },
+  quotaPerTeam: { min: 1, max: 20 },
+  quotaOverall: { min: 1, max: 100 },
+  voteDays: { min: 1, max: 60 },
+  publishDays: { min: 1, max: 30 },
+  termMonths: { min: 6, max: 36 },
+  maxTerms: { min: 1, max: 10 },
+} as const;
+
+/** 评分概览（`GET /elections/:id/scoring`） */
+export interface ElectionScoringOverview {
+  electionId: string;
+  status: ElectionStatus;
+  config: ElectionScoringConfig;
+  voteStartAt: string | null;
+  voteEndAt: string | null;
+  publishStartAt: string | null;
+  publishEndAt: string | null;
+  screenedAt: string | null;
+  scoredAt: string | null;
+  eligibleCount: number;
+  /** 范围内有登录账号的在职员工数 */
+  voterCount: number;
+  /** 已投票员工数 */
+  votedCount: number;
+  /** 总票数 */
+  voteCount: number;
+  pendingObjections: number;
+}
+
+export interface ElectionVoteBoardCandidate {
+  employeeId: string;
+  employeeNo: string;
+  name: string;
+  deptName: string;
+  teamName: string;
+  positionName: string;
+  seniorityMonths: number | null;
+  appraisalScoreRate: number | null;
+  examScoreRate: number | null;
+  /** 技能达标项 / 要求项 */
+  skillMet: number | null;
+  skillRequired: number | null;
+  /** 我的选择；未投为 null */
+  myChoice: ElectionVoteChoice | null;
+  /** 是否还能投（窗口内且未过期） */
+  canVote: boolean;
+}
+
+export interface ElectionVoteBoard {
+  electionId: string;
+  code: string;
+  name: string;
+  status: ElectionStatus;
+  voteStartAt: string | null;
+  voteEndAt: string | null;
+  /** 是否处于投票窗口 */
+  votingOpen: boolean;
+  candidates: ElectionVoteBoardCandidate[];
+  /** 我已投的候选人数 */
+  myVotedCount: number;
+  candidateCount: number;
+  /** 参与率 %（已投票员工 ÷ 范围内有账号员工） */
+  participationRate: number;
+}
+
+/** 可投票批次摘要（`GET /elections/vote-boards`，投票页选择批次用） */
+export interface ElectionVoteBoardSummary {
+  electionId: string;
+  code: string;
+  name: string;
+  status: ElectionStatus;
+  voteStartAt: string | null;
+  voteEndAt: string | null;
+  votingOpen: boolean;
+  myVotedCount: number;
+  candidateCount: number;
+}
+
+export interface ElectionVoteInput {
+  candidateEmployeeId: string;
+  choice: ElectionVoteChoice;
+  comment?: string;
+}
+
+export interface ElectionVoteSubmitResult {
+  candidateEmployeeId: string;
+  choice: ElectionVoteChoice;
+  updatedAt: string;
+  myVotedCount: number;
+  candidateCount: number;
+}
+
+export interface ElectionDimensionScores {
+  appraisal: number;
+  exam: number;
+  skill: number;
+  seniority: number;
+  vote: number;
+}
+
+export interface ElectionScoreRow {
+  employeeId: string;
+  employeeNo: string;
+  name: string;
+  deptName: string;
+  teamName: string;
+  positionName: string;
+  seniorityMonths: number | null;
+  dimensionScores: ElectionDimensionScores;
+  objectiveScore: number;
+  voteApprove: number;
+  voteReject: number;
+  voteAbstain: number;
+  voteApproveRate: number | null;
+  finalScore: number;
+  rank: number;
+  elected: boolean;
+  termLimitSkipped: boolean;
+}
+
+export interface ElectionResult {
+  electionId: string;
+  code: string;
+  name: string;
+  status: ElectionStatus;
+  config: ElectionScoringConfig;
+  scoredAt: string | null;
+  publishStartAt: string | null;
+  publishEndAt: string | null;
+  voterCount: number;
+  votedCount: number;
+  voteCount: number;
+  rows: ElectionScoreRow[];
+  terms: ElectionTermRow[];
+  objections: ElectionObjectionRow[];
+  /** 当前是否在公示期 */
+  publishing: boolean;
+}
+
+export interface ElectionTermRow {
+  id: string;
+  electionId: string;
+  electionCode: string;
+  electionName: string;
+  employeeId: string;
+  employeeNo: string;
+  name: string;
+  deptName: string;
+  teamName: string;
+  termNo: number;
+  startDate: string;
+  endDate: string;
+  status: ElectionTermStatus;
+  terminateReason: string | null;
+}
+
+export interface ElectionTermPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: ElectionTermRow[];
+}
+
+export interface ElectionObjectionRow {
+  id: string;
+  electionId: string;
+  employeeId: string;
+  employeeNo: string;
+  employeeName: string;
+  candidateEmployeeId: string;
+  candidateEmployeeNo: string;
+  candidateName: string;
+  reason: string;
+  status: ElectionObjectionStatus;
+  handledBy: string | null;
+  handledAt: string | null;
+  handleNote: string | null;
+  createdAt: string;
+}
+
+export interface ElectionObjectionPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: ElectionObjectionRow[];
 }

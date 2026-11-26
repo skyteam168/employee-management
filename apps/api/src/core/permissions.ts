@@ -70,6 +70,12 @@ export const PERM = {
   ELECTION_PLAN_MANAGE: code('election:plan:manage'),
   ELECTION_CANDIDATE_MANAGE: code('election:candidate:manage'),
   ELECTION_CANDIDATE_EXPORT: code('election:candidate:export'),
+  ELECTION_VOTE_READ: code('election:vote:read'),
+  ELECTION_VOTE_CAST: code('election:vote:cast'),
+  ELECTION_RESULT_READ: code('election:result:read'),
+  ELECTION_RESULT_PUBLISH: code('election:result:publish'),
+  ELECTION_RESULT_EXPORT: code('election:result:export'),
+  ELECTION_OBJECTION_HANDLE: code('election:objection:handle'),
 
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),

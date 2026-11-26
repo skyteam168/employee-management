@@ -115,6 +115,13 @@ export const ERRORS = {
   ELECT_CANDIDATE_NOT_FOUND: { code: 5006, httpStatus: 404, messageZh: '评选批次或候选人不存在（含不在可见数据范围内）', messageVi: 'Không tìm thấy đợt bầu chọn hoặc ứng viên', messageEn: 'Election or candidate not found (or outside the visible data scope)' },
   ELECT_EXPORT_TOO_MANY_ROWS: { code: 5007, httpStatus: 400, messageZh: '导出行数超过上限（20000 行），请先缩小筛选条件', messageVi: 'Số dòng xuất vượt quá giới hạn (20000)', messageEn: 'Export exceeds 20000 rows, narrow the filter first' },
   ELECT_NOT_SCREENED: { code: 5008, httpStatus: 409, messageZh: '该批次尚未执行资格筛查', messageVi: 'Đợt bầu chọn chưa được sàng lọc tư cách', messageEn: 'Eligibility screening has not been run yet' },
+  ELECT_SCORING_CONFIG_INVALID: { code: 5009, httpStatus: 400, messageZh: '评分与任期配置不合法（权重合计须为 100，或参数越界）', messageVi: 'Cấu hình tính điểm và nhiệm kỳ không hợp lệ (tổng trọng số phải bằng 100)', messageEn: 'Invalid scoring/term configuration (weights must total 100)' },
+  ELECT_VOTE_WINDOW_CLOSED: { code: 5010, httpStatus: 409, messageZh: '当前不在投票窗口内，或批次状态不允许投票', messageVi: 'Ngoài thời gian bỏ phiếu hoặc trạng thái không cho phép', messageEn: 'Voting window closed or status not allowed' },
+  ELECT_VOTE_SELF: { code: 5011, httpStatus: 400, messageZh: '不能给自己投票', messageVi: 'Không thể tự bỏ phiếu cho mình', messageEn: 'Cannot vote for yourself' },
+  ELECT_VOTE_CANDIDATE_INVALID: { code: 5012, httpStatus: 404, messageZh: '候选人不在可投名单（未通过筛查或不在数据范围）', messageVi: 'Ứng viên không nằm trong danh sách được bỏ phiếu', messageEn: 'Candidate is not in the votable list' },
+  ELECT_RESULT_NOT_CLOSED: { code: 5013, httpStatus: 409, messageZh: '批次尚未结算或仍存在未处理异议', messageVi: 'Đợt bầu chọn chưa chốt kết quả hoặc còn khiếu nại chưa xử lý', messageEn: 'Election not closed or pending objections remain' },
+  ELECT_TERM_LIMIT: { code: 5014, httpStatus: 409, messageZh: '任期状态不允许该操作（已终止或连任已达上限）', messageVi: 'Trạng thái nhiệm kỳ không cho phép thao tác này', messageEn: 'Term status does not allow this operation' },
+  ELECT_OBJECTION_INVALID: { code: 5015, httpStatus: 400, messageZh: '异议内容不合法或重复提交（理由 10–500 字）', messageVi: 'Nội dung khiếu nại không hợp lệ hoặc bị trùng', messageEn: 'Invalid or duplicate objection (reason 10-500 chars)' },
 
   // 系统
   SYS_VALIDATION_FAILED: { code: 9001, httpStatus: 400, messageZh: '参数校验失败', messageVi: 'Dữ liệu không hợp lệ', messageEn: 'Validation failed' },

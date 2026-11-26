@@ -384,6 +384,14 @@ model Employee {
   /// 作为评选候选人的快照（M4-04）
   electionCandidates ElectionCandidate[]
 
+  /// 评议投票（M4-05）：作为投票人 / 候选人
+  electionVotesGiven      ElectionVote[]      @relation("ElectionVoteVoter")
+  electionVotesReceived   ElectionVote[]      @relation("ElectionVoteCandidate")
+  electionScores          ElectionScore[]
+  electionTerms           ElectionTerm[]
+  electionObjections      ElectionObjection[] @relation("ElectionObjectionEmployee")
+  electionObjectionsAbout ElectionObjection[] @relation("ElectionObjectionCandidate")
+
   @@index([deptId])
   @@index([workshopId])
   @@index([departmentId])
@@ -1559,6 +1567,7 @@ model ExamAttemptEvent {
   @@index([attemptId, occurredAt])
   @@map("exam_attempt_event")
 }
+
 // ===================== 班组长评选：资格门槛（M4-04） =====================
 
 /// 评选批次状态（M4-04 只用到 DRAFT / SCREENING；OPEN / CLOSED / PUBLISHED 留给 M4-05）
@@ -1617,6 +1626,29 @@ model Election {
   rules      ElectionRule[]
   candidates ElectionCandidate[]
 
+  /// 评分配置（M4-05）：权重与任期规则
+  /// 形如 { weights:{appraisal,exam,skill,seniority,vote}, targetSeniorityMonths, quotaMode, quotaPerTeam, quotaOverall, voteDays, publishDays, termMonths, maxTerms }
+  scoringConfig Json?
+
+  /// 投票窗口（M4-05）
+  voteStartAt DateTime?
+  voteEndAt   DateTime?
+
+  /// 公示期（M4-05）
+  publishStartAt DateTime?
+  publishEndAt   DateTime?
+  publishedAt    DateTime?
+  publishedBy    String?   @db.Char(36)
+
+  /// 最近一次结算（M4-05）
+  scoredAt DateTime?
+  scoredBy String?   @db.Char(36)
+
+  votes      ElectionVote[]
+  scores     ElectionScore[]
+  terms      ElectionTerm[]
+  objections ElectionObjection[]
+
   @@index([year, status])
   @@index([deletedAt])
   @@map("sel_election")
@@ -1661,4 +1693,153 @@ model ElectionCandidate {
   @@unique([electionId, employeeId])
   @@index([electionId, eligible])
   @@map("sel_election_candidate")
+}
+
+// ===================== 班组长评选：加权评分 / 投票 / 公示 / 任期（M4-05） =====================
+
+/// 评议投票选项：赞成 / 反对 / 弃权
+enum ElectionVoteChoice {
+  APPROVE
+  REJECT
+  ABSTAIN
+}
+
+/// 任期状态：生效 / 到期 / 终止
+enum ElectionTermStatus {
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+/// 公示异议处理状态：待处理 / 成立 / 不成立
+enum ElectionObjectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+/// 评议投票（M4-05）：一人对一名候选人一票，投票窗口内可改票
+model ElectionVote {
+  id         String   @id @default(uuid()) @db.Char(36)
+  electionId String   @db.Char(36)
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  /// 投票人
+  voterEmployeeId String   @db.Char(36)
+  voter           Employee @relation("ElectionVoteVoter", fields: [voterEmployeeId], references: [id], onDelete: Cascade)
+
+  /// 候选人
+  candidateEmployeeId String   @db.Char(36)
+  candidate           Employee @relation("ElectionVoteCandidate", fields: [candidateEmployeeId], references: [id], onDelete: Cascade)
+
+  choice  ElectionVoteChoice
+  comment String?            @db.VarChar(200)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([electionId, voterEmployeeId, candidateEmployeeId])
+  @@index([electionId, candidateEmployeeId])
+  @@index([electionId, voterEmployeeId])
+  @@map("sel_election_vote")
+}
+
+/// 评分快照（M4-05）：结算时整批覆盖，供结果页 / 公示 / 导出消费
+model ElectionScore {
+  id         String   @id @default(uuid()) @db.Char(36)
+  electionId String   @db.Char(36)
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// 分组键：班组长评选按班组；无班组退回部门
+  teamId String? @db.Char(36)
+
+  /// 原始指标：考核/考试得分率、技能达标项、工龄月数
+  metrics         Json
+  /// 各维度 0–100 分：appraisal / exam / skill / seniority / vote
+  dimensionScores Json
+
+  objectiveScore Decimal @db.Decimal(5, 2)
+
+  voteApprove     Int      @default(0)
+  voteReject      Int      @default(0)
+  voteAbstain     Int      @default(0)
+  /// 赞成率 = 赞成 ÷（赞成 + 反对）；无有效票为 null
+  voteApproveRate Decimal? @db.Decimal(5, 2)
+
+  finalScore       Decimal @db.Decimal(5, 2)
+  rank             Int
+  elected          Boolean @default(false)
+  /// 因连任上限被跳过
+  termLimitSkipped Boolean @default(false)
+
+  snapshotAt DateTime @default(now())
+
+  @@unique([electionId, employeeId])
+  @@index([electionId, rank])
+  @@index([electionId, elected])
+  @@map("sel_election_score")
+}
+
+/// 任期（M4-05）：当选人次日生效，默认 12 个月，连任上限默认 2 届
+model ElectionTerm {
+  id         String   @id @default(uuid()) @db.Char(36)
+  electionId String   @db.Char(36)
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  teamId String? @db.Char(36)
+  /// 第几届（该员工在该班组）
+  termNo Int
+
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+
+  status ElectionTermStatus @default(ACTIVE)
+
+  terminatedAt    DateTime?
+  terminatedBy    String?   @db.Char(36)
+  terminateReason String?   @db.VarChar(200)
+
+  createdBy String?  @db.Char(36)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([electionId, employeeId])
+  @@index([employeeId, teamId])
+  @@index([status, endDate])
+  @@map("sel_election_term")
+}
+
+/// 公示异议（M4-05）：公示期内提交，HR 处理留痕，不改自动结果
+model ElectionObjection {
+  id         String   @id @default(uuid()) @db.Char(36)
+  electionId String   @db.Char(36)
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  /// 提交人
+  employeeId String   @db.Char(36)
+  employee   Employee @relation("ElectionObjectionEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// 被异议的候选人
+  candidateEmployeeId String   @db.Char(36)
+  candidate           Employee @relation("ElectionObjectionCandidate", fields: [candidateEmployeeId], references: [id], onDelete: Cascade)
+
+  reason String @db.VarChar(500)
+
+  status ElectionObjectionStatus @default(PENDING)
+
+  handledBy  String?   @db.Char(36)
+  handledAt  DateTime?
+  handleNote String?   @db.VarChar(500)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([electionId, status])
+  @@map("sel_election_objection")
 }

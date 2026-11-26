@@ -34,6 +34,7 @@ import { ExamResultController } from './exam-result.controller';
 import { ExamAnalyticsController } from './exam-analytics.controller';
 import { EmployeeAnalyticsController } from './employee-analytics.controller';
 import { ElectionController } from './election.controller';
+import { ElectionVoteController } from './election-vote.controller';
 import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
@@ -103,6 +104,7 @@ import { UserController } from './user.controller';
     ExamResultController,
     ExamAnalyticsController,
     EmployeeAnalyticsController,
+    ElectionVoteController,
     ElectionController,
     AuditLogController,
     MetaController,
