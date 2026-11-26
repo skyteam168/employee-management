@@ -76,6 +76,23 @@ export class ExamAnalyticsRepository {
   }
 
   /**
+   * 指定任务是否存在且落在数据范围内（越权与不存在一律 false，避免探测）。
+   * 口径与 `examTaskScopeWhere` 一致：不存在 / 已删除 / 不在可见范围 → false。
+   */
+  async existsVisibleTask(
+    taskId: string,
+    scopeWhere: Prisma.ExamTaskWhereInput | null,
+  ): Promise<boolean> {
+    const and: Prisma.ExamTaskWhereInput[] = [{ id: taskId }];
+    if (scopeWhere) and.push(scopeWhere);
+    const row = await this.prisma.examTask.findFirst({
+      where: { AND: and, deletedAt: null },
+      select: { id: true },
+    });
+    return Boolean(row);
+  }
+
+  /**
    * 样本集合：区间内有发布时间的已判分成绩。
    * 同人同任务多轮作答的去重留给 service（按 publishedAt desc, attemptNo desc 取最新一条）。
    */

@@ -111,10 +111,17 @@ export class ExamAnalyticsService {
     const dimension = this.resolveDimension(query.dimension);
     const minSample = query.minSample ?? DEFAULT_MIN_SAMPLE;
 
+    // 指定任务时必须存在且落在数据范围内，否则 4005（不存在与不可见统一处理，避免探测；
+    // 与 M4-01 成绩统计、M3 阅卷同口径）
+    const scopeWhere = examTaskScopeWhere(auth.scope);
+    if (query.taskId && !(await this.repo.existsVisibleTask(query.taskId, scopeWhere))) {
+      throw new BizException(ERRORS.EXAM_TASK_NOT_FOUND, `taskId=${query.taskId}`);
+    }
+
     const attemptRows = await this.repo.findAttemptRows({
       from,
       to,
-      scopeWhere: examTaskScopeWhere(auth.scope),
+      scopeWhere,
       taskId: query.taskId,
       deptIds,
       employeeId,
