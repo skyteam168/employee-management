@@ -6,6 +6,7 @@ import { DictModule } from '../../modules/dict/dict.module';
 import { EmployeeModule } from '../../modules/employee/employee.module';
 import { EmployeeSkillModule } from '../../modules/employee-skill/employee-skill.module';
 import { Employee360Module } from '../../modules/employee-360/employee-360.module';
+import { EmployeeAnalyticsModule } from '../../modules/employee-analytics/employee-analytics.module';
 import { ExamModule } from '../../modules/exam/exam.module';
 import { ExamResultModule } from '../../modules/exam-result/exam-result.module';
 import { ExamAnalyticsModule } from '../../modules/exam-analytics/exam-analytics.module';
@@ -30,6 +31,7 @@ import { ExamGradingController } from './exam-grading.controller';
 import { ExamKnowledgePointController } from './exam-knowledge-point.controller';
 import { ExamResultController } from './exam-result.controller';
 import { ExamAnalyticsController } from './exam-analytics.controller';
+import { EmployeeAnalyticsController } from './employee-analytics.controller';
 import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
@@ -67,6 +69,7 @@ import { UserController } from './user.controller';
     ExamModule,
     ExamResultModule,
     ExamAnalyticsModule,
+    EmployeeAnalyticsModule,
   ],
   controllers: [
     AuthController,
@@ -96,6 +99,7 @@ import { UserController } from './user.controller';
     ExamKnowledgePointController,
     ExamResultController,
     ExamAnalyticsController,
+    EmployeeAnalyticsController,
     AuditLogController,
     MetaController,
   ],

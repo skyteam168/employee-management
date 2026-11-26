@@ -1890,4 +1890,142 @@ export interface ExamKnowledgeHeatmapSummary {
   cells: ExamKnowledgeHeatmapCell[];
   /** 薄弱知识点榜（得分率升序、样本充足优先），最多 10 条 */
   weakest: ExamKnowledgeHeatmapRow[];
+}// ===================== 车间/班组排名与个人成长曲线（M4-03） =====================
+
+/** 排名维度：车间 / 班组（个人榜随排名接口一起返回） */
+export type EmployeeAnalyticsDimension = 'workshop' | 'team';
+
+/** 组织主体层级（与 Dept.type 对应） */
+export type EmployeeRankingLevel = 'WORKSHOP' | 'TEAM';
+
+/** 组织排名样本门槛默认值（只作用于组织层级，个人榜不设门槛） */
+export const EMPLOYEE_ANALYTICS_MIN_SAMPLE = 3;
+/** 样本门槛允许区间 */
+export const EMPLOYEE_ANALYTICS_MIN_SAMPLE_MIN = 1;
+export const EMPLOYEE_ANALYTICS_MIN_SAMPLE_MAX = 100;
+/** 默认统计区间：近 90 天（含当日） */
+export const EMPLOYEE_ANALYTICS_DEFAULT_DAYS = 90;
+/** 统计区间上限：366 天（与 M4-01 一致） */
+export const EMPLOYEE_ANALYTICS_MAX_RANGE_DAYS = 366;
+/** 排名导出单次行数上限（超过报 4051） */
+export const EMPLOYEE_ANALYTICS_MAX_EXPORT_ROWS = 20_000;
+/** 个人榜返回上限 */
+export const EMPLOYEE_ANALYTICS_PERSONAL_TOP_N = 50;
+
+/** 组织排名行：一个车间或一个班组 */
+export interface EmployeeRankingRow {
+  id: string;
+  /** 组织编号（用于排序末位键，保证结果稳定） */
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn: string | null;
+  level: EmployeeRankingLevel;
+  /** 班组所属车间；车间行为 null */
+  parentId: string | null;
+  parentNameZh: string | null;
+  /** null = 样本不足未排名 */
+  rank: number | null;
+  notEnoughSample: boolean;
+  /** 有效成绩人次 */
+  sampleCount: number;
+  /** 去重人数 */
+  employeeCount: number;
+  /** 主排序键：Σ得分 ÷ Σ满分 × 100 */
+  scoreRate: number;
+  /** Σ得分 ÷ 有效成绩人次（仅展示） */
+  avgScore: number;
+  /** 通过人次 ÷ 有效成绩人次 × 100 */
+  passRate: number;
+  /** 有已发布成绩人数 ÷ 应考人数 × 100 */
+  participationRate: number;
+  /** 车间考核均分（辅助列，不参与排序；无考核记录为 null） */
+  appraisalAvgScore: number | null;
+}
+
+/** 个人榜行（当前筛选范围内，最多 `EMPLOYEE_ANALYTICS_PERSONAL_TOP_N` 人） */
+export interface EmployeeRankingPersonRow {
+  employeeId: string;
+  employeeNo: string;
+  displayName: string;
+  teamNameZh: string | null;
+  workshopNameZh: string | null;
+  rank: number;
+  sampleCount: number;
+  scoreRate: number;
+  avgScore: number;
+  passRate: number;
+  latestPublishedAt: string | null;
+}
+
+/** 车间/班组排名响应（`GET /analytics/employee/ranking`） */
+export interface EmployeeRankingSummary {
+  range: { from: string; to: string };
+  dimension: EmployeeAnalyticsDimension;
+  minSample: number;
+  kpi: {
+    /** 参与统计的组织数（按 dimension） */
+    orgCount: number;
+    /** 达到样本门槛并排上名次的组织数 */
+    rankedOrgCount: number;
+    employeeCount: number;
+    sampleCount: number;
+    /** 整体得分率 % */
+    avgScoreRate: number;
+    /** 榜首组织 id（无排名时为 null） */
+    topOrgId: string | null;
+  };
+  rows: EmployeeRankingRow[];
+  employees: EmployeeRankingPersonRow[];
+}
+
+/** 成长曲线数据点：一场已发布考试（按任务结束时间升序） */
+export interface EmployeeGrowthPoint {
+  taskId: string;
+  taskCode: string;
+  titleZh: string;
+  titleVi: string;
+  titleEn: string | null;
+  /** 任务结束时间（ISO 字符串），X 轴排序依据 */
+  endedAt: string;
+  publishedAt: string;
+  scoreRate: number;
+  score: number;
+  maxScore: number;
+  passed: boolean | null;
+  /** 本人在本班组的场次名次（同任务同班组比较）；无班组或样本为 1 时为 null */
+  rankInTeam: number | null;
+  /** 同任务同班组的有效成绩人次 */
+  teamSampleCount: number;
+}
+
+/** 个人成长曲线响应（`GET /analytics/employee/growth`） */
+export interface EmployeeGrowthCurve {
+  employee: {
+    id: string;
+    employeeNo: string;
+    displayName: string;
+    teamNameZh: string | null;
+    teamNameVi: string | null;
+    workshopNameZh: string | null;
+    employmentStatus: string;
+  };
+  /** 班组基准线：同任务同班组的平均得分率 */
+  teamBaseline: Array<{ taskId: string; scoreRate: number }>;
+  /** 全厂基准线：同任务全厂平均得分率 */
+  factoryBaseline: Array<{ taskId: string; scoreRate: number }>;
+  range: { from: string; to: string };
+  points: EmployeeGrowthPoint[];
+  trend: {
+    /** 末点 − 首点（百分点） */
+    delta: number;
+    max: number;
+    min: number;
+    upStreak: number;
+    downStreak: number;
+    /** 本人平均得分率 − 班组基准均值；无班组基准为 null */
+    vsTeam: number | null;
+  };
+  /** 数据点不足 2 个时 true（前端标「数据不足」，不出趋势结论） */
+  insufficient: boolean;
 }

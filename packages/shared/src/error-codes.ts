@@ -100,6 +100,11 @@ export const ERRORS = {
   EXAM_RESULT_EXPORT_TOO_LARGE: { code: 4051, httpStatus: 400, messageZh: '导出数据量超过单次上限（20000 行），请缩小筛选范围', messageVi: 'Dữ liệu xuất vượt giới hạn một lần (20000 dòng), vui lòng thu hẹp bộ lọc', messageEn: 'Export exceeds the 20000-row limit; narrow the filters' },
   EXAM_ANALYTICS_DIMENSION_INVALID: { code: 4052, httpStatus: 400, messageZh: '对比维度不合法（可选：部门 / 考试任务 / 题型 / 难度）', messageVi: 'Chiều so sánh không hợp lệ (bộ phận / bài kiểm tra / loại câu / độ khó)', messageEn: 'Invalid dimension (dept / task / type / difficulty)' },
 
+  // 人员分析（M4-03）：车间/班组排名与个人成长曲线
+  EMPLOYEE_RANKING_DIMENSION_INVALID: { code: 4053, httpStatus: 400, messageZh: '排名维度不合法（可选：车间 / 班组）', messageVi: 'Chiều xếp hạng không hợp lệ (xưởng / tổ)', messageEn: 'Invalid ranking dimension (workshop / team)' },
+  EMPLOYEE_ANALYTICS_EMPLOYEE_NOT_FOUND: { code: 4054, httpStatus: 404, messageZh: '员工不存在或不在可见数据范围内', messageVi: 'Không tìm thấy nhân viên hoặc ngoài phạm vi dữ liệu được xem', messageEn: 'Employee not found or outside the visible data scope' },
+  EMPLOYEE_ANALYTICS_MIN_SAMPLE_INVALID: { code: 4055, httpStatus: 400, messageZh: '样本门槛不合法（须为 1–100 的整数）', messageVi: 'Ngưỡng mẫu không hợp lệ (số nguyên 1–100)', messageEn: 'Invalid minSample (integer 1–100)' },
+
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },
   ELECT_NOT_ELIGIBLE: { code: 5002, httpStatus: 400, messageZh: '不满足参选资格', messageVi: 'Không đủ điều kiện ứng cử', messageEn: 'Not eligible' },
