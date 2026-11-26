@@ -13,6 +13,8 @@ const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
   '/system/users': () => import('@/views/system/UserList.vue'),
   '/system/roles': () => import('@/views/system/RoleList.vue'),
   '/system/audit': () => import('@/views/system/AuditLog.vue'),
+  '/system/dicts': () => import('@/views/system/DictionaryList.vue'),
+  '/system/agents': () => import('@/views/system/AgentClientList.vue'),
   '/skills': () => import('@/views/skill/SkillList.vue'),
   '/certificates': () => import('@/views/certificate/CertificateExpiry.vue'),
   '/talks': () => import('@/views/talk/TalkList.vue'),

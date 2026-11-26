@@ -27,6 +27,13 @@ export class DictService {
     return { dict, items: dict.items.filter((item) => item.status === 1) };
   }
 
+  /** 管理查看明细：含停用项，供字典维护页使用（表单下拉请用 itemsByCode） */
+  async itemsByDictId(dictId: string): Promise<{ dict: Dict; items: DictItem[] }> {
+    const dict = await this.dictOrThrow(dictId);
+    const items = await this.repo.findItemsByDictId(dictId);
+    return { dict, items };
+  }
+
   async create(dto: CreateDictDto, auth: RequestAuth): Promise<Dict> {
     const exists = await this.repo.findByCode(dto.code);
     if (exists) throw new BizException(ERRORS.SYS_CONFLICT, `dict ${dto.code} exists`);

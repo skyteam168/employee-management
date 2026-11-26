@@ -24,6 +24,14 @@ export class DictRepository {
     });
   }
 
+  /** 管理视角：按字典 id 取全部明细（含停用项），按其排序 */
+  findItemsByDictId(dictId: string): Promise<DictItem[]> {
+    return this.prisma.dictItem.findMany({
+      where: { dictId },
+      orderBy: [{ sortOrder: 'asc' }, { itemKey: 'asc' }],
+    });
+  }
+
   create(data: Prisma.DictCreateInput): Promise<Dict> {
     return this.prisma.dict.create({ data });
   }

@@ -640,6 +640,89 @@ async function main() {
   }
   console.log('  appraisal templates done');
 
+  // ---- Agent 接入演示数据（M5-00）：仅开发环境，密钥随机生成并只打印一次 ----
+  const AGENT_CLIENT_SEEDS = [
+    {
+      clientId: 'agt_demo_hr',
+      name: 'HR 数据分析助手',
+      description: '演示用：只读员工检索、技能矩阵与考核结果汇总',
+      toolNames: ['employee.search', 'employee.skill_matrix', 'appraisal.list'],
+    },
+    {
+      clientId: 'agt_demo_worker',
+      name: '员工自助问答',
+      description: '演示用：仅员工检索；写工具默认不授权',
+      toolNames: ['employee.search', 'employee.get_profile'],
+    },
+  ];
+  for (const item of AGENT_CLIENT_SEEDS) {
+    if (!hrUser) {
+      console.log('  跳过 Agent 演示数据：hr01 不存在');
+      break;
+    }
+    const existed = await prisma.agentClient.findUnique({ where: { clientId: item.clientId } });
+    if (existed) {
+      console.log(`  ${item.clientId}: 已存在，跳过`);
+      continue;
+    }
+    const plainSecret = `sk_demo_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
+    const client = await prisma.agentClient.create({
+      data: {
+        id: randomUUID(),
+        clientId: item.clientId,
+        clientSecretHash: await bcrypt.hash(plainSecret, 10),
+        name: item.name,
+        description: item.description,
+        ownerUserId: hrUser.id,
+      },
+    });
+    await prisma.agentToolGrant.createMany({
+      data: item.toolNames.map((toolName) => ({
+        id: randomUUID(),
+        agentClientId: client.id,
+        toolName,
+        mode: toolName.includes('create') ? 'WRITE' : 'READ',
+        allowSensitive: false,
+        requiresConfirmation: toolName.includes('create'),
+      })),
+    });
+    await prisma.mcpCallLog.createMany({
+      data: [
+        {
+          id: randomUUID(),
+          agentClientId: client.id,
+          toolName: 'employee.search',
+          requestSummary: { keyword: '缝制', pageSize: 20 },
+          resultCount: 18,
+          maskedFields: null,
+          latencyMs: 42,
+          success: true,
+        },
+        {
+          id: randomUUID(),
+          agentClientId: client.id,
+          toolName: 'employee.get_profile',
+          requestSummary: { employeeNo: 'E1001' },
+          resultCount: 1,
+          maskedFields: 'idCard,mobile',
+          latencyMs: 35,
+          success: true,
+        },
+        {
+          id: randomUUID(),
+          agentClientId: client.id,
+          toolName: 'appraisal.create_draft',
+          requestSummary: { period: '2026-Q4' },
+          resultCount: 0,
+          latencyMs: 8,
+          success: false,
+          errorCode: 9102,
+        },
+      ],
+    });
+    console.log(`  ${item.clientId} 已创建（演示密钥只打印一次：${plainSecret}）`);
+  }
+
   console.log('SEED OK');
 }
 

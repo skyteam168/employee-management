@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
@@ -72,6 +73,13 @@ export class DictController {
 @Controller('dict-items')
 export class DictItemController {
   constructor(private readonly dictService: DictService) {}
+
+  @Get()
+  @RequirePermissions(PERM.DICT_READ)
+  @ApiOperation({ summary: '按字典 id 取全部明细（管理视角，含停用项）' })
+  list(@Query('dictId', new ParseUUIDPipe()) dictId: string) {
+    return this.dictService.itemsByDictId(dictId);
+  }
 
   @Post()
   @RequirePermissions(PERM.DICT_MANAGE)

@@ -91,5 +91,8 @@ export const PERM = {
   DICT_READ: code('system:dict:read'),
   DICT_MANAGE: code('system:dict:manage'),
 
+  AGENT_READ: code('system:agent:read'),
+  AGENT_MANAGE: code('system:agent:manage'),
+
   AUDIT_READ: code('system:audit:read'),
 } as const;
