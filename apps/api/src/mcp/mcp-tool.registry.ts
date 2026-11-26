@@ -1,43 +1,41 @@
 import { Injectable } from '@nestjs/common';
-import { findMcpTool } from '@em/shared';
+import { EmployeeService } from '../modules/employee/employee.service';
+import { SkillBoardService } from '../modules/skill-board/skill-board.service';
+import { TalkService } from '../modules/talk/talk.service';
+import { AppraisalRecordService } from '../modules/appraisal/appraisal-record.service';
+import { ExamResultService } from '../modules/exam-result/exam-result.service';
+import { ElectionService } from '../modules/election/election.service';
+import { McpRequestAuthService } from './mcp-request-auth.service';
 import type { McpToolHandler } from './mcp.types';
+import { createMcpTools } from './tools';
 
 /**
- * 工具处理器注册表（M5-01 只有 system.ping）。
+ * 工具处理器注册表（M5-01 只有 system.ping，M5-02 起是 7 个只读业务工具 + ping）。
  * 只有「已实现且已授权」的工具才会出现在 tools/list（领导 2026-11-26 确认的方案 A）：
  * Agent 看到的就是能用的，未实现 / 未授权一律不暴露。
- * 新增业务工具时在 MCP_TOOL_HANDLERS 追加一项即可，网关不需要改。
+ *
+ * M5-02 起注册表改为 Nest provider（构造函数注入各域 Service），
+ * 新增工具在 `tools/` 下写 create<Domain>McpTools 并在 tools/index.ts 追加一行即可，网关不需要改。
  */
-const PING_HANDLER: McpToolHandler = (() => {
-  const def = findMcpTool('system.ping');
-  if (!def) throw new Error('shared 中缺少 system.ping 工具定义');
-  return {
-    name: def.name,
-    def,
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    async call(ctx) {
-      return {
-        payload: {
-          pong: true,
-          clientId: ctx.principal.clientId,
-          clientName: ctx.principal.name,
-          transport: ctx.transport,
-          serverTime: new Date().toISOString(),
-          traceId: ctx.traceId,
-        },
-        resultCount: 1,
-      };
-    },
-  };
-})();
-
-export const MCP_TOOL_HANDLERS: McpToolHandler[] = [PING_HANDLER];
-
 @Injectable()
 export class McpToolRegistry {
-  private readonly handlers = new Map<string, McpToolHandler>(
-    MCP_TOOL_HANDLERS.map((handler) => [handler.name, handler]),
-  );
+  private readonly handlers: Map<string, McpToolHandler>;
+
+  constructor(
+    employees: EmployeeService,
+    skillBoard: SkillBoardService,
+    talk: TalkService,
+    records: AppraisalRecordService,
+    results: ExamResultService,
+    elections: ElectionService,
+    requestAuth: McpRequestAuthService,
+  ) {
+    const list = createMcpTools(
+      { employees, skillBoard, talk, records, results, elections },
+      requestAuth,
+    );
+    this.handlers = new Map(list.map((handler) => [handler.name, handler]));
+  }
 
   get(name: string): McpToolHandler | undefined {
     return this.handlers.get(name);

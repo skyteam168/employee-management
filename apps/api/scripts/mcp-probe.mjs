@@ -1,15 +1,18 @@
 /**
- * M5-01 MCP Server 骨架验收探针
+ * M5-01 / M5-02 MCP Server 验收探针
  *
  * 用法：cd apps/api && node scripts/mcp-probe.mjs --base http://127.0.0.1:3200
  *
  * 覆盖：
- *   HTTP  —— 无鉴权 / 错密钥 / initialize / tools-list（已授权）/ tools-call ping /
+ *   HTTP  —— 无鉴权 / 错密钥 / initialize / tools-list（已授权 ∩ 已实现）/ tools-call ping /
  *            tools-call 未实现(9104) / 未授权客户端(9102 + 空列表) / GET 405 / 非法 JSON
+ *   M5-02 —— 7 个只读业务工具逐个调用并与库内真值交叉校验，含参数校验(9001)、
+ *            敏感工具未授权(9102)、三语 title
  *   stdio —— 正确凭据 initialize + tools-list + tools-call；错误凭据退出码 1；stdout 纯净
- *   日志  —— mcp_call_log 落库与 lastUsedAt
+ *   日志  —— mcp_call_log 落库（含 7 个业务工具）与 lastUsedAt
  *
  * 探针自行构造数据并自清理：临时重置 agt_demo_hr 的密钥（结束时恢复原哈希）、
+ * 临时补齐 8 个工具的授权并打开 allowSensitive（结束时恢复原授权行）、
  * 临时新建一个无授权客户端（结束时删除），不硬编码任何真实凭据。
  */
 import { spawn } from 'node:child_process';
@@ -19,9 +22,25 @@ import { dirname, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
-const API_BASE = process.env.API_BASE ?? 'http://127.0.0.1:3200';
+const BASE_ARG_INDEX = process.argv.indexOf('--base');
+const API_BASE =
+  process.env.API_BASE ??
+  (BASE_ARG_INDEX > -1 && process.argv[BASE_ARG_INDEX + 1] ? process.argv[BASE_ARG_INDEX + 1] : 'http://127.0.0.1:3200');
 const MCP_URL = `${API_BASE}/mcp`;
 const CLIENT_ID = 'agt_demo_hr';
+/** M5-02 的 7 个只读业务工具（与 packages/shared/src/mcp-tools.ts 一致） */
+const BUSINESS_TOOLS = [
+  'employee.search',
+  'employee.get_profile',
+  'employee.skill_matrix',
+  'talk.list',
+  'appraisal.list',
+  'exam.result_summary',
+  'election.candidates',
+];
+const ALL_TOOLS = ['system.ping', ...BUSINESS_TOOLS];
+/** def.sensitive = true，需要 grant.allowSensitive 才能调 */
+const SENSITIVE_TOOLS = new Set(['employee.get_profile', 'talk.list']);
 const SEC_MARK = 's' + 'k_'; // 拼接，避免源码里出现完整凭据前缀
 const SECRET_ENV = 'EM_MCP_CLIENT_' + 'SECRET';
 
@@ -146,11 +165,36 @@ async function httpSuite(tempSecret) {
   );
 
   const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, { auth });
-  const names = (list.json?.result?.tools ?? []).map((tool) => tool.name);
-  check('tools/list 仅返回已授权且已实现（system.ping）', list.status === 200 && names.length === 1 && names[0] === 'system.ping', `tools=${JSON.stringify(names)}`);
+  const tools = list.json?.result?.tools ?? [];
+  const names = tools.map((tool) => tool.name).sort();
+  check(
+    'tools/list 仅返回已授权且已实现（system.ping + 7 个只读工具）',
+    list.status === 200 && JSON.stringify(names) === JSON.stringify([...ALL_TOOLS].sort()),
+    `tools=${JSON.stringify(names)}`,
+  );
+  check(
+    'tools/list 每个工具都带 inputSchema 且 READ 标 onlyHint',
+    tools.every(
+      (tool) => tool.inputSchema?.type === 'object' && tool.annotations?.readOnlyHint === true,
+    ),
+    `bad=${JSON.stringify(tools.filter((t) => !t.inputSchema || t.annotations?.readOnlyHint !== true).map((t) => t.name))}`,
+  );
 
+  const titleOf = (payload, name, field) =>
+    (payload?.result?.tools ?? []).find((tool) => tool.name === name)?.[field];
   const listVi = await rpc({ jsonrpc: '2.0', id: 21, method: 'tools/list', params: {} }, { auth, headers: { 'accept-language': 'vi-VN,vi;q=0.9' } });
-  check('tools/list 文案随 Accept-Language（vi）切换', listVi.json?.result?.tools?.[0]?.title === 'Kiểm tra kết nối', `title=${listVi.json?.result?.tools?.[0]?.title}`);
+  check('tools/list 文案随 Accept-Language（vi）切换', titleOf(listVi.json, 'system.ping', 'title') === 'Kiểm tra kết nối', `title=${titleOf(listVi.json, 'system.ping', 'title')}`);
+  check('7 个业务工具有越语名与越语描述', BUSINESS_TOOLS.every((name) => {
+    const title = titleOf(listVi.json, name, 'title');
+    const desc = titleOf(listVi.json, name, 'description');
+    return typeof title === 'string' && title.length > 0 && typeof desc === 'string' && desc.length > 0;
+  }));
+  const listEn = await rpc({ jsonrpc: '2.0', id: 22, method: 'tools/list', params: {} }, { auth, headers: { 'accept-language': 'en-US,en;q=0.9' } });
+  check('7 个业务工具有英语名与英语描述', BUSINESS_TOOLS.every((name) => {
+    const title = titleOf(listEn.json, name, 'title');
+    const desc = titleOf(listEn.json, name, 'description');
+    return typeof title === 'string' && title.length > 0 && typeof desc === 'string' && desc.length > 0;
+  }));
 
   const ping = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'system.ping', arguments: {} } }, { auth });
   const pingPayload = (() => {
@@ -162,7 +206,7 @@ async function httpSuite(tempSecret) {
   })();
   check('tools/call system.ping → pong + clientId', ping.status === 200 && pingPayload.pong === true && pingPayload.clientId === CLIENT_ID, `clientId=${pingPayload.clientId}`);
 
-  const notImpl = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'employee.search', arguments: {} } }, { auth });
+  const notImpl = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'talk.create', arguments: {} } }, { auth });
   const notImplPayload = (() => {
     try {
       return JSON.parse(notImpl.json?.result?.content?.[0]?.text ?? '{}');
@@ -196,6 +240,162 @@ async function httpSuite(tempSecret) {
   );
 
   return { auth };
+}
+
+/** 调一个工具，把 McpToolResult 拆成 { ok, code, payload } */
+async function callTool(auth, name, args) {
+  const res = await rpc(
+    { jsonrpc: '2.0', id: Math.floor(Math.random() * 1e6), method: 'tools/call', params: { name, arguments: args } },
+    { auth },
+  );
+  const text = res.json?.result?.content?.[0]?.text;
+  let payload = null;
+  try {
+    payload = JSON.parse(text ?? '{}');
+  } catch {
+    payload = { raw: text };
+  }
+  const ok = res.status === 200 && res.json?.result?.isError !== true;
+  return { ok, code: ok ? undefined : payload?.code, payload, status: res.status };
+}
+
+async function businessSuite(tempSecret) {
+  console.log('\n=== HTTP：7 个只读业务工具（M5-02） ===');
+  const auth = `Bearer ${CLIENT_ID}.${tempSecret}`;
+  const client = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
+
+  // 主体账号 hr01 的数据范围是 ALL，库内真值可直接与工具结果比对
+  const sample = await prisma.employee.findFirst({
+    where: { deletedAt: null, employmentStatus: 'ACTIVE' },
+    select: { id: true, employeeNo: true },
+    orderBy: { employeeNo: 'asc' },
+  });
+
+  // ---- employee.search ----
+  const dbActive = await prisma.employee.count({ where: { deletedAt: null, employmentStatus: 'ACTIVE' } });
+  const searchAll = await callTool(auth, 'employee.search', { page: 1, pageSize: 5 });
+  check(
+    'employee.search 总数与库内在职人数一致',
+    searchAll.ok && searchAll.payload.total === dbActive && searchAll.payload.items.length === 5,
+    `tool total=${searchAll.payload?.total} db=${dbActive} items=${searchAll.payload?.items?.length}`,
+  );
+  const searchKeyword = await callTool(auth, 'employee.search', { keyword: sample.employeeNo });
+  check(
+    'employee.search 关键字命中工号',
+    searchKeyword.ok && searchKeyword.payload.items.some((item) => item.employeeNo === sample.employeeNo),
+    `keyword=${sample.employeeNo} total=${searchKeyword.payload?.total}`,
+  );
+  const searchFiltered = await callTool(auth, 'employee.search', { employmentStatus: 'RESIGNED', pageSize: 5 });
+  const dbResigned = await prisma.employee.count({ where: { deletedAt: null, employmentStatus: 'RESIGNED' } });
+  check(
+    'employee.search employmentStatus 筛选生效',
+    searchFiltered.ok && searchFiltered.payload.total === dbResigned,
+    `tool=${searchFiltered.payload?.total} db=${dbResigned}`,
+  );
+
+  // ---- employee.get_profile（sensitive = true）----
+  const profileById = await callTool(auth, 'employee.get_profile', { employeeId: sample.id });
+  check(
+    'employee.get_profile 按 employeeId 返回明细',
+    profileById.ok && profileById.payload.id === sample.id && profileById.payload.employeeNo === sample.employeeNo,
+    `id=${profileById.payload?.id}`,
+  );
+  const profileByNo = await callTool(auth, 'employee.get_profile', { employeeNo: sample.employeeNo });
+  check(
+    'employee.get_profile 按工号定位到同一员工',
+    profileByNo.ok && profileByNo.payload.id === sample.id,
+    `employeeNo=${sample.employeeNo}`,
+  );
+  const profileMissing = await callTool(auth, 'employee.get_profile', { employeeNo: 'NO_SUCH_NO' });
+  check('employee.get_profile 工号不存在 → isError + 9002', profileMissing.ok === false && profileMissing.code === 9002, `code=${profileMissing.code}`);
+  const profileNoArgs = await callTool(auth, 'employee.get_profile', {});
+  check('employee.get_profile 缺参与 → isError + 9001', profileNoArgs.ok === false && profileNoArgs.code === 9001, `code=${profileNoArgs.code}`);
+
+  // ---- employee.skill_matrix ----
+  const matrix = await callTool(auth, 'employee.skill_matrix', {});
+  check(
+    'employee.skill_matrix 返回车间行与技能列',
+    matrix.ok && Array.isArray(matrix.payload.workshops) && Array.isArray(matrix.payload.skills) && matrix.payload.summary != null,
+    `workshops=${matrix.payload?.workshops?.length} skills=${matrix.payload?.skills?.length}`,
+  );
+
+  // ---- talk.list（sensitive = true）----
+  const dbTalks = await prisma.talkRecord.count({ where: { deletedAt: null } });
+  const talks = await callTool(auth, 'talk.list', { page: 1, pageSize: 3 });
+  check(
+    'talk.list 总数与库内一致且分页生效',
+    talks.ok && talks.payload.total === dbTalks && talks.payload.items.length <= 3,
+    `tool=${talks.payload?.total} db=${dbTalks} items=${talks.payload?.items?.length}`,
+  );
+
+  // ---- appraisal.list ----
+  const dbAppraisals = await prisma.appraisalRecord.count({ where: { deletedAt: null } });
+  const appraisals = await callTool(auth, 'appraisal.list', { page: 1, pageSize: 3 });
+  check(
+    'appraisal.list 总数与库内一致',
+    appraisals.ok && appraisals.payload.total === dbAppraisals,
+    `tool=${appraisals.payload?.total} db=${dbAppraisals}`,
+  );
+
+  // ---- exam.result_summary ----
+  const examSummary = await callTool(auth, 'exam.result_summary', {});
+  check(
+    'exam.result_summary 返回统计汇总对象',
+    examSummary.ok && examSummary.payload != null && typeof examSummary.payload === 'object' && !Array.isArray(examSummary.payload),
+    `keys=${Object.keys(examSummary.payload ?? {}).slice(0, 6).join(',')}`,
+  );
+  const examBadGranularity = await callTool(auth, 'exam.result_summary', { granularity: 'month' });
+  check('exam.result_summary 非法 granularity → isError + 9001', examBadGranularity.ok === false && examBadGranularity.code === 9001, `code=${examBadGranularity.code}`);
+
+  // ---- election.candidates ----
+  const latestElection = await prisma.election.findFirst({
+    where: { deletedAt: null },
+    orderBy: [{ year: 'desc' }, { baseDate: 'desc' }, { createdAt: 'desc' }],
+    select: { id: true, code: true },
+  });
+  const candidates = await callTool(auth, 'election.candidates', {});
+  const dbCandidates = latestElection
+    ? await prisma.electionCandidate.count({ where: { electionId: latestElection.id } })
+    : 0;
+  check(
+    'election.candidates 不传 id → 取最新一届',
+    candidates.ok && candidates.payload.electionId === latestElection?.id,
+    `tool=${candidates.payload?.electionId} db=${latestElection?.id}`,
+  );
+  check(
+    'election.candidates 候选池总数与库内快照一致',
+    candidates.ok && candidates.payload.total === dbCandidates,
+    `tool=${candidates.payload?.total} db=${dbCandidates} code=${latestElection?.code}`,
+  );
+  const candidatesById = await callTool(auth, 'election.candidates', { electionId: latestElection?.id, eligible: 'true' });
+  const dbEligible = latestElection
+    ? await prisma.electionCandidate.count({ where: { electionId: latestElection.id, eligible: true } })
+    : 0;
+  check(
+    'election.candidates eligible=true 筛选生效',
+    candidatesById.ok && candidatesById.payload.total === dbEligible,
+    `tool=${candidatesById.payload?.total} db=${dbEligible}`,
+  );
+
+  // ---- 参数校验统一 9001 ----
+  const oversized = await callTool(auth, 'employee.search', { pageSize: 9999 });
+  check('employee.search pageSize 越界 → isError + 9001', oversized.ok === false && oversized.code === 9001, `code=${oversized.code}`);
+  const badUuid = await callTool(auth, 'election.candidates', { electionId: 'not-a-uuid' });
+  check('election.candidates 非法 uuid → isError + 9001', badUuid.ok === false && badUuid.code === 9001, `code=${badUuid.code}`);
+  const unknownTool = await callTool(auth, 'employee.delete', {});
+  check('未实现工具名 → isError + 9104', unknownTool.ok === false && unknownTool.code === 9104, `code=${unknownTool.code}`);
+
+  // ---- 敏感工具未授权 → 9102（临时关掉 talk.list 的 allowSensitive）----
+  const talkGrant = await prisma.agentToolGrant.findFirst({
+    where: { agentClientId: client.id, toolName: 'talk.list' },
+  });
+  await prisma.agentToolGrant.update({ where: { id: talkGrant.id }, data: { allowSensitive: false } });
+  try {
+    const denied = await callTool(auth, 'talk.list', {});
+    check('talk.list 未开放敏感字段 → isError + 9102', denied.ok === false && denied.code === 9102, `code=${denied.code}`);
+  } finally {
+    await prisma.agentToolGrant.update({ where: { id: talkGrant.id }, data: { allowSensitive: true } });
+  }
 }
 
 async function unauthorizedClientSuite() {
@@ -242,7 +442,11 @@ async function stdioSuite(tempSecret) {
 
     const listReply = await session.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
     const names = (listReply?.result?.tools ?? []).map((tool) => tool.name);
-    check('stdio tools/list 返回 system.ping', names.length === 1 && names[0] === 'system.ping', `tools=${JSON.stringify(names)}`);
+    check(
+      'stdio tools/list 与 HTTP 一致（8 个已授权 ∩ 已实现）',
+      JSON.stringify([...names].sort()) === JSON.stringify([...ALL_TOOLS].sort()),
+      `tools=${JSON.stringify(names)}`,
+    );
 
     const callReply = await session.send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'system.ping', arguments: {} } });
     const payload = (() => {
@@ -290,12 +494,29 @@ async function logSuite(clientId) {
   const logs = await prisma.mcpCallLog.findMany({
     where: { agentClientId: client.id },
     orderBy: { createdAt: 'desc' },
-    take: 12,
+    take: 60,
   });
   const pingLog = logs.find((log) => log.toolName === 'system.ping' && log.success);
-  const notImplLog = logs.find((log) => log.toolName === 'employee.search' && log.errorCode === 9104);
+  // 未实现调用写在 businessSuite 之前，前面已垫了十几次调用，单独查一次更稳
+  const notImplLog = await prisma.mcpCallLog.findFirst({
+    where: { agentClientId: client.id, toolName: 'talk.create', errorCode: 9104 },
+    orderBy: { createdAt: 'desc' },
+  });
   check('mcp_call_log 写入成功调用（system.ping, success）', Boolean(pingLog), pingLog ? `${pingLog.latencyMs}ms trace=${pingLog.traceId}` : 'missing');
-  check('mcp_call_log 写入失败调用（employee.search, 9104）', Boolean(notImplLog), notImplLog ? `code=${notImplLog.errorCode}` : 'missing');
+  check('mcp_call_log 写入失败调用（talk.create, 9104）', Boolean(notImplLog), notImplLog ? `code=${notImplLog.errorCode}` : 'missing');
+
+  // 7 个业务工具每次调用都应落库（含 resultCount / latencyMs），排查时按 traceId 追
+  const businessLogs = await prisma.mcpCallLog.findMany({
+    where: { agentClientId: client.id, toolName: { in: BUSINESS_TOOLS }, success: true, resultCount: { not: null } },
+    orderBy: { createdAt: 'desc' },
+    take: 40,
+  });
+  const logged = new Set(businessLogs.map((log) => log.toolName));
+  check(
+    '7 个业务工具全部落库且带 resultCount',
+    BUSINESS_TOOLS.every((name) => logged.has(name)),
+    `logged=${JSON.stringify([...logged])}`,
+  );
   check('lastUsedAt 已更新', Boolean(client.lastUsedAt), String(client.lastUsedAt));
 }
 
@@ -310,20 +531,35 @@ async function main() {
   await prisma.agentClient.update({ where: { id: client.id }, data: { clientSecretHash: await bcrypt.hash(tempSecret, 10) } });
   cleanup.push(async () => prisma.agentClient.update({ where: { id: client.id }, data: { clientSecretHash: originalHash } }));
 
-  const existedGrant = await prisma.agentToolGrant.findFirst({
-    where: { agentClientId: client.id, toolName: 'system.ping' },
-  });
-  if (!existedGrant) {
-    await prisma.agentToolGrant.create({
-      data: { agentClientId: client.id, toolName: 'system.ping', mode: 'READ', allowSensitive: false, requiresConfirmation: false },
-    });
-    cleanup.push(async () =>
-      prisma.agentToolGrant.deleteMany({ where: { agentClientId: client.id, toolName: 'system.ping' } }),
-    );
+  // 探针需要 8 个工具的授权（演示客户端只授权了 3 个）：缺的补建，已有的记下原值以便还原
+  const existedGrants = await prisma.agentToolGrant.findMany({ where: { agentClientId: client.id } });
+  const existedByName = new Map(existedGrants.map((grant) => [grant.toolName, grant]));
+  for (const toolName of ALL_TOOLS) {
+    const existed = existedByName.get(toolName);
+    if (!existed) {
+      await prisma.agentToolGrant.create({
+        data: {
+          agentClientId: client.id,
+          toolName,
+          mode: 'READ',
+          allowSensitive: SENSITIVE_TOOLS.has(toolName),
+          requiresConfirmation: false,
+        },
+      });
+      cleanup.push(async () =>
+        prisma.agentToolGrant.deleteMany({ where: { agentClientId: client.id, toolName } }),
+      );
+      continue;
+    }
+    if (SENSITIVE_TOOLS.has(toolName) && !existed.allowSensitive) {
+      await prisma.agentToolGrant.update({ where: { id: existed.id }, data: { allowSensitive: true } });
+      cleanup.push(async () => prisma.agentToolGrant.update({ where: { id: existed.id }, data: { allowSensitive: false } }));
+    }
   }
 
   try {
     await httpSuite(tempSecret);
+    await businessSuite(tempSecret);
     await unauthorizedClientSuite();
     await stdioSuite(tempSecret);
     await logSuite(CLIENT_ID);
