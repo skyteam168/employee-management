@@ -98,6 +98,7 @@ export const ERRORS = {
   // 成绩统计（M4-01）：4047–4049 空闲，按方案占用 4050 / 4051
   EXAM_RESULT_RANGE_INVALID: { code: 4050, httpStatus: 400, messageZh: '统计区间不合法（开始日期不能晚于结束日期，且不超过 366 天）', messageVi: 'Khoảng thống kê không hợp lệ (ngày bắt đầu không sau ngày kết thúc và không quá 366 ngày)', messageEn: 'Invalid range (start after end, or longer than 366 days)' },
   EXAM_RESULT_EXPORT_TOO_LARGE: { code: 4051, httpStatus: 400, messageZh: '导出数据量超过单次上限（20000 行），请缩小筛选范围', messageVi: 'Dữ liệu xuất vượt giới hạn một lần (20000 dòng), vui lòng thu hẹp bộ lọc', messageEn: 'Export exceeds the 20000-row limit; narrow the filters' },
+  EXAM_ANALYTICS_DIMENSION_INVALID: { code: 4052, httpStatus: 400, messageZh: '对比维度不合法（可选：部门 / 考试任务 / 题型 / 难度）', messageVi: 'Chiều so sánh không hợp lệ (bộ phận / bài kiểm tra / loại câu / độ khó)', messageEn: 'Invalid dimension (dept / task / type / difficulty)' },
 
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },

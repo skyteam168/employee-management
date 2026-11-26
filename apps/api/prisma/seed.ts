@@ -66,17 +66,17 @@ const ROLE_SEEDS: RoleSeed[] = [
   },
   {
     code: 'WORKSHOP_MANAGER', nameZh: '车间经理', nameVi: 'Quản đốc xưởng', nameEn: 'Workshop Manager',
-    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'employee:certificate:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:employee:read', 'system:dept:read'],
+    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'employee:certificate:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:employee:read', 'analytics:exam:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'WS01' }, { type: ScopeType.DEPT, code: 'WS02' }],
   },
   {
     code: 'DEPT_SUPERVISOR', nameZh: '部门主管', nameVi: 'Trưởng bộ phận', nameEn: 'Dept. Supervisor',
-    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'system:dept:read'],
+    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'system:dept:read'],
     scopes: [{ type: ScopeType.DEPT, code: 'DP0101' }],
   },
   {
     code: 'TEAM_LEADER', nameZh: '班组长', nameVi: 'Tổ trưởng', nameEn: 'Team Leader',
-    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'election:vote:cast'],
+    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'election:vote:cast'],
     scopes: [{ type: ScopeType.DEPT, code: 'TM010101' }],
   },
   {

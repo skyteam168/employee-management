@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { ERRORS } from '@em/shared';
 import type {
   ExamAttemptGradingStatus,
@@ -13,7 +12,7 @@ import type {
   ExamQuestionType,
 } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
-import type { RequestAuth, ResolvedScope } from '../../core/context/auth-context';
+import type { RequestAuth } from '../../core/context/auth-context';
 import type {
   ExamGradingPublishDto,
   ExamGradingQueryDto,
@@ -27,6 +26,7 @@ import {
   type GradingQuestionRow,
 } from './exam-grading.repository';
 import { ExamAttemptRepository } from './exam-attempt.repository';
+import { examTaskScopeWhere } from '../exam-shared/exam-scope.util';
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -256,7 +256,7 @@ export class ExamGradingService {
     const taskIds = Array.from(new Set(attempts.map((row) => row.taskId)));
     const visible = new Set<string>();
     for (const taskId of taskIds) {
-      if (await this.repo.taskVisible(taskId, this.taskScopeWhere(auth.scope))) visible.add(taskId);
+      if (await this.repo.taskVisible(taskId, examTaskScopeWhere(auth.scope))) visible.add(taskId);
     }
     const allowed = attempts.filter((row) => visible.has(row.taskId)).map((row) => row.id);
     return this.repo.publishMany(allowed, auth.userId, now);
@@ -421,7 +421,7 @@ export class ExamGradingService {
   private async assertTaskVisible(taskId: string, auth: RequestAuth): Promise<TaskRow> {
     const task = await this.repo.findTask(taskId);
     if (!task) throw new BizException(ERRORS.EXAM_TASK_NOT_FOUND, `id=${taskId}`);
-    if (!(await this.repo.taskVisible(taskId, this.taskScopeWhere(auth.scope)))) {
+    if (!(await this.repo.taskVisible(taskId, examTaskScopeWhere(auth.scope)))) {
       throw new BizException(ERRORS.EXAM_TASK_NOT_FOUND, `id=${taskId}`);
     }
     return task;
@@ -566,20 +566,5 @@ export class ExamGradingService {
     return {
       keys: question.question.options.filter((option) => option.isCorrect).map((option) => option.optionKey),
     };
-  }
-
-  /** 任务可见范围（与 M3-04 / M3-05 一致：目标部门 / 参与人部门 / 本人） */
-  private taskScopeWhere(scope: ResolvedScope): Prisma.ExamTaskWhereInput | null {
-    if (scope.all) return null;
-    const or: Prisma.ExamTaskWhereInput[] = [];
-    if (scope.deptIds.length > 0) {
-      or.push({ targets: { some: { targetType: 'DEPT', deptId: { in: scope.deptIds } } } });
-      or.push({ participants: { some: { employee: { is: { deptId: { in: scope.deptIds } } } } } });
-    }
-    if (scope.selfEmployeeId) {
-      or.push({ participants: { some: { employeeId: scope.selfEmployeeId } } });
-    }
-    if (or.length === 0) return { id: { in: [] } };
-    return { OR: or };
   }
 }

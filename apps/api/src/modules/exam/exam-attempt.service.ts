@@ -27,6 +27,7 @@ import type {
   SubmitExamAttemptDto,
 } from './dto/exam-attempt.dto';
 import { buildAttemptOrders, orderOptionsByKeys } from './exam-shuffle';
+import { examTaskScopeWhere } from '../exam-shared/exam-scope.util';
 import {
   ExamAttemptRepository,
   type AnswerWriteData,
@@ -390,7 +391,7 @@ export class ExamAttemptService {
     if (!detail.attempt) throw new BizException(ERRORS.EXAM_ATTEMPT_FORBIDDEN, `id=${id}`);
     const visible = await this.taskRepo.existsVisible(
       detail.attempt.taskId,
-      this.taskScopeWhere(auth.scope) ?? {},
+      examTaskScopeWhere(auth.scope) ?? {},
     );
     if (!visible) throw new BizException(ERRORS.EXAM_ATTEMPT_FORBIDDEN, `id=${id}`);
 
@@ -463,7 +464,7 @@ export class ExamAttemptService {
   /** 作答进度：指标卡 + 分页（数据范围沿用任务可见范围；统计按人取最新一次作答） */
   async progress(query: ExamAttemptProgressQueryDto, auth: RequestAuth): Promise<ExamAttemptProgressResult> {
     const now = new Date();
-    const scopeWhere = this.taskScopeWhere(auth.scope);
+    const scopeWhere = examTaskScopeWhere(auth.scope);
     const visible = await this.taskRepo.existsVisible(query.taskId, scopeWhere ?? {});
     if (!visible) throw new BizException(ERRORS.EXAM_TASK_NOT_FOUND, `id=${query.taskId}`);
 
@@ -667,21 +668,6 @@ export class ExamAttemptService {
   }
 
   // ===================== 内部：数据范围 =====================
-
-  /** 任务可见范围（与 M3-04 一致：目标部门 / 参与人部门 / 本人） */
-  private taskScopeWhere(scope: ResolvedScope): Prisma.ExamTaskWhereInput | null {
-    if (scope.all) return null;
-    const or: Prisma.ExamTaskWhereInput[] = [];
-    if (scope.deptIds.length > 0) {
-      or.push({ targets: { some: { targetType: 'DEPT', deptId: { in: scope.deptIds } } } });
-      or.push({ participants: { some: { employee: { is: { deptId: { in: scope.deptIds } } } } } });
-    }
-    if (scope.selfEmployeeId) {
-      or.push({ participants: { some: { employeeId: scope.selfEmployeeId } } });
-    }
-    if (or.length === 0) return { id: { in: [] } };
-    return { OR: or };
-  }
 
   /** 进度名单范围：只看可见部门的参与人 + 本人 */
   private participantScopeWhere(scope: ResolvedScope): Prisma.ExamTaskParticipantWhereInput | null {

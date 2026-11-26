@@ -1811,3 +1811,83 @@ export interface ExamResultSummary {
   /** 按最近发布时间倒序，最多 20 场 */
   byTask: ExamResultTaskRow[];
 }
+
+// ===================== 知识点掌握热力图（M4-02） =====================
+
+/** 热力图对比维度：部门（默认）/ 考试任务 / 题型 / 难度 */
+export type ExamAnalyticsDimension = 'dept' | 'task' | 'type' | 'difficulty';
+
+/** 热力图 KPI：样本与 M4-01 完全同口径（已发布且已判分的成绩，同人同任务取最新一次） */
+export interface ExamKnowledgeHeatmapKpi {
+  /** 参与统计的知识点数（不含停用 / 删除） */
+  knowledgePointCount: number;
+  /** 题库可用题目数 */
+  questionCount: number;
+  /** 带知识点标签的题目数 */
+  taggedQuestionCount: number;
+  /** 纳入样本的作答明细条数（去重后成绩的逐题行） */
+  answeredCount: number;
+  /** 整体得分率 % */
+  avgScoreRate: number;
+  /** 整体全对率 % */
+  avgCorrectRate: number;
+  /** 得分率 < 60 的知识点数 */
+  weakKnowledgePointCount: number;
+  /** 未打标签题目的作答明细条数（不进矩阵） */
+  untaggedAnsweredCount: number;
+  /** 已作答题目中带标签的比例 % */
+  tagCoverage: number;
+}
+
+/** 热力图行：一个知识点 */
+export interface ExamKnowledgeHeatmapRow {
+  knowledgePointId: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  /** 参与统计的题目数（带本标签且在本区间内有作答） */
+  questionCount: number;
+  answeredCount: number;
+  /** 得分率 % */
+  scoreRate: number;
+  /** 全对率 % */
+  correctRate: number;
+  /** 样本是否充足（明细条数 ≥ minSample） */
+  sampleEnough: boolean;
+}
+
+/** 热力图列：部门 id / 任务 id / 题型 / 难度 */
+export interface ExamKnowledgeHeatmapColumn {
+  key: string;
+  labelZh: string;
+  labelVi: string;
+  labelEn?: string | null;
+  answeredCount: number;
+}
+
+/** 热力图单元格 */
+export interface ExamKnowledgeHeatmapCell {
+  rowKey: string;
+  colKey: string;
+  answeredCount: number;
+  scoreSum: number;
+  fullScoreSum: number;
+  /** 无样本时为 0 且 sampleEnough=false */
+  scoreRate: number;
+  correctRate: number;
+  sampleEnough: boolean;
+}
+
+/** 知识点掌握热力图响应（`GET /analytics/exam/knowledge-heatmap`） */
+export interface ExamKnowledgeHeatmapSummary {
+  range: { from: string; to: string };
+  dimension: ExamAnalyticsDimension;
+  minSample: number;
+  kpi: ExamKnowledgeHeatmapKpi;
+  rows: ExamKnowledgeHeatmapRow[];
+  columns: ExamKnowledgeHeatmapColumn[];
+  cells: ExamKnowledgeHeatmapCell[];
+  /** 薄弱知识点榜（得分率升序、样本充足优先），最多 10 条 */
+  weakest: ExamKnowledgeHeatmapRow[];
+}

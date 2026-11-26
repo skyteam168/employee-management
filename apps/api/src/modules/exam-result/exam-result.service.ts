@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { ERRORS } from '@em/shared';
 import type {
   ExamResultGranularity,
@@ -11,8 +10,9 @@ import type {
   ExamResultTrendPoint,
 } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
-import type { RequestAuth, ResolvedScope } from '../../core/context/auth-context';
+import type { RequestAuth } from '../../core/context/auth-context';
 import { DeptService } from '../dept/dept.service';
+import { examTaskScopeWhere } from '../exam-shared/exam-scope.util';
 import type { ExamResultExportQueryDto, ExamResultQueryDto } from './dto/exam-result.dto';
 import {
   ExamResultRepository,
@@ -225,7 +225,7 @@ export class ExamResultService {
     if (query.deptId) deptIds = await this.collectDeptSubtree(query.deptId, auth);
     if (deptIds && deptIds.length === 0) {
       // 请求的部门不在可见范围：按空集处理，不泄露组织是否存在
-      return { from, to, scopeWhere: this.taskScopeWhere(auth.scope), taskId: query.taskId, deptIds, positionId: query.positionId };
+      return { from, to, scopeWhere: examTaskScopeWhere(auth.scope), taskId: query.taskId, deptIds, positionId: query.positionId };
     }
 
     // 数据范围（rule.md §4）：仅任务级收窄不够，成绩行本身也要落在本账号可见组织内，
@@ -244,27 +244,12 @@ export class ExamResultService {
     return {
       from,
       to,
-      scopeWhere: this.taskScopeWhere(auth.scope),
+      scopeWhere: examTaskScopeWhere(auth.scope),
       taskId: query.taskId,
       deptIds,
       positionId: query.positionId,
       employeeId,
     };
-  }
-
-  /** 任务可见范围（与 M3-04 / M3-05 口径一致） */
-  private taskScopeWhere(scope: ResolvedScope): Prisma.ExamTaskWhereInput | null {
-    if (scope.all) return null;
-    const or: Prisma.ExamTaskWhereInput[] = [];
-    if (scope.deptIds.length > 0) {
-      or.push({ targets: { some: { targetType: 'DEPT', deptId: { in: scope.deptIds } } } });
-      or.push({ participants: { some: { employee: { is: { deptId: { in: scope.deptIds } } } } } });
-    }
-    if (scope.selfEmployeeId) {
-      or.push({ participants: { some: { employeeId: scope.selfEmployeeId } } });
-    }
-    if (or.length === 0) return { id: { in: [] } };
-    return { OR: or };
   }
 
   /** 组织子树 id 集合（只在本账号可见组织内展开） */

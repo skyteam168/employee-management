@@ -8,6 +8,7 @@ import { EmployeeSkillModule } from '../../modules/employee-skill/employee-skill
 import { Employee360Module } from '../../modules/employee-360/employee-360.module';
 import { ExamModule } from '../../modules/exam/exam.module';
 import { ExamResultModule } from '../../modules/exam-result/exam-result.module';
+import { ExamAnalyticsModule } from '../../modules/exam-analytics/exam-analytics.module';
 import { RoleModule } from '../../modules/role/role.module';
 import { SkillBoardModule } from '../../modules/skill-board/skill-board.module';
 import { SkillModule } from '../../modules/skill/skill.module';
@@ -28,6 +29,7 @@ import { ExamAttemptController } from './exam-attempt.controller';
 import { ExamGradingController } from './exam-grading.controller';
 import { ExamKnowledgePointController } from './exam-knowledge-point.controller';
 import { ExamResultController } from './exam-result.controller';
+import { ExamAnalyticsController } from './exam-analytics.controller';
 import {
   EmployeeProfileController,
   EmployeeProfileOptionsController,
@@ -64,6 +66,7 @@ import { UserController } from './user.controller';
     AppraisalModule,
     ExamModule,
     ExamResultModule,
+    ExamAnalyticsModule,
   ],
   controllers: [
     AuthController,
@@ -92,6 +95,7 @@ import { UserController } from './user.controller';
     ExamGradingController,
     ExamKnowledgePointController,
     ExamResultController,
+    ExamAnalyticsController,
     AuditLogController,
     MetaController,
   ],

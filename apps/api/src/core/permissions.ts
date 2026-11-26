@@ -62,6 +62,8 @@ export const PERM = {
   EXAM_RESULT_READ: code('exam:result:read'),
   EXAM_RESULT_EXPORT: code('exam:result:export'),
 
+  ANALYTICS_EXAM_READ: code('analytics:exam:read'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),
