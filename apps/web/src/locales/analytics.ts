@@ -40,7 +40,7 @@ const analyticsMessages = {
           weak: '薄弱知识点',
           weakHint: '得分率 < 60 且已有样本',
           coverage: '标签覆盖率',
-          coverageHint: '未打标签作答 {count} 条不入矩阵',
+          coverageHint: '已作答题目 {coverage}% 带知识点标签，未打标签 {count} 条不入矩阵',
         },
         chart: {
           title: '知识点 × 对比维度',
@@ -118,7 +118,7 @@ const analyticsMessages = {
           weak: 'Điểm kiến thức yếu',
           weakHint: 'Tỷ lệ điểm < 60 và đã có mẫu',
           coverage: 'Tỷ lệ phủ nhãn',
-          coverageHint: '{count} dòng chưa gắn nhãn không vào ma trận',
+          coverageHint: 'Đã có {coverage}% câu đã làm được gắn nhãn điểm kiến thức, {count} dòng chưa gắn nhãn không vào ma trận',
         },
         chart: {
           title: 'Điểm kiến thức × chiều so sánh',
@@ -197,7 +197,7 @@ const analyticsMessages = {
           weak: 'Weak knowledge points',
           weakHint: 'Score rate < 60 with samples',
           coverage: 'Tag coverage',
-          coverageHint: '{count} untagged rows excluded from the matrix',
+          coverageHint: '{coverage}% of answered questions carry a knowledge point tag; {count} untagged rows stay out of the matrix',
         },
         chart: {
           title: 'Knowledge point × comparison dimension',

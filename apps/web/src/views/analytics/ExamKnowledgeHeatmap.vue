@@ -110,6 +110,7 @@
           <div v-if="card.hint" class="kpi-card__hint">{{ card.hint }}</div>
         </div>
       </div>
+      <div v-if="summary" class="kpi-footnote">{{ coverageHint }}</div>
 
       <el-alert
         v-if="notEnoughCount > 0"
@@ -381,13 +382,17 @@ const kpiCards = computed(() => {
       value: String(kpi.weakKnowledgePointCount),
       hint: t('analytics.knowledgeHeatmap.kpi.weakHint'),
     },
-    {
-      key: 'coverage',
-      label: t('analytics.knowledgeHeatmap.kpi.coverage'),
-      value: `${num(kpi.tagCoverage)}%`,
-      hint: t('analytics.knowledgeHeatmap.kpi.coverageHint', { count: kpi.untaggedAnsweredCount }),
-    },
   ];
+});
+
+/** KPI 副文案：标签覆盖率（方案 §6.2：4 张卡 + 覆盖率副文案） */
+const coverageHint = computed(() => {
+  const kpi = summary.value?.kpi;
+  if (!kpi) return '';
+  return t('analytics.knowledgeHeatmap.kpi.coverageHint', {
+    coverage: num(kpi.tagCoverage),
+    count: kpi.untaggedAnsweredCount,
+  });
 });
 
 /** 明细表：默认按得分率升序（无样本排最后），列头可本地排序 */
@@ -661,6 +666,12 @@ onMounted(() => {
 
 .kpi-card__hint {
   margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.kpi-footnote {
+  margin-top: -4px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
 }
