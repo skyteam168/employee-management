@@ -26,6 +26,7 @@ const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
   '/exam/results': () => import('@/views/exam/ExamResultStats.vue'),
   '/analytics/exam': () => import('@/views/analytics/ExamKnowledgeHeatmap.vue'),
   '/analytics/employee': () => import('@/views/analytics/EmployeeBenchmark.vue'),
+  '/elections': () => import('@/views/election/ElectionCandidatePool.vue'),
 };
 
 export function isViewBuilt(routePath: string): boolean {

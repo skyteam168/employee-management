@@ -108,6 +108,13 @@ export const ERRORS = {
   // 评选
   ELECT_NOT_FOUND: { code: 5001, httpStatus: 404, messageZh: '评选方案不存在', messageVi: 'Không tìm thấy kế hoạch bầu chọn', messageEn: 'Election not found' },
   ELECT_NOT_ELIGIBLE: { code: 5002, httpStatus: 400, messageZh: '不满足参选资格', messageVi: 'Không đủ điều kiện ứng cử', messageEn: 'Not eligible' },
+  // 资格门槛（M4-04）
+  ELECT_STATUS_INVALID: { code: 5003, httpStatus: 400, messageZh: '当前批次状态不允许该操作（仅草稿可改）', messageVi: 'Trạng thái đợt bầu chọn không cho phép thao tác này (chỉ bản nháp)', messageEn: 'Operation not allowed in the current election status (draft only)' },
+  ELECT_BASE_DATE_INVALID: { code: 5004, httpStatus: 400, messageZh: '资格基准日不合法', messageVi: 'Ngày mốc tư cách không hợp lệ', messageEn: 'Invalid eligibility base date' },
+  ELECT_RULE_INVALID: { code: 5005, httpStatus: 400, messageZh: '资格门槛配置不合法（阈值越界或参数缺失）', messageVi: 'Cấu hình ngưỡng tư cách không hợp lệ', messageEn: 'Invalid eligibility rule configuration' },
+  ELECT_CANDIDATE_NOT_FOUND: { code: 5006, httpStatus: 404, messageZh: '评选批次或候选人不存在（含不在可见数据范围内）', messageVi: 'Không tìm thấy đợt bầu chọn hoặc ứng viên', messageEn: 'Election or candidate not found (or outside the visible data scope)' },
+  ELECT_EXPORT_TOO_MANY_ROWS: { code: 5007, httpStatus: 400, messageZh: '导出行数超过上限（20000 行），请先缩小筛选条件', messageVi: 'Số dòng xuất vượt quá giới hạn (20000)', messageEn: 'Export exceeds 20000 rows, narrow the filter first' },
+  ELECT_NOT_SCREENED: { code: 5008, httpStatus: 409, messageZh: '该批次尚未执行资格筛查', messageVi: 'Đợt bầu chọn chưa được sàng lọc tư cách', messageEn: 'Eligibility screening has not been run yet' },
 
   // 系统
   SYS_VALIDATION_FAILED: { code: 9001, httpStatus: 400, messageZh: '参数校验失败', messageVi: 'Dữ liệu không hợp lệ', messageEn: 'Validation failed' },

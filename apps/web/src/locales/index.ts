@@ -22,6 +22,7 @@ import examAttemptMessages from './examAttempt';
 import examGradingMessages from './examGrading';
 import examResultMessages from './examResult';
 import analyticsMessages from './analytics';
+import electionMessages from './election';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -64,6 +65,7 @@ export const i18n = createI18n({
       ...examGradingMessages['zh-CN'],
       ...examResultMessages['zh-CN'],
       ...analyticsMessages['zh-CN'],
+      ...electionMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -82,6 +84,7 @@ export const i18n = createI18n({
       ...examGradingMessages['vi-VN'],
       ...examResultMessages['vi-VN'],
       ...analyticsMessages['vi-VN'],
+      ...electionMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -100,6 +103,7 @@ export const i18n = createI18n({
       ...examGradingMessages['en-US'],
       ...examResultMessages['en-US'],
       ...analyticsMessages['en-US'],
+      ...electionMessages['en-US'],
     },
   },
 });

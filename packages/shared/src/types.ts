@@ -2028,4 +2028,184 @@ export interface EmployeeGrowthCurve {
   };
   /** 数据点不足 2 个时 true（前端标「数据不足」，不出趋势结论） */
   insufficient: boolean;
+}// ===================== 班组长评选：资格门槛（M4-04） =====================
+
+/** 评选批次状态（M4-04 只用到 DRAFT；OPEN / CLOSED / PUBLISHED 留给 M4-05 投票与公示） */
+export type ElectionStatus = 'DRAFT' | 'SCREENING' | 'OPEN' | 'CLOSED' | 'PUBLISHED';
+
+/** 四类资格门槛（工龄 / 考核等级 / 考试成绩 / 技能等级） */
+export type ElectionRuleType = 'SENIORITY' | 'APPRAISAL' | 'EXAM' | 'SKILL';
+
+/** 淘汰原因码（前端按 `elections.failReason.*` 取三语文案） */
+export type ElectionFailReason =
+  | 'NOT_ACTIVE'
+  | 'POSITION_OUT_OF_SCOPE'
+  | 'SENIORITY_MISSING'
+  | 'SENIORITY_NOT_ENOUGH'
+  | 'APPRAISAL_INSUFFICIENT'
+  | 'APPRAISAL_GRADE_LOW'
+  | 'EXAM_SAMPLE_INSUFFICIENT'
+  | 'EXAM_SCORE_LOW'
+  | 'EXAM_PASS_RATE_LOW'
+  | 'SKILL_MISSING'
+  | 'SKILL_NOT_ENOUGH';
+
+/** 工龄门槛默认月数 */
+export const ELECTION_SENIORITY_DEFAULT_MONTHS = 12;
+export const ELECTION_SENIORITY_MIN_MONTHS = 0;
+export const ELECTION_SENIORITY_MAX_MONTHS = 600;
+
+/** 考核门槛默认取最近 2 次考核 */
+export const ELECTION_APPRAISAL_DEFAULT_COUNT = 2;
+export const ELECTION_APPRAISAL_MIN_COUNT = 1;
+export const ELECTION_APPRAISAL_MAX_COUNT = 6;
+/** 默认允许等级（A / B） */
+export const ELECTION_APPRAISAL_DEFAULT_GRADES = ['A', 'B'];
+export const ELECTION_APPRAISAL_MAX_GRADES = 8;
+
+/** 考试门槛默认值 */
+export const ELECTION_EXAM_DEFAULT_WINDOW_DAYS = 365;
+export const ELECTION_EXAM_MIN_WINDOW_DAYS = 30;
+export const ELECTION_EXAM_MAX_WINDOW_DAYS = 730;
+export const ELECTION_EXAM_DEFAULT_MIN_SAMPLE = 2;
+export const ELECTION_EXAM_MIN_MIN_SAMPLE = 1;
+export const ELECTION_EXAM_MAX_MIN_SAMPLE = 50;
+export const ELECTION_EXAM_DEFAULT_SCORE_RATE = 60;
+export const ELECTION_EXAM_DEFAULT_PASS_RATE = 80;
+
+/** 技能门槛最低等级区间（与 SkillLevel.sortOrder 对齐，1–10） */
+export const ELECTION_SKILL_MIN_LEVEL = 1;
+export const ELECTION_SKILL_MAX_LEVEL = 10;
+
+/** 候选池导出单次行数上限（超过报 5007） */
+export const ELECTION_MAX_EXPORT_ROWS = 20_000;
+/** 批次岗位范围最多可选岗位数（用逗号串存 id，限 500 字符） */
+export const ELECTION_MAX_POSITIONS = 13;
+/** 候选池分页上限 */
+export const ELECTION_CANDIDATE_MAX_PAGE_SIZE = 200;
+
+export interface ElectionSeniorityParams {
+  /** 工龄门槛（月，基准日 − 入职日，不足一月舍去） */
+  minMonths: number;
+}
+
+export interface ElectionAppraisalParams {
+  /** 取最近几次已生效考核 */
+  periodCount: number;
+  /** 每次考核等级都必须落在该集合内 */
+  acceptedGrades: string[];
+}
+
+export interface ElectionExamParams {
+  /** 回溯天数（基准日前 N 天内的已发布成绩） */
+  windowDays: number;
+  /** 最少考试场次（不足判「样本不足」） */
+  minSample: number;
+  /** 得分率均值门槛（%） */
+  minScoreRate: number;
+  /** 通过率门槛（%） */
+  minPassRate: number;
+}
+
+export interface ElectionSkillParams {
+  /** POSITION = 按岗位技能要求逐项比较；SKILL = 指定技能 + 最低等级 */
+  mode: 'POSITION' | 'SKILL';
+  skillId: string | null;
+  minLevel: number | null;
+}
+
+/** 门槛规则（判别联合，按 type 收窄 params） */
+export type ElectionRule =
+  | { type: 'SENIORITY'; enabled: boolean; params: ElectionSeniorityParams }
+  | { type: 'APPRAISAL'; enabled: boolean; params: ElectionAppraisalParams }
+  | { type: 'EXAM'; enabled: boolean; params: ElectionExamParams }
+  | { type: 'SKILL'; enabled: boolean; params: ElectionSkillParams };
+
+/** 批次列表行 */
+export interface ElectionListItem {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameVi: string;
+  nameEn: string | null;
+  year: number;
+  /** 资格基准日 YYYY-MM-DD */
+  baseDate: string;
+  status: ElectionStatus;
+  scopeDeptId: string | null;
+  scopeDeptNameZh: string | null;
+  positionIds: string[];
+  positionNamesZh: string[];
+  /** 候选池人数（未筛查为 0） */
+  candidateCount: number;
+  eligibleCount: number;
+  screenedAt: string | null;
+  updatedAt: string;
+}
+
+/** 批次详情（含 4 条门槛规则） */
+export interface ElectionDetail extends ElectionListItem {
+  remark: string | null;
+  rules: ElectionRule[];
+}
+
+/** 候选池行：四类指标快照 + 淘汰原因 */
+export interface ElectionCandidateRow {
+  employeeId: string;
+  employeeNo: string;
+  nameZh: string | null;
+  nameVi: string;
+  nameEn: string | null;
+  displayName: string;
+  deptNameZh: string | null;
+  deptNameVi: string | null;
+  deptNameEn: string | null;
+  teamNameZh: string | null;
+  teamNameVi: string | null;
+  teamNameEn: string | null;
+  positionNameZh: string | null;
+  positionNameVi: string | null;
+  positionNameEn: string | null;
+  eligible: boolean;
+  failReasons: ElectionFailReason[];
+  /** 工龄（月）；入职日缺失为 null */
+  seniorityMonths: number | null;
+  /** 最近 N 次考核等级（新 → 旧） */
+  appraisalGrades: string[];
+  /** 最近 N 次考核平均得分率 %；无考核为 null */
+  appraisalScoreRate: number | null;
+  examSampleCount: number;
+  examScoreRate: number | null;
+  examPassRate: number | null;
+  /** 员工当前技能等级（岗位要求法取最低满足项 / 指定技能法取该技能等级） */
+  skillLevel: number | null;
+  requiredSkillLevel: number | null;
+}
+
+/** 候选池统计（`GET /elections/:id/summary`） */
+export interface ElectionScreeningSummary {
+  electionId: string;
+  /** 应筛人数 */
+  count: number;
+  eligibleCount: number;
+  ineligibleCount: number;
+  /** 通过率 %（两位小数） */
+  eligibleRate: number;
+  screenedAt: string | null;
+  reasons: Array<{ reason: ElectionFailReason; count: number }>;
+}
+
+/** 分页响应 */
+export interface ElectionListPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: ElectionListItem[];
+}
+
+export interface ElectionCandidatePage {
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: ElectionCandidateRow[];
 }

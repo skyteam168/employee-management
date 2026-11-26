@@ -94,6 +94,7 @@ const ROWS: Row[] = [
   ['election:candidate:manage', '候选人维护', 'Quản lý ứng viên', 'Manage candidates', 'BUTTON', 502, 'election:plan:read'],
   ['election:vote:cast', '参与投票', 'Bỏ phiếu', 'Cast vote', 'BUTTON', 503, 'election:plan:read'],
   ['election:result:publish', '公示结果', 'Công bố kết quả', 'Publish result', 'BUTTON', 504, 'election:plan:read'],
+  ['election:candidate:export', '候选人导出', 'Xuất ứng viên', 'Export candidates', 'BUTTON', 505, 'election:plan:read'],
 
   // ===== 统计分析 =====
   ['analytics:exam:read', '考试分析', 'Phân tích thi', 'Exam analytics', 'MENU', 600, undefined, '/analytics/exam', 'chart'],

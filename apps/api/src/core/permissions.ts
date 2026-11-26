@@ -66,6 +66,11 @@ export const PERM = {
   ANALYTICS_EMPLOYEE_READ: code('analytics:employee:read'),
   ANALYTICS_EXPORT: code('analytics:export'),
 
+  ELECTION_PLAN_READ: code('election:plan:read'),
+  ELECTION_PLAN_MANAGE: code('election:plan:manage'),
+  ELECTION_CANDIDATE_MANAGE: code('election:candidate:manage'),
+  ELECTION_CANDIDATE_EXPORT: code('election:candidate:export'),
+
   USER_READ: code('system:user:read'),
   USER_CREATE: code('system:user:create'),
   USER_UPDATE: code('system:user:update'),

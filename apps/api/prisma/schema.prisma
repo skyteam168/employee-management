@@ -381,6 +381,9 @@ model Employee {
   /// 本人的作答记录（M3-05）
   examAttempts         ExamAttempt[]
 
+  /// 作为评选候选人的快照（M4-04）
+  electionCandidates ElectionCandidate[]
+
   @@index([deptId])
   @@index([workshopId])
   @@index([departmentId])
@@ -1244,6 +1247,7 @@ model ExamPaperQuestion {
   @@index([questionId])
   @@map("exam_paper_question")
 }
+
 /// 随机组卷规则（M3-03）：按题型/难度/知识点圈定范围，抽 count 道、每题 score 分；
 /// 规则只对 RANDOM 卷有意义，抽题结果固化到 exam_paper_question，规则留作复现与重抽依据。
 model ExamPaperRule {
@@ -1435,16 +1439,16 @@ model ExamAttempt {
   answeredCount Int @default(0)
 
   /// M3-06 判分：客观题自动分 + 主观题人工分合计；passed = score ≥ 试卷及格线
-  score  Decimal? @db.Decimal(6, 2)
-  passed Boolean?
+  score          Decimal?                 @db.Decimal(6, 2)
+  passed         Boolean?
   /// 判分状态与客观题小计（M3-06）
   gradingStatus  ExamAttemptGradingStatus @default(PENDING)
-  objectiveScore Decimal?                @db.Decimal(6, 2)
+  objectiveScore Decimal?                 @db.Decimal(6, 2)
   gradedAt       DateTime?
-  gradedBy       String?                 @db.Char(36)
+  gradedBy       String?                  @db.Char(36)
   /// 成绩发布（M3-06）：非空即员工端可见分数，发布后不可撤回
-  publishedAt DateTime?
-  publishedBy String?   @db.Char(36)
+  publishedAt    DateTime?
+  publishedBy    String?                  @db.Char(36)
 
   /// 设备与断线痕迹，M3-07 直接用
   deviceInfo       String? @db.VarChar(200)
@@ -1460,7 +1464,7 @@ model ExamAttempt {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  answers ExamAttemptAnswer[]
+  answers        ExamAttemptAnswer[]
   /// 防作弊（M3-07）：本次作答的题目 / 选项顺序快照与切屏事件
   questionOrders ExamAttemptQuestion[]
   events         ExamAttemptEvent[]
@@ -1485,17 +1489,17 @@ model ExamAttemptAnswer {
   questionId      String @db.Char(36)
 
   /// 按题型约定的 JSON 文本
-  answerJson String   @db.Text
+  answerJson String    @db.Text
   /// 客户端作答时间，冲突合并按新回答时间覆盖旧答案
   answeredAt DateTime
   /// M3-06 回填：本题得分（客观题自动 / 主观题人工）
-  score      Decimal? @db.Decimal(6, 2)
+  score      Decimal?  @db.Decimal(6, 2)
   /// 自动判分标记：重算只覆盖 autoGraded=true 的行，人工分不覆盖
-  autoGraded Boolean  @default(false)
+  autoGraded Boolean   @default(false)
   gradedAt   DateTime?
-  gradedBy   String?  @db.Char(36)
+  gradedBy   String?   @db.Char(36)
   /// 人工评分评语（≤ 500 字）
-  comment    String?  @db.VarChar(500)
+  comment    String?   @db.VarChar(500)
 
   updatedAt DateTime @updatedAt
 
@@ -1504,6 +1508,7 @@ model ExamAttemptAnswer {
   @@index([questionId])
   @@map("exam_attempt_answer")
 }
+
 // ===================== 防作弊（M3-07） =====================
 
 /// 防作弊事件类型（M3-07）：VISIBILITY_HIDDEN 页面隐藏（切标签 / 切后台）；WINDOW_BLUR 窗口失焦
@@ -1524,7 +1529,7 @@ model ExamAttemptQuestion {
   paperQuestion   ExamPaperQuestion @relation(fields: [paperQuestionId], references: [id], onDelete: Cascade)
 
   /// 本次作答中该题的位置（1 起）
-  sortOrder Int
+  sortOrder       Int
   /// 该题选项展示顺序（optionKey 数组 JSON，如 ["C","A","B","D"]）；无选项题型为 null
   optionOrderJson String? @db.Text
 
@@ -1541,16 +1546,119 @@ model ExamAttemptEvent {
   attemptId String      @db.Char(36)
   attempt   ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 
-  kind ExamAttemptEventKind
+  kind            ExamAttemptEventKind
   /// 服务端落库时间
-  occurredAt DateTime @default(now())
+  occurredAt      DateTime             @default(now())
   /// 本次离开页面的时长（秒，0–7200）；回到页面时上报
   durationSeconds Int?
   /// 上报时的浏览器 UA（截断 200 字），用于区分 PC / 平板
-  userAgent String? @db.VarChar(200)
+  userAgent       String?              @db.VarChar(200)
 
   createdAt DateTime @default(now())
 
   @@index([attemptId, occurredAt])
   @@map("exam_attempt_event")
+}
+// ===================== 班组长评选：资格门槛（M4-04） =====================
+
+/// 评选批次状态（M4-04 只用到 DRAFT / SCREENING；OPEN / CLOSED / PUBLISHED 留给 M4-05）
+enum ElectionStatus {
+  DRAFT
+  SCREENING
+  OPEN
+  CLOSED
+  PUBLISHED
+}
+
+/// 资格门槛类型（工龄 / 考核等级 / 考试成绩 / 技能等级）
+enum ElectionRuleType {
+  SENIORITY
+  APPRAISAL
+  EXAM
+  SKILL
+}
+
+/// 评选批次（M4-04）：一个年度可有多批次，资格以 baseDate 为截止时点，结果可复现。
+model Election {
+  id   String @id @default(uuid()) @db.Char(36)
+  /// 批次编号（业务唯一键，形如 EL-2026-0001），服务端按年递增生成
+  code String @unique @db.VarChar(32)
+
+  nameZh String  @db.VarChar(120)
+  nameVi String  @db.VarChar(120)
+  nameEn String? @db.VarChar(120)
+
+  /// 评选年度
+  year     Int
+  /// 资格基准日：工龄、考核、考试、技能四类门槛统一以该日为截止
+  baseDate DateTime @db.Date
+
+  /// 评选范围（部门 id，含子树）；null = 全厂
+  scopeDeptId   String? @db.Char(36)
+  /// 岗位范围（岗位 id 列表，逗号分隔）；null = 不限
+  positionScope String? @db.VarChar(500)
+
+  status ElectionStatus @default(DRAFT)
+
+  remark     String?   @db.VarChar(500)
+  /// 最近一次资格筛查时间
+  screenedAt DateTime?
+  /// 最近一次筛查操作人
+  screenedBy String?   @db.Char(36)
+
+  createdBy String? @db.Char(36)
+  updatedBy String? @db.Char(36)
+  version   Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  rules      ElectionRule[]
+  candidates ElectionCandidate[]
+
+  @@index([year, status])
+  @@index([deletedAt])
+  @@map("sel_election")
+}
+
+/// 资格门槛规则（M4-04）：每批次每类型一行，params 存该类型阈值（JSON）
+model ElectionRule {
+  id         String   @id @default(uuid()) @db.Char(36)
+  electionId String   @db.Char(36)
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  type    ElectionRuleType
+  enabled Boolean          @default(true)
+  /// 各类型参数：SENIORITY{minMonths} / APPRAISAL{periodCount,acceptedGrades} /
+  /// EXAM{windowDays,minSample,minScoreRate,minPassRate} / SKILL{mode,skillId,minLevel}
+  params  Json
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([electionId, type])
+  @@map("sel_election_rule")
+}
+
+/// 候选人快照（M4-04）：每次筛查整批覆盖，供 M4-05 评分/投票消费
+model ElectionCandidate {
+  id         String   @id @default(uuid()) @db.Char(36)
+  electionId String   @db.Char(36)
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Char(36)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// 是否通过全部启用的门槛
+  eligible    Boolean @default(false)
+  /// 淘汰原因码数组，如 ["SENIORITY_NOT_ENOUGH","APPRAISAL_GRADE_LOW"]
+  failReasons Json
+  /// 四类指标快照：工龄月数、考核等级、考核得分率、考试场次/得分率/通过率、技能等级
+  metrics     Json
+
+  snapshotAt DateTime @default(now())
+
+  @@unique([electionId, employeeId])
+  @@index([electionId, eligible])
+  @@map("sel_election_candidate")
 }

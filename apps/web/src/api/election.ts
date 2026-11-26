@@ -1,0 +1,95 @@
+/** 评选批次 / 资格门槛 / 候选池接口（M4-04，rule.md §7.7：URL 只在本文件出现） */
+import type {
+  ElectionCandidatePage,
+  ElectionDetail,
+  ElectionListPage,
+  ElectionRule,
+  ElectionScreeningSummary,
+  ElectionStatus,
+} from '@em/shared';
+import { currentLocale } from '@/locales';
+import { http, request } from './http';
+
+export interface ElectionListQuery {
+  page?: number;
+  pageSize?: number;
+  /** 评选年度 2000–2100 */
+  year?: number;
+  status?: ElectionStatus;
+  /** 批次编号 / 名称关键字 */
+  keyword?: string;
+}
+
+export interface ElectionCreateBody {
+  nameZh: string;
+  nameVi: string;
+  nameEn?: string | null;
+  year: number;
+  /** 资格基准日 YYYY-MM-DD */
+  baseDate: string;
+  /** 评选范围（含子树），null = 全厂 */
+  scopeDeptId?: string | null;
+  /** 岗位范围，空 = 不限岗位 */
+  positionIds?: string[];
+  remark?: string | null;
+  /** 门槛规则，缺省由后端补默认值 */
+  rules?: ElectionRule[];
+}
+
+export type ElectionUpdateBody = Partial<ElectionCreateBody>;
+
+export interface ElectionCandidateQuery {
+  page?: number;
+  pageSize?: number;
+  /** all（默认）/ true 只看通过 / false 只看淘汰 */
+  eligible?: 'all' | 'true' | 'false';
+  /** 工号 / 姓名关键字 */
+  keyword?: string;
+}
+
+export const electionApi = {
+  /** 批次列表 —— election:plan:read（500） */
+  list(params: ElectionListQuery = {}): Promise<ElectionListPage> {
+    return http.get<ElectionListPage>('/elections', { params });
+  },
+  /** 批次详情（含 4 条门槛规则）—— election:plan:read（500） */
+  detail(id: string): Promise<ElectionDetail> {
+    return http.get<ElectionDetail>(`/elections/${id}`);
+  },
+  /** 新建批次 —— election:plan:manage（501） */
+  create(body: ElectionCreateBody): Promise<ElectionDetail> {
+    return http.post<ElectionDetail>('/elections', body);
+  },
+  /** 修改批次 —— election:plan:manage（501） */
+  update(id: string, body: ElectionUpdateBody): Promise<ElectionDetail> {
+    return http.put<ElectionDetail>(`/elections/${id}`, body);
+  },
+  /** 整体覆盖 4 条门槛规则 —— election:plan:manage（501） */
+  saveRules(id: string, rules: ElectionRule[]): Promise<ElectionDetail> {
+    return http.put<ElectionDetail>(`/elections/${id}/rules`, { rules });
+  },
+  /** 执行资格筛查并落库快照 —— election:candidate:manage（502） */
+  screen(id: string): Promise<ElectionScreeningSummary> {
+    return http.post<ElectionScreeningSummary>(`/elections/${id}/screen`);
+  },
+  /** 候选池分页 —— election:plan:read（500），按数据范围裁剪 */
+  candidates(id: string, params: ElectionCandidateQuery = {}): Promise<ElectionCandidatePage> {
+    return http.get<ElectionCandidatePage>(`/elections/${id}/candidates`, { params });
+  },
+  /** 候选池统计 4 卡 + 淘汰原因分布 —— election:plan:read（500） */
+  summary(id: string): Promise<ElectionScreeningSummary> {
+    return http.get<ElectionScreeningSummary>(`/elections/${id}/summary`);
+  },
+  /** 导出候选池 CSV（Blob）—— election:candidate:export（505），表头随界面语言 */
+  exportCsv(id: string, params: ElectionCandidateQuery = {}): Promise<Blob> {
+    return request<Blob>({
+      url: `/elections/${id}/candidates/export`,
+      method: 'GET',
+      params: { ...params, lang: currentLocale() },
+      responseType: 'blob',
+      timeout: 60000,
+    });
+  },
+};
+
+export default electionApi;
