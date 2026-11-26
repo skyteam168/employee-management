@@ -68,8 +68,10 @@
       <el-table :data="board.candidates" size="small" border :empty-text="t('elections.page.candidate.empty')">
         <el-table-column prop="employeeNo" :label="t('elections.page.candidate.employeeNo')" width="110" />
         <el-table-column prop="name" :label="t('elections.vote.candidate')" min-width="110" />
-        <el-table-column prop="deptName" :label="t('elections.page.candidate.dept')" min-width="120" />
-        <el-table-column prop="teamName" :label="t('elections.result.team')" min-width="120" />
+        <!-- 部门与班组在本系统同源（员工的 dept 即所属班组），合并为一列，避免两列同值；teamName 为空时回退 deptName -->
+        <el-table-column :label="t('elections.result.team')" min-width="140">
+          <template #default="{ row }">{{ row.teamName || row.deptName || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="positionName" :label="t('elections.page.candidate.position')" min-width="120" />
         <el-table-column :label="t('elections.page.candidate.seniority')" width="120">
           <template #default="{ row }">
