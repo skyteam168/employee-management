@@ -248,8 +248,9 @@ export class EmployeeAnalyticsService {
         nameVi: org.nameVi,
         nameEn: org.nameEn,
         level: dimension === 'workshop' ? 'WORKSHOP' : 'TEAM',
-        parentId: org.parentId,
-        parentNameZh: parent?.nameZh ?? null,
+        // 口径：班组行带所属车间；车间行不再上溯到工厂层级（与 EmployeeRankingRow 契约一致）
+        parentId: dimension === 'workshop' ? null : org.parentId,
+        parentNameZh: dimension === 'workshop' ? null : (parent?.nameZh ?? null),
         rank: null,
         notEnoughSample: sampleCount < minSample,
         sampleCount,
