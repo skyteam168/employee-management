@@ -68,9 +68,9 @@
       <el-table :data="board.candidates" size="small" border :empty-text="t('elections.page.candidate.empty')">
         <el-table-column prop="employeeNo" :label="t('elections.page.candidate.employeeNo')" width="110" />
         <el-table-column prop="name" :label="t('elections.vote.candidate')" min-width="110" />
-        <!-- 部门与班组在本系统同源（员工的 dept 即所属班组），合并为一列，避免两列同值；teamName 为空时回退 deptName -->
+        <!-- 班组名称按当前语言取（接口回传 teamNameZh/Vi/En；班组为空时后端已回退部门名） -->
         <el-table-column :label="t('elections.result.team')" min-width="140">
-          <template #default="{ row }">{{ row.teamName || row.deptName || '-' }}</template>
+          <template #default="{ row }">{{ teamLabel(row) }}</template>
         </el-table-column>
         <el-table-column prop="positionName" :label="t('elections.page.candidate.position')" min-width="120" />
         <el-table-column :label="t('elections.page.candidate.seniority')" width="120">
@@ -121,8 +121,10 @@ import type {
   ElectionVoteChoice,
 } from '@em/shared';
 import { electionApi } from '@/api/election';
+import { useAppStore } from '@/stores/app';
 
 const { t } = useI18n();
+const appStore = useAppStore();
 
 const loading = ref(false);
 const batches = ref<ElectionVoteBoardSummary[]>([]);
@@ -138,6 +140,14 @@ const progressPercent = computed(() => {
 /** 接口返回的考核/考试得分率已是 0–100 百分数（如 88.8），按 1 位小数直接展示，不能再 ×100 */
 function percent(value: number | null): string {
   return value === null ? '-' : `${Number(value.toFixed(1))}%`;
+}
+
+/** 班组名称按当前语言取，缺该语言时退回中文（与候选池 orgName 口径一致） */
+function teamLabel(row: ElectionVoteBoardCandidate): string {
+  const locale = appStore.locale.toLowerCase();
+  if (locale.startsWith('vi')) return row.teamNameVi || row.teamNameZh || '-';
+  if (locale.startsWith('en')) return row.teamNameEn || row.teamNameZh || '-';
+  return row.teamNameZh || '-';
 }
 
 function formatWindow(start: string | null, end: string | null): string {

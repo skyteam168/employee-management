@@ -2296,8 +2296,14 @@ export interface ElectionVoteBoardCandidate {
   employeeId: string;
   employeeNo: string;
   name: string;
+  /** 部门 / 班组名称（中文优先的单值，保留兼容；新代码请用 teamNameZh/Vi/En） */
   deptName: string;
+  /** 班组名称（中文优先的单值，保留兼容；新代码请用 teamNameZh/Vi/En） */
   teamName: string;
+  /** 班组名称三语（班组为空时后端已回退部门名），前端按当前语言取 */
+  teamNameZh: string;
+  teamNameVi: string;
+  teamNameEn: string;
   positionName: string;
   seniorityMonths: number | null;
   appraisalScoreRate: number | null;

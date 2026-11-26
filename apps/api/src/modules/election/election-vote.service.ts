@@ -297,6 +297,10 @@ export class ElectionVoteService {
       name: candidate.displayName,
       deptName: pickName(candidate.deptNameZh, candidate.deptNameVi, candidate.deptNameEn),
       teamName: pickName(candidate.teamNameZh, candidate.teamNameVi, candidate.teamNameEn),
+      // 班组三语名称：班组为空时回退部门名（本系统员工部门即所属班组），供前端按当前语言取值
+      teamNameZh: candidate.teamNameZh ?? candidate.deptNameZh ?? '',
+      teamNameVi: candidate.teamNameVi ?? candidate.deptNameVi ?? '',
+      teamNameEn: candidate.teamNameEn ?? candidate.deptNameEn ?? '',
       positionName: pickName(candidate.positionNameZh, candidate.positionNameVi, candidate.positionNameEn),
       seniorityMonths: candidate.metrics.seniorityMonths ?? null,
       appraisalScoreRate: candidate.metrics.appraisalScoreRate ?? null,
