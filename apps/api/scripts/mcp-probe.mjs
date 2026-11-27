@@ -40,6 +40,8 @@ const BUSINESS_TOOLS = [
   'election.candidates',
 ];
 const ALL_TOOLS = ['system.ping', ...BUSINESS_TOOLS];
+/** M5-05 起 talk.create 已实现，9104 的样本改用未登记的工具名 */
+const NOT_IMPL_TOOL = 'demo.not_registered';
 /** def.sensitive = true，需要 grant.allowSensitive 才能调 */
 const SENSITIVE_TOOLS = new Set(['employee.get_profile', 'talk.list']);
 const SEC_MARK = 's' + 'k_'; // 拼接，避免源码里出现完整凭据前缀
@@ -207,7 +209,7 @@ async function httpSuite(tempSecret) {
   })();
   check('tools/call system.ping → pong + clientId', ping.status === 200 && pingPayload.pong === true && pingPayload.clientId === CLIENT_ID, `clientId=${pingPayload.clientId}`);
 
-  const notImpl = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'talk.create', arguments: {} } }, { auth });
+  const notImpl = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: NOT_IMPL_TOOL, arguments: {} } }, { auth });
   const notImplPayload = (() => {
     try {
       return JSON.parse(notImpl.json?.result?.content?.[0]?.text ?? '{}');
@@ -216,7 +218,6 @@ async function httpSuite(tempSecret) {
     }
   })();
   check('未实现工具 → isError + 9104', notImpl.json?.result?.isError === true && notImplPayload.code === 9104, `code=${notImplPayload.code}`);
-
   const getRes = await rpc(null, { method: 'GET', auth });
   check('GET /mcp → 405（stateless 不支持服务端推送）', getRes.status === 405, `status=${getRes.status}`);
 
@@ -500,11 +501,11 @@ async function logSuite(clientId) {
   const pingLog = logs.find((log) => log.toolName === 'system.ping' && log.success);
   // 未实现调用写在 businessSuite 之前，前面已垫了十几次调用，单独查一次更稳
   const notImplLog = await prisma.mcpCallLog.findFirst({
-    where: { agentClientId: client.id, toolName: 'talk.create', errorCode: 9104 },
+    where: { agentClientId: client.id, toolName: NOT_IMPL_TOOL, errorCode: 9104 },
     orderBy: { createdAt: 'desc' },
   });
   check('mcp_call_log 写入成功调用（system.ping, success）', Boolean(pingLog), pingLog ? `${pingLog.latencyMs}ms trace=${pingLog.traceId}` : 'missing');
-  check('mcp_call_log 写入失败调用（talk.create, 9104）', Boolean(notImplLog), notImplLog ? `code=${notImplLog.errorCode}` : 'missing');
+  check('mcp_call_log 写入失败调用（未实现工具, 9104）', Boolean(notImplLog), notImplLog ? `code=${notImplLog.errorCode}` : 'missing');
 
   // 7 个业务工具每次调用都应落库（含 resultCount / latencyMs），排查时按 traceId 追
   const businessLogs = await prisma.mcpCallLog.findMany({
@@ -584,13 +585,15 @@ async function createTempClient(options) {
   });
   const sensitive = options.sensitive ?? [];
   const isSensitive = (toolName) => (typeof sensitive.has === 'function' ? sensitive.has(toolName) : sensitive.includes(toolName));
+  const writeTools = options.writeTools ?? [];
   for (const toolName of options.tools ?? []) {
     await prisma.agentToolGrant.create({
       data: {
         agentClientId: created.id,
         toolName,
-        mode: 'READ',
+        mode: writeTools.includes(toolName) ? 'WRITE' : 'READ',
         allowSensitive: isSensitive(toolName),
+        // M5-05 口径③：网关不看这个开关，探针故意写 false 来证明写工具仍被强制确认
         requiresConfirmation: false,
       },
     });
@@ -1061,6 +1064,262 @@ async function m5_04Suite() {
   );
 }
 
+// ===================== M5-05：写操作两步确认 =====================
+
+const TALK_CREATE = 'talk.create';
+const APPRAISAL_DRAFT = 'appraisal.create_draft';
+
+/** 取 9103 响应体 humanSummary 里某一项的值 */
+function summaryValue(payload, label) {
+  const items = payload?.humanSummary?.items;
+  if (!Array.isArray(items)) return '';
+  const hit = items.find((item) => item && item.label === label);
+  return hit ? String(hit.value) : '';
+}
+
+/** 某客户端某工具最近一条日志，可按错误码过滤 */
+function latestLogWith(agentClientId, toolName, errorCode) {
+  return prisma.mcpCallLog.findFirst({
+    where: { agentClientId, toolName, ...(errorCode ? { errorCode } : {}) },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/**
+ * M5-05 验收（口径 ①A②A③A④A⑤A）：
+ * C1 首调 9103 不落业务数据 / C2 摘要粒度 / C3 同参数复用 / C4 携令牌成功且只执行一次 /
+ * C5 审计留痕 / C6 重放 9107 / C7 参数变更 9107 且不烧令牌 / C8 跨客户端 9107 / C9 过期 9107 /
+ * C10 考核草稿两步确认（submit=false）/ C11 主体无权限码 1005 且不发令牌。
+ */
+async function m5_05Suite() {
+  console.log('\n=== M5-05：写操作两步确认 ===');
+  const hr = await prisma.user.findUnique({ where: { username: 'hr01' }, select: { id: true } });
+  const worker = await prisma.user.findUnique({ where: { username: 'worker01' }, select: { id: true } });
+  const employee = await prisma.employee.findFirst({
+    where: { deletedAt: null, employmentStatus: 'ACTIVE' },
+    select: { id: true, nameZh: true, employeeNo: true, dept: { select: { nameZh: true } } },
+    orderBy: { employeeNo: 'asc' },
+  });
+  const template = await prisma.appraisalTemplate.findFirst({
+    where: { code: 'AP-2026-MONTHLY', status: 'ACTIVE' },
+    select: {
+      id: true,
+      code: true,
+      nameZh: true,
+      maxScore: true,
+      indicators: { select: { id: true, maxScore: true } },
+    },
+  });
+  if (!hr || !worker || !employee || !template || template.indicators.length === 0) {
+    check('C0 前置：hr01 / worker01 / 员工样本 / 启用考核模板', false, '探针所需数据不全');
+    return;
+  }
+  check(
+    'C0 前置：hr01 / worker01 / 员工样本 / 启用考核模板',
+    true,
+    `${employee.nameZh}(${employee.employeeNo}) 模板 ${template.code} 指标 ${template.indicators.length} 项`,
+  );
+
+  const client1 = await createTempClient({
+    name: 'M5-05 探针-写确认',
+    ownerUserId: hr.id,
+    tools: [TALK_CREATE, APPRAISAL_DRAFT],
+    writeTools: [TALK_CREATE, APPRAISAL_DRAFT],
+  });
+  const auth1 = `Bearer ${(await issueFor(client1.client.clientId, client1.secret)).token}`;
+
+  const content = 'M5-05 探针正文：用于验证人读摘要只给字数、不展示全文。'.repeat(3);
+  const argsA = {
+    employeeId: employee.id,
+    talkAt: '2026-11-20',
+    type: 'ROUTINE',
+    topic: 'M5-05 探针：两步确认',
+    content,
+  };
+
+  // C1 首调无令牌 → 9103，且不落业务数据
+  const beforeTalk = await prisma.talkRecord.count();
+  const first = await callTool(auth1, TALK_CREATE, argsA);
+  const tokenA = first.payload?.confirmToken;
+  const afterFirstTalk = await prisma.talkRecord.count();
+  check(
+    'C1 首调无令牌 → 9103 + 令牌 + nextStep，且不写业务数据',
+    !first.ok &&
+      first.code === 9103 &&
+      typeof tokenA === 'string' &&
+      tokenA.startsWith('mcf_') &&
+      !!first.payload?.confirmTokenId &&
+      first.payload?.expiresInSeconds === 300 &&
+      first.payload?.reused === false &&
+      typeof first.payload?.nextStep === 'string' &&
+      afterFirstTalk === beforeTalk,
+    `code=${first.code} ttl=${first.payload?.expiresInSeconds}s 记录数 ${beforeTalk}→${afterFirstTalk}`,
+  );
+
+  // C2 摘要粒度（口径⑤）：目标对象带姓名/工号/部门，正文只给字数
+  const who = summaryValue(first.payload, '被谈话人');
+  const body = summaryValue(first.payload, '正文');
+  check(
+    'C2 人读摘要：被谈话人带姓名/工号/部门，正文只给字数',
+    who.includes(employee.nameZh) &&
+      who.includes(employee.employeeNo) &&
+      (!employee.dept?.nameZh || who.includes(employee.dept.nameZh)) &&
+      body.includes(`${content.length} 字`) &&
+      !body.includes(content.slice(0, 12)),
+    `被谈话人=${who}；正文=${body}`,
+  );
+
+  // C3 同参数重复首调 → 复用未过期令牌（口径②）
+  const again = await callTool(auth1, TALK_CREATE, argsA);
+  check(
+    'C3 同参数再次首调 → 复用同一未过期令牌',
+    again.code === 9103 && again.payload?.reused === true && again.payload?.confirmToken === tokenA,
+    `reused=${again.payload?.reused}`,
+  );
+
+  // C4 携令牌二次调用 → 成功且只写一条
+  const done = await callTool(auth1, TALK_CREATE, { ...argsA, confirm_token: tokenA });
+  const createdTalkId = done.payload?.id;
+  const afterDoneTalk = await prisma.talkRecord.count();
+  if (createdTalkId) cleanup.push(async () => prisma.talkRecord.deleteMany({ where: { id: createdTalkId } }));
+  check(
+    'C4 携令牌二次调用 → 执行成功，只新增一条谈话记录',
+    done.ok === true && typeof createdTalkId === 'string' && afterDoneTalk === beforeTalk + 1,
+    `code=${done.code} id=${createdTalkId} 记录数 ${beforeTalk}→${afterDoneTalk}`,
+  );
+
+  // C5 审计留痕：首调 9103 日志 + 成功日志
+  const logIssued = await latestLogWith(client1.client.id, TALK_CREATE, 9103);
+  const logDone = await latestLogWith(client1.client.id, TALK_CREATE);
+  check(
+    'C5 审计：首调日志记 confirmTokenId（9103），成功日志记同一令牌 + consumed + confirm_token 掩码',
+    !!logIssued?.confirmTokenId &&
+      logDone?.success === true &&
+      logDone?.confirmTokenId === logIssued?.confirmTokenId &&
+      logDone?.requestSummary?.confirmResult === 'consumed' &&
+      logDone?.requestSummary?.confirm_token === '***',
+    `tokenId=${logIssued?.confirmTokenId} confirm_token=${logDone?.requestSummary?.confirm_token}`,
+  );
+
+  // C6 重放同一令牌 → 9107，且不再写数据
+  const replay = await callTool(auth1, TALK_CREATE, { ...argsA, confirm_token: tokenA });
+  check(
+    'C6 重放已消费令牌 → 9107，不重复写数据',
+    replay.code === 9107 && (await prisma.talkRecord.count()) === afterDoneTalk,
+    `code=${replay.code}`,
+  );
+
+  // C7/C8 用另一组入参签发的令牌：先跨客户端、再改参数，最后原样重试证明失败不消耗令牌
+  const argsB = { ...argsA, topic: 'M5-05 探针：另一组入参' };
+  const issuedB = await callTool(auth1, TALK_CREATE, argsB);
+  const tokenB = issuedB.payload?.confirmToken;
+
+  const client2 = await createTempClient({
+    name: 'M5-05 探针-跨客户端',
+    ownerUserId: hr.id,
+    tools: [TALK_CREATE],
+    writeTools: [TALK_CREATE],
+  });
+  const auth2 = `Bearer ${(await issueFor(client2.client.clientId, client2.secret)).token}`;
+  const cross = await callTool(auth2, TALK_CREATE, { ...argsB, confirm_token: tokenB });
+  check('C7 另一客户端使用该令牌 → 9107', cross.code === 9107, `code=${cross.code}`);
+
+  const changed = await callTool(auth1, TALK_CREATE, { ...argsB, topic: `${argsB.topic}（已改）`, confirm_token: tokenB });
+  check('C8 令牌 + 变更入参 → 9107', changed.code === 9107, `code=${changed.code}`);
+
+  const retried = await callTool(auth1, TALK_CREATE, { ...argsB, confirm_token: tokenB });
+  const afterRetryTalk = await prisma.talkRecord.count();
+  if (retried.payload?.id) cleanup.push(async () => prisma.talkRecord.deleteMany({ where: { id: retried.payload.id } }));
+  check(
+    'C9 校验失败不消耗令牌：原样重试仍成功',
+    retried.ok === true && afterRetryTalk === afterDoneTalk + 1,
+    `code=${retried.code}`,
+  );
+
+  // C10 过期令牌 → 9107（直接改库里的 expiresAt，模拟超时）
+  const argsC = { ...argsA, topic: 'M5-05 探针：过期令牌' };
+  const issuedC = await callTool(auth1, TALK_CREATE, argsC);
+  if (issuedC.payload?.confirmTokenId) {
+    await prisma.mcpConfirmToken.update({
+      where: { id: issuedC.payload.confirmTokenId },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+  }
+  const expired = await callTool(auth1, TALK_CREATE, { ...argsC, confirm_token: issuedC.payload?.confirmToken });
+  const expiredRow = issuedC.payload?.confirmTokenId
+    ? await prisma.mcpConfirmToken.findUnique({ where: { id: issuedC.payload.confirmTokenId } })
+    : null;
+  check(
+    'C10 过期令牌（TTL 已过）→ 9107 且令牌置 EXPIRED',
+    expired.code === 9107 && expiredRow?.status === 'EXPIRED',
+    `code=${expired.code} status=${expiredRow?.status}`,
+  );
+
+  // C11 考核草稿：两步确认 + 固定 submit=false（口径④）
+  const beforeAppraisal = await prisma.appraisalRecord.count();
+  const argsD = {
+    employeeId: employee.id,
+    templateId: template.id,
+    periodStart: '2031-01-01',
+    periodEnd: '2031-01-31',
+    scores: template.indicators.map((indicator) => ({
+      indicatorId: indicator.id,
+      score: Math.min(60, Number(indicator.maxScore)),
+    })),
+    remark: 'M5-05 探针备注：验证摘要只给字数。',
+  };
+  const apprFirst = await callTool(auth1, APPRAISAL_DRAFT, argsD);
+  const apprWho = summaryValue(apprFirst.payload, '被考核人');
+  const apprTemplate = summaryValue(apprFirst.payload, '考核模板');
+  const apprPeriod = summaryValue(apprFirst.payload, '考核期间');
+  const apprScores = summaryValue(apprFirst.payload, '得分');
+  const apprRemark = summaryValue(apprFirst.payload, '备注');
+  check(
+    'C11 考核草稿首调 → 9103，摘要含被考核人/模板/期间/指标数/满分',
+    apprFirst.code === 9103 &&
+      apprWho.includes(employee.nameZh) &&
+      apprTemplate.includes(template.code) &&
+      apprPeriod.includes('2031-01-01') &&
+      apprScores.includes(`${argsD.scores.length} 项指标`) &&
+      apprScores.includes('满分') &&
+      apprRemark.includes(`${argsD.remark.length} 字`),
+    `被考核人=${apprWho} 模板=${apprTemplate} 得分=${apprScores}`,
+  );
+
+  const apprToken = apprFirst.payload?.confirmToken;
+  const apprDone = await callTool(auth1, APPRAISAL_DRAFT, { ...argsD, confirm_token: apprToken });
+  const createdAppraisalId = apprDone.payload?.id;
+  const apprRow = createdAppraisalId
+    ? await prisma.appraisalRecord.findUnique({ where: { id: createdAppraisalId }, select: { id: true, status: true, employeeId: true } })
+    : null;
+  if (createdAppraisalId) cleanup.push(async () => prisma.appraisalRecord.deleteMany({ where: { id: createdAppraisalId } }));
+  check(
+    'C12 考核草稿二次调用 → 落库为 DRAFT（Agent 不提交复核）',
+    apprDone.ok === true &&
+      !!apprRow &&
+      apprRow.status === 'DRAFT' &&
+      apprRow.employeeId === employee.id &&
+      (await prisma.appraisalRecord.count()) === beforeAppraisal + 1,
+    `code=${apprDone.code} status=${apprRow?.status}`,
+  );
+
+  // C13 主体缺少功能权限码 → 1005，且不签发令牌（口径③ 前置拦截）
+  const client3 = await createTempClient({
+    name: 'M5-05 探针-无权限主体',
+    ownerUserId: worker.id,
+    tools: [TALK_CREATE],
+    writeTools: [TALK_CREATE],
+  });
+  const auth3 = `Bearer ${(await issueFor(client3.client.clientId, client3.secret)).token}`;
+  const noPerm = await callTool(auth3, TALK_CREATE, argsA);
+  const noPermTokens = await prisma.mcpConfirmToken.count({ where: { agentClientId: client3.client.id } });
+  check(
+    'C13 主体无 talk:record:create → 1005，且不签发确认令牌',
+    noPerm.code === 1005 && noPermTokens === 0,
+    `code=${noPerm.code} 令牌数=${noPermTokens}`,
+  );
+}
+
 async function main() {
   const client = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
   if (!client) {
@@ -1105,6 +1364,7 @@ async function main() {
     await stdioSuite(tempSecret);
     await m5_03Suite(tempSecret);
   await m5_04Suite();
+    await m5_05Suite();
     await logSuite(CLIENT_ID);
   } finally {
     for (const step of cleanup.reverse()) {

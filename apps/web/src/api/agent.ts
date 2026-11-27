@@ -44,6 +44,8 @@ export interface AgentCallLogRow {
   requestSummary?: unknown;
   resultCount?: number | null;
   maskedFields?: string | null;
+  /** M5-05：两步确认令牌 id（首调签发、二次消费、9107 失败都会记） */
+  confirmTokenId?: string | null;
   latencyMs?: number | null;
   success: boolean;
   errorCode?: number | null;

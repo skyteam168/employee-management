@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ERRORS, findMcpTool } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { RequestAuth } from '../../core/context/auth-context';
-import type { McpCallContext, McpToolHandler, McpToolResult } from '../mcp.types';
+import type { McpCallContext, McpConfirmSummary, McpToolHandler, McpToolResult } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
 
 /**
@@ -24,26 +24,44 @@ export interface McpToolSpec<T> {
   inputSchema: Record<string, unknown>;
   schema: z.ZodType<T>;
   call: McpToolBody<T>;
+  /** M5-05：主体必须具备的功能权限码（网关在发令牌 / 执行前判定） */
+  requiredPermissions?: string[];
+  /** M5-05：写工具签发令牌前的人读摘要（入参已校验） */
+  describe?: (args: T, auth: RequestAuth) => Promise<McpConfirmSummary | null>;
 }
 
 export function defineTool<T>(spec: McpToolSpec<T>, requestAuth: McpRequestAuthService): McpToolHandler {
   const def = findMcpTool(spec.name);
   if (!def) throw new Error(`shared 中缺少 ${spec.name} 工具定义`);
 
+  const parse = (args: Record<string, unknown> | undefined): T => {
+    const parsed = spec.schema.safeParse(args ?? {});
+    if (!parsed.success) {
+      const detail = parsed.error.issues
+        .map((issue) => `${issue.path.join('.') || '(args)'}: ${issue.message}`)
+        .join('; ');
+      throw new BizException(ERRORS.SYS_VALIDATION_FAILED, `${spec.name} ${detail}`);
+    }
+    return parsed.data;
+  };
+
   return {
     name: def.name,
     def,
     inputSchema: spec.inputSchema,
+    requiredPermissions: spec.requiredPermissions,
+    ...(spec.describe
+      ? {
+          async describe(rawArgs: Record<string, unknown>, auth: RequestAuth) {
+            return spec.describe!(parse(rawArgs), auth);
+          },
+        }
+      : {}),
     async call(ctx, args) {
-      const parsed = spec.schema.safeParse(args ?? {});
-      if (!parsed.success) {
-        const detail = parsed.error.issues
-          .map((issue) => `${issue.path.join('.') || '(args)'}: ${issue.message}`)
-          .join('; ');
-        throw new BizException(ERRORS.SYS_VALIDATION_FAILED, `${spec.name} ${detail}`);
-      }
-      const auth = await requestAuth.resolve(ctx);
-      return spec.call(parsed.data, ctx, auth);
+      const parsed = parse(args);
+      // M5-05：网关已把主体身份提到判定链前段，直接复用；stdio / 直调仍兼容
+      const auth = ctx.auth ?? (await requestAuth.resolve(ctx));
+      return spec.call(parsed, ctx, auth);
     },
   };
 }

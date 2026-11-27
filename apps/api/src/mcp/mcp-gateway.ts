@@ -2,13 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
-import { ERRORS, mcpToolDesc, mcpToolName } from '@em/shared';
+import { ERRORS, hasPermission, mcpToolDesc, mcpToolName } from '@em/shared';
 import { BizException } from '../common/exceptions/biz.exception';
+import type { RequestAuth } from '../core/context/auth-context';
 import { McpAuthService, type McpBearer } from './mcp-auth.service';
 import { McpCallLogService } from './mcp-call-log.service';
+import { McpConfirmTokenService } from './mcp-confirm-token.service';
 import { McpFieldPolicyService } from './mcp-field-policy.service';
+import { McpRequestAuthService } from './mcp-request-auth.service';
 import { McpToolRegistry } from './mcp-tool.registry';
-import type { McpCallContext, McpPrincipal, McpToolOutcome, McpTransportKind } from './mcp.types';
+import type { McpCallContext, McpConfirmSummary, McpPrincipal, McpToolHandler, McpToolOutcome, McpTransportKind } from './mcp.types';
 
 export interface McpServerContext {
   traceId: string;
@@ -37,6 +40,8 @@ export class McpGateway {
     private readonly registry: McpToolRegistry,
     private readonly callLog: McpCallLogService,
     private readonly fieldPolicy: McpFieldPolicyService,
+    private readonly requestAuth: McpRequestAuthService,
+    private readonly confirmToken: McpConfirmTokenService,
   ) {}
 
   get serverName(): string {
@@ -111,7 +116,11 @@ export class McpGateway {
       }));
   }
 
-  /** tools/call 判定顺序：未实现(9104) → 未授权(9102) → 需确认(9103) → 敏感未授权(9102) → 执行 */
+  /**
+   * tools/call 判定顺序（M5-05）：
+   * ① 9104 未实现 → ② 9102 未授权 → ③ 9101 主体账号不可用 → ④ 1005 主体无功能权限码
+   * → ⑤ WRITE 两步确认（无 token 发 9103；有 token 校验失败 9107）→ ⑥ 9102 敏感未授权 → ⑦ 执行
+   */
   private async callTool(
     principal: McpPrincipal,
     ctx: McpServerContext,
@@ -122,6 +131,7 @@ export class McpGateway {
     const argv = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
     // M5-04：入参摘要（已脱敏），失败调用也记，便于排查 Agent 到底想干什么
     const requestSummary = this.fieldPolicy.summarizeArgs(argv);
+    let confirmTokenId: string | undefined;
 
     const finish = async (outcome: McpToolOutcome): Promise<McpToolOutcome> => {
       await this.callLog.record({
@@ -134,6 +144,7 @@ export class McpGateway {
         resultCount: outcome.resultCount ?? null,
         requestSummary,
         maskedFields: outcome.maskedFields ?? null,
+        confirmTokenId: confirmTokenId ?? outcome.confirmTokenId ?? null,
       });
       return outcome;
     };
@@ -146,20 +157,74 @@ export class McpGateway {
     if (!grant) {
       return finish(this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `tool not granted: ${handler.name}`));
     }
-    if (handler.def.mode === 'WRITE' && (handler.def.requiresConfirmation || grant.requiresConfirmation)) {
-      // 两步确认流程属 M5-05，骨架阶段直接拒绝，避免「看起来能写」
-      return finish(this.failure(ERRORS.AGENT_CONFIRM_REQUIRED, `confirm_token flow not implemented (M5-05): ${handler.name}`));
-    }
-    if (handler.def.sensitive && !grant.allowSensitive) {
-      return finish(this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`));
-    }
 
-    const callCtx: McpCallContext = {
+    // ③ 主体身份：停用 / 删除一律 9101（M5-05 把这一步从 handler 内部提前到网关）
+    const baseCtx: McpCallContext = {
       principal,
       traceId: ctx.traceId,
       ip: ctx.ip,
       transport: ctx.transport,
       locale: ctx.locale,
+    };
+    let auth;
+    try {
+      auth = await this.requestAuth.resolve(baseCtx);
+    } catch (error) {
+      if (error instanceof BizException) {
+        return await finish(this.failure(error.def, error.detail ?? 'owner user unavailable'));
+      }
+      throw error;
+    }
+
+    // ④ 功能权限码：没有权限就不发令牌，避免「人确认完了才被 Service 打回」
+    const missing = (handler.requiredPermissions ?? []).filter((code) => !hasPermission(auth.permissions, code));
+    if (missing.length > 0) {
+      return await finish(
+        this.failure(ERRORS.AUTH_FORBIDDEN, `missing permission: ${missing.join(',')} (${handler.name})`),
+      );
+    }
+
+    // ⑤ 写操作两步确认（口径③：WRITE 强制确认）
+    const needConfirm =
+      handler.def.mode === 'WRITE' && (handler.def.requiresConfirmation || grant.requiresConfirmation);
+    if (needConfirm) {
+      const presented = typeof argv.confirm_token === 'string' ? argv.confirm_token.trim() : '';
+      if (!presented) {
+        const issued = await this.issueConfirm(handler, argv, auth, baseCtx, principal);
+        if ('error' in issued) return await finish(issued.error);
+        requestSummary.confirmTokenId = issued.outcome.confirmTokenId;
+        return await finish(issued.outcome);
+      }
+      const verified = await this.confirmToken.verifyAndConsume({
+        agentClientId: principal.agentClientId,
+        toolName: handler.name,
+        confirmToken: presented,
+        args: argv,
+        traceId: ctx.traceId,
+      });
+      if (!verified.ok) {
+        requestSummary.confirmFailReason = verified.reason;
+        if (verified.confirmTokenId) {
+          confirmTokenId = verified.confirmTokenId;
+          requestSummary.confirmTokenId = verified.confirmTokenId;
+        }
+        return await finish(
+          this.failure(ERRORS.AGENT_CONFIRM_TOKEN_INVALID, `confirm token rejected: ${verified.reason}`),
+        );
+      }
+      confirmTokenId = verified.confirmTokenId;
+      requestSummary.confirmTokenId = verified.confirmTokenId;
+      requestSummary.confirmResult = 'consumed';
+    }
+
+    if (handler.def.sensitive && !grant.allowSensitive) {
+      return await finish(this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`));
+    }
+
+    const callCtx: McpCallContext = {
+      ...baseCtx,
+      auth,
+      confirmTokenId,
     };
 
     try {
@@ -179,6 +244,54 @@ export class McpGateway {
       this.logger.error(`工具执行失败 tool=${handler.name} trace=${ctx.traceId}: ${(error as Error).message}`);
       return await finish(this.failure(ERRORS.SYS_INTERNAL, (error as Error).message));
     }
+  }
+
+  /** 首调：生成人读摘要 + 下发确认令牌（9103），不执行业务写 */
+  private async issueConfirm(
+    handler: McpToolHandler,
+    argv: Record<string, unknown>,
+    auth: RequestAuth,
+    ctx: McpCallContext,
+    principal: McpPrincipal,
+  ): Promise<{ outcome: McpToolOutcome } | { error: McpToolOutcome }> {
+    let summary: McpConfirmSummary | null = null;
+    try {
+      summary = handler.describe ? await handler.describe(argv, auth) : null;
+    } catch (error) {
+      if (error instanceof BizException) {
+        return { error: this.failure(error.def, error.detail ?? handler.name) };
+      }
+      throw error;
+    }
+    const humanSummary: McpConfirmSummary = summary ?? {
+      title: `${handler.def.nameZh}（${handler.name}）`,
+      items: Object.entries(this.fieldPolicy.summarizeArgs(argv)).map(([label, value]) => ({
+        label,
+        value: String(value),
+      })),
+    };
+
+    const issued = await this.confirmToken.issue({
+      agentClientId: principal.agentClientId,
+      toolName: handler.name,
+      args: argv,
+      humanSummary,
+      locale: ctx.locale,
+      traceId: ctx.traceId,
+    });
+
+    const base = this.failure(ERRORS.AGENT_CONFIRM_REQUIRED, `confirm required: ${handler.name}`);
+    const payload = {
+      ...(base.payload as Record<string, unknown>),
+      confirmToken: issued.confirmToken,
+      confirmTokenId: issued.confirmTokenId,
+      expiresAt: issued.expiresAt.toISOString(),
+      expiresInSeconds: Math.max(0, Math.round((issued.expiresAt.getTime() - Date.now()) / 1000)),
+      reused: issued.reused,
+      humanSummary,
+      nextStep: confirmHint(ctx.locale),
+    };
+    return { outcome: { ...base, payload, confirmTokenId: issued.confirmTokenId } };
   }
 
   private failure(
@@ -215,4 +328,18 @@ export class McpGateway {
     if (!outcome.ok) result.isError = true;
     return result;
   }
+}
+/**
+ * M5-05：9103 响应里的「下一步该怎么做」（口径①：人工确认在 Agent 宿主完成）。
+ * 文案随请求语言走，避免 Agent 把人话翻错。
+ */
+function confirmHint(locale: string): string {
+  const lang = (locale || '').toLowerCase();
+  if (lang.startsWith('vi')) {
+    return 'Hãy trình bày humanSummary cho người vận hành. Sau khi được đồng ý, gọi lại công cụ này với cùng tham số kèm confirm_token.';
+  }
+  if (lang.startsWith('en')) {
+    return 'Show humanSummary to the operator. After approval, call this tool again with the same arguments plus confirm_token.';
+  }
+  return '请把 humanSummary 展示给操作人；确认后带同样的入参与 confirm_token 再次调用本工具。';
 }

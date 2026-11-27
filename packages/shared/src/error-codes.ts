@@ -135,6 +135,8 @@ export const ERRORS = {
   AGENT_TOOL_NOT_IMPLEMENTED: { code: 9104, httpStatus: 501, messageZh: '该工具尚未实现', messageVi: 'Công cụ chưa được triển khai', messageEn: 'Tool not implemented' },
   AGENT_SCOPE_DENIED: { code: 9105, httpStatus: 403, messageZh: 'Agent 数据范围超出归属用户的可授权范围', messageVi: 'Phạm vi dữ liệu của Agent vượt quá phạm vi của người sở hữu', messageEn: 'Agent data scope exceeds owner scope' },
   AGENT_RATE_LIMITED: { code: 9106, httpStatus: 429, messageZh: 'Agent 调用过于频繁，请稍后再试', messageVi: 'Agent gọi quá nhanh, vui lòng thử lại sau', messageEn: 'Agent rate limit exceeded' },
+  // M5-05：过期 / 重放 / 参数变更 / 跨客户端统一一个码，避免给 Agent 试探空间
+  AGENT_CONFIRM_TOKEN_INVALID: { code: 9107, httpStatus: 400, messageZh: '确认令牌无效、已过期或已被使用', messageVi: 'Mã xác nhận không hợp lệ, đã hết hạn hoặc đã được dùng', messageEn: 'Confirmation token invalid, expired or already used' },
 } as const;
 
 export type ErrorKey = keyof typeof ERRORS;

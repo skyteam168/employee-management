@@ -14,6 +14,8 @@ export interface McpCallLogEntry {
   requestSummary?: Record<string, unknown> | null;
   /** M5-04：本次实际被掩码的字段名，写 maskedFields（逗号分隔，截 255） */
   maskedFields?: string[] | null;
+  /** M5-05：关联的确认令牌 id（首调签发、二次消费、9107 失败都记） */
+  confirmTokenId?: string | null;
 }
 
 /**
@@ -40,6 +42,7 @@ export class McpCallLogService {
           resultCount: entry.resultCount ?? null,
           requestSummary: toJsonColumn(entry.requestSummary),
           maskedFields: toMaskedColumn(entry.maskedFields),
+          confirmTokenId: entry.confirmTokenId ?? null,
         },
       });
     } catch (error) {

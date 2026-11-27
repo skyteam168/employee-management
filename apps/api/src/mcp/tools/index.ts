@@ -2,6 +2,7 @@ import type { EmployeeService } from '../../modules/employee/employee.service';
 import type { SkillBoardService } from '../../modules/skill-board/skill-board.service';
 import type { TalkService } from '../../modules/talk/talk.service';
 import type { AppraisalRecordService } from '../../modules/appraisal/appraisal-record.service';
+import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal-template.service';
 import type { ExamResultService } from '../../modules/exam-result/exam-result.service';
 import type { ElectionService } from '../../modules/election/election.service';
 import type { McpToolHandler } from '../mcp.types';
@@ -23,6 +24,7 @@ export interface McpToolDeps {
   skillBoard: SkillBoardService;
   talk: TalkService;
   records: AppraisalRecordService;
+  templates: AppraisalTemplateService;
   results: ExamResultService;
   elections: ElectionService;
 }
@@ -31,8 +33,11 @@ export function createMcpTools(deps: McpToolDeps, requestAuth: McpRequestAuthSer
   return [
     ...createSystemMcpTools(),
     ...createEmployeeMcpTools({ employees: deps.employees, skillBoard: deps.skillBoard }, requestAuth),
-    ...createTalkMcpTools({ talk: deps.talk }, requestAuth),
-    ...createAppraisalMcpTools({ records: deps.records }, requestAuth),
+    ...createTalkMcpTools({ talk: deps.talk, employees: deps.employees }, requestAuth),
+    ...createAppraisalMcpTools(
+      { records: deps.records, employees: deps.employees, templates: deps.templates },
+      requestAuth,
+    ),
     ...createExamMcpTools({ results: deps.results }, requestAuth),
     ...createElectionMcpTools({ elections: deps.elections }, requestAuth),
   ];

@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import type { AppraisalRecordQueryDto } from '../../modules/appraisal/dto/appraisal-record.dto';
+import type { CreateAppraisalRecordDto, AppraisalRecordQueryDto } from '../../modules/appraisal/dto/appraisal-record.dto';
 import { AppraisalRecordService } from '../../modules/appraisal/appraisal-record.service';
+import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal-template.service';
+import type { EmployeeService } from '../../modules/employee/employee.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
 import { SCHEMA, defineTool, zDate, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
@@ -13,7 +15,7 @@ const RECORD_STATUS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'APPEALING'
  * 只返回列表项（不含逐指标明细），与员工侧 GET /appraisal-records 完全同源。
  */
 export function createAppraisalMcpTools(
-  deps: { records: AppraisalRecordService },
+  deps: { records: AppraisalRecordService; employees: EmployeeService; templates: AppraisalTemplateService },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
   const list = defineTool(
@@ -72,5 +74,112 @@ export function createAppraisalMcpTools(
     requestAuth,
   );
 
-  return [list];
+  const createDraft = defineTool(
+    {
+      name: 'appraisal.create_draft',
+      requiredPermissions: ['appraisal:record:create'],
+      inputSchema: {
+        type: 'object',
+        properties: {
+          employeeId: SCHEMA.uuid('被考核人员工 id'),
+          templateId: SCHEMA.uuid('考核模板 id（必须为启用状态）'),
+          periodStart: SCHEMA.date('考核期间起（含）'),
+          periodEnd: SCHEMA.date('考核期间止（含）'),
+          scores: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 50,
+            description: '各指标得分，必须覆盖模板全部指标',
+            items: {
+              type: 'object',
+              properties: {
+                indicatorId: SCHEMA.uuid('模板指标 id'),
+                score: { type: 'number', minimum: 0, maximum: 1000, description: '指标得分' },
+                remark: SCHEMA.text('指标备注（可选）', 255),
+              },
+              required: ['indicatorId', 'score'],
+              additionalProperties: false,
+            },
+          },
+          remark: SCHEMA.text('备注（可选）', 1000),
+          confirm_token: {
+            type: 'string',
+            maxLength: 100,
+            description: '两步确认令牌：首调不填，收到 9103 后带确认令牌 + 同样的入参再次调用',
+          },
+        },
+        required: ['employeeId', 'templateId', 'periodStart', 'periodEnd', 'scores'],
+        additionalProperties: false,
+      },
+      schema: z
+        .object({
+          employeeId: zUuid,
+          templateId: zUuid,
+          periodStart: zDate,
+          periodEnd: zDate,
+          scores: z
+            .array(
+              z.object({
+                indicatorId: zUuid,
+                score: z.coerce.number().min(0).max(1000),
+                remark: z.string().trim().max(255).optional(),
+              }),
+            )
+            .min(1)
+            .max(50),
+          remark: z.string().trim().max(1000).optional(),
+          confirm_token: z.string().trim().max(100).optional(),
+        })
+        .refine((value) => value.periodStart <= value.periodEnd, {
+          message: 'periodStart 不能晚于 periodEnd',
+          path: ['periodEnd'],
+        }),
+      async describe(args, auth) {
+        const [employee, template] = await Promise.all([
+          deps.employees.detail(args.employeeId, auth),
+          deps.templates.detail(args.templateId),
+        ]);
+        const total = args.scores.reduce((sum, item) => sum + Number(item.score), 0);
+        const maxScore = template.maxScore;
+        return {
+          title: `新建考核记录草稿 · ${employee.displayName}（${employee.employeeNo}）`,
+          items: [
+            {
+              label: '被考核人',
+              value: `${employee.displayName}（${employee.employeeNo}${employee.deptName ? ' / ' + employee.deptName : ''}）`,
+            },
+            { label: '考核模板', value: `${template.nameZh}（${template.code}）` },
+            { label: '考核期间', value: `${args.periodStart} ~ ${args.periodEnd}` },
+            {
+              label: '得分',
+              value: `${args.scores.length} 项指标，合计 ${Math.round(total * 100) / 100} 分${maxScore ? `（模板满分 ${maxScore}）` : ''}`,
+            },
+            {
+              label: '备注',
+              value: args.remark ? `共 ${args.remark.length} 字（摘要不展示内容）` : '无',
+            },
+            { label: '保存状态', value: '草稿（不提交复核）' },
+          ],
+          warning: '确认后立即写入一条草稿；Agent 不会、也不能代你提交复核，提交仍需在管理端人工完成。',
+        };
+      },
+      async call(args, _ctx, auth) {
+        const dto: CreateAppraisalRecordDto = {
+          employeeId: args.employeeId,
+          templateId: args.templateId,
+          periodStart: args.periodStart,
+          periodEnd: args.periodEnd,
+          scores: args.scores,
+          remark: args.remark,
+          // 口径④：Agent 只能建草稿，提交动作留给管理端人工
+          submit: false,
+        };
+        const detail = await deps.records.create(auth, dto);
+        return { payload: detail, resultCount: 1 };
+      },
+    },
+    requestAuth,
+  );
+
+  return [list, createDraft];
 }

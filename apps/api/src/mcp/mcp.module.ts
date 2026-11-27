@@ -9,6 +9,7 @@ import { ExamResultModule } from '../modules/exam-result/exam-result.module';
 import { ElectionModule } from '../modules/election/election.module';
 import { McpAuthService } from './mcp-auth.service';
 import { McpCallLogService } from './mcp-call-log.service';
+import { McpConfirmTokenService } from './mcp-confirm-token.service';
 import { McpFieldPolicyService } from './mcp-field-policy.service';
 import { McpGateway } from './mcp-gateway';
 import { McpRateLimitService } from './mcp-rate-limit.service';
@@ -46,6 +47,7 @@ import { McpToolRegistry } from './mcp-tool.registry';
     McpToolRegistry,
     McpCallLogService,
     McpFieldPolicyService,
+    McpConfirmTokenService,
     McpGateway,
   ],
   exports: [McpGateway, McpAuthService, McpTokenService, McpRateLimitService, McpToolRegistry],

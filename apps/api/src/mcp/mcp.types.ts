@@ -1,5 +1,6 @@
 import type { AgentToolGrant } from '@prisma/client';
 import type { AgentScopeMode, McpToolDef } from '@em/shared';
+import type { RequestAuth } from '../core/context/auth-context';
 
 /**
  * MCP 侧的身份（M5-01）。
@@ -36,6 +37,10 @@ export interface McpCallContext {
   locale: string;
   /** 本次调用的数据范围档位（M5-04 落库用） */
   scopeMode?: AgentScopeMode;
+  /** M5-05：网关已解析好的主体身份，handler 直接用，避免重复 resolve */
+  auth?: RequestAuth;
+  /** M5-05：本次调用消费的确认令牌 id（无令牌时为空） */
+  confirmTokenId?: string;
 }
 
 export interface McpToolResult {
@@ -54,7 +59,24 @@ export interface McpToolHandler {
   name: string;
   def: McpToolDef;
   inputSchema: Record<string, unknown>;
+  /** M5-05：主体必须具备的功能权限码（网关在发令牌 / 执行前判定，缺失 1005） */
+  requiredPermissions?: string[];
   call(ctx: McpCallContext, args: Record<string, unknown>): Promise<McpToolResult>;
+  /**
+   * M5-05：写工具在签发确认令牌前，用**已校验入参**生成人读摘要。
+   * 返回 null 表示该工具不需要摘要（只读工具不实现）。
+   */
+  describe?(args: Record<string, unknown>, auth: RequestAuth): Promise<McpConfirmSummary | null>;
+}
+
+/** 写操作确认摘要（M5-05，口径⑤：目标对象带姓名/工号/部门，正文只给字数） */
+export interface McpConfirmSummary {
+  /** 一行主题，如「新建谈话记录：张三（EMP0001）」 */
+  title: string;
+  /** 逐项关键信息，Agent 原样展示给人看 */
+  items: Array<{ label: string; value: string }>;
+  /** 风险提示（可选） */
+  warning?: string;
 }
 
 /** 网关到传输层的统一返回（HTTP 与 stdio 共用同一份判定结果） */
@@ -65,4 +87,6 @@ export interface McpToolOutcome {
   resultCount?: number;
   /** M5-04：本次调用实际的脱敏字段，写进 mcp_call_log.maskedFields */
   maskedFields?: string[];
+  /** M5-05：本次调用关联的确认令牌 id（首调签发 / 二次消费都记） */
+  confirmTokenId?: string;
 }

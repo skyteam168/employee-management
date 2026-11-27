@@ -584,6 +584,7 @@ model AgentClient {
 
   toolGrants AgentToolGrant[]
   callLogs   McpCallLog[]
+  confirmTokens McpConfirmToken[]
 
   @@index([ownerUserId])
   @@index([scopeMode])
@@ -614,6 +615,8 @@ model McpCallLog {
   requestSummary Json?
   resultCount    Int?
   maskedFields   String?     @db.VarChar(255)
+  /// M5-05：本次调用关联的确认令牌 id（不加外键，避免令牌被级联删除后日志丢失）
+  confirmTokenId String?     @db.Char(36)
   latencyMs      Int?
   success        Boolean     @default(true)
   errorCode      Int?
@@ -622,7 +625,35 @@ model McpCallLog {
 
   @@index([agentClientId, createdAt])
   @@index([toolName, createdAt])
+  @@index([confirmTokenId])
   @@map("mcp_call_log")
+}
+
+/// 写操作两步确认令牌（M5-05）。
+/// 令牌明文只出现在 9103 响应体里一次，库中只存 sha256；绑定「客户端 + 工具 + 入参哈希」，一次性原子抢占。
+model McpConfirmToken {
+  id            String      @id @default(uuid()) @db.Char(36)
+  agentClientId String      @db.Char(36)
+  agentClient   AgentClient @relation(fields: [agentClientId], references: [id], onDelete: Cascade)
+  toolName      String      @db.VarChar(80)
+  /// sha256(明文令牌)，明文不落库
+  tokenHash     String      @unique @db.Char(64)
+  /// sha256(规范化入参，剔除 confirm_token / confirm_note)，防「确认 A 实际写 B」
+  argsHash      String      @db.Char(64)
+  /// 人读摘要（签发时按请求 locale 定稿，含员工姓名/工号等已确认信息）
+  humanSummary  Json
+  locale        String      @db.VarChar(10)
+  /// PENDING / USED / EXPIRED / REVOKED
+  status        String      @default("PENDING") @db.VarChar(12)
+  issuedTraceId String      @db.VarChar(64)
+  usedTraceId   String?     @db.VarChar(64)
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([agentClientId, status, expiresAt])
+  @@index([argsHash])
+  @@map("mcp_confirm_token")
 }
 
 // ===================== 谈话记录（M2-01） =====================

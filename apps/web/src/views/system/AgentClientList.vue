@@ -205,9 +205,14 @@
             />
           </template>
         </el-table-column>
-        <el-table-column :label="t('agent.grants.confirm')" width="140" align="center">
+        <el-table-column :label="t('agent.grants.confirm')" width="150" align="center">
           <template #default="{ row }">
+            <!-- M5-05 口径③：WRITE 强制两步确认，前端不提供关闭入口 -->
+            <el-tooltip v-if="row.mode === 'WRITE'" :content="t('agent.grants.confirmForced')" placement="top">
+              <el-switch :model-value="true" disabled />
+            </el-tooltip>
             <el-switch
+              v-else
               v-model="grantState[row.name].requiresConfirmation"
               :disabled="!canManage || !grantState[row.name].granted"
             />
@@ -239,6 +244,14 @@
             <el-tag :type="row.success ? 'success' : 'danger'" size="small" effect="plain">
               {{ row.success ? 'OK' : `${t('agent.column.errorCode')} ${row.errorCode ?? '-'}` }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('agent.logs.confirm')" width="110" align="center">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.confirm" :content="row.confirm.tip" placement="top">
+              <el-tag :type="row.confirm.type" size="small" effect="plain">{{ row.confirm.text }}</el-tag>
+            </el-tooltip>
+            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column :label="t('agent.column.resultCount')" width="90" align="center">
@@ -536,7 +549,8 @@ function resetGrantState(): void {
     grantState[tool.name] = {
       granted: false,
       allowSensitive: false,
-      requiresConfirmation: tool.requiresConfirmation,
+      // M5-05 口径③：WRITE 一律强制两步确认，读取工具的开关保持后端建议值
+      requiresConfirmation: tool.mode === 'WRITE' ? true : tool.requiresConfirmation,
     };
   }
 }
@@ -554,6 +568,10 @@ async function openGrants(row: AgentClientRow): Promise<void> {
       state.allowSensitive = grant.allowSensitive;
       state.requiresConfirmation = grant.requiresConfirmation;
     }
+    // 历史数据里可能存在 WRITE=false 的旧授权，前端统一拉回强制确认
+    for (const tool of toolList) {
+      if (tool.mode === 'WRITE' && grantState[tool.name]) grantState[tool.name].requiresConfirmation = true;
+    }
   } catch {
     // 拦截器已提示
   }
@@ -569,7 +587,7 @@ async function saveGrants(): Promise<void> {
         toolName: tool.name,
         mode: tool.mode,
         allowSensitive: state.allowSensitive,
-        requiresConfirmation: state.requiresConfirmation,
+        requiresConfirmation: tool.mode === 'WRITE' ? true : state.requiresConfirmation,
       };
     });
   grantsSaving.value = true;
@@ -590,7 +608,45 @@ async function saveGrants(): Promise<void> {
 const logsVisible = ref(false);
 const logsLoading = ref(false);
 const logsClient = ref<AgentClientRow | null>(null);
-const logs = ref<AgentCallLogRow[]>([]);
+
+/** M5-05：写操作两步确认的留痕展示 */
+interface ConfirmLogView {
+  text: string;
+  type: 'success' | 'warning' | 'danger';
+  tip: string;
+}
+
+interface AgentCallRow extends AgentCallLogRow {
+  confirm: ConfirmLogView | null;
+}
+
+/**
+ * 从调用日志里还原确认链路（M5-05）：
+ * - 首调签发令牌 → errorCode 9103 + requestSummary.confirmTokenId
+ * - 二次调用校验通过 → requestSummary.confirmResult = 'consumed'
+ * - 校验失败（过期/重放/参数变更/跨客户端）→ requestSummary.confirmFailReason
+ */
+function confirmInfo(row: AgentCallLogRow): ConfirmLogView | null {
+  const summary = (row.requestSummary ?? {}) as Record<string, unknown>;
+  const tokenId =
+    typeof row.confirmTokenId === 'string' && row.confirmTokenId
+      ? row.confirmTokenId
+      : typeof summary.confirmTokenId === 'string'
+        ? summary.confirmTokenId
+        : '';
+  const failReason = typeof summary.confirmFailReason === 'string' ? summary.confirmFailReason : '';
+  const token = tokenId ? tokenId.slice(0, 8) : '-';
+  if (failReason) {
+    return { text: t('agent.logs.confirmInvalid'), type: 'danger', tip: t('agent.logs.confirmInvalidTip', { reason: failReason, token }) };
+  }
+  if (!tokenId) return null;
+  if (summary.confirmResult === 'consumed') {
+    return { text: t('agent.logs.confirmConsumed'), type: 'success', tip: t('agent.logs.confirmConsumedTip', { token }) };
+  }
+  return { text: t('agent.logs.confirmIssued'), type: 'warning', tip: t('agent.logs.confirmIssuedTip', { token }) };
+}
+
+const logs = ref<AgentCallRow[]>([]);
 const logsTotal = ref(0);
 const logsPage = ref(1);
 const logsPageSize = ref(10);
@@ -603,7 +659,7 @@ async function loadLogs(): Promise<void> {
       page: logsPage.value,
       pageSize: logsPageSize.value,
     });
-    logs.value = result.items;
+    logs.value = result.items.map((item) => ({ ...item, confirm: confirmInfo(item) }));
     logsTotal.value = result.total;
   } catch (error) {
     logs.value = [];
