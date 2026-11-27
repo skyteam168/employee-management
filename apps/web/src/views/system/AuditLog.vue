@@ -202,7 +202,7 @@ import { Refresh, Search } from '@element-plus/icons-vue';
 import auditApi, { type AuditLogDetail, type AuditLogItem } from '@/api/audit';
 import { formatDateTime } from '@/utils/datetime';
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const rows = ref<AuditLogItem[]>([]);
 const total = ref(0);
@@ -234,10 +234,10 @@ const payloadText = computed(() => {
   }
 });
 
-/** 模块词条走 audit.module.<code>，没收录的直接显示原文 */
+/** 模块词条走 audit.module.<code>，未收录的直接显示原文（te 先判断，避免 vue-i18n 缺失告警） */
 function moduleLabel(code: string): string {
   const key = `audit.module.${code}`;
-  return t(key) === key ? code : t(key);
+  return te(key) ? t(key) : code;
 }
 
 function formatTime(value?: string | null, withSeconds = false): string {

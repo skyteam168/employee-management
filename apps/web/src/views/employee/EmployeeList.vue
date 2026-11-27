@@ -145,7 +145,7 @@
           </template>
         </el-table-column>
         <el-table-column :label="t('employee.field.gender')" width="80" align="center">
-          <template #default="{ row }">{{ t(`employee.gender.${row.gender}`) }}</template>
+          <template #default="{ row }">{{ row.gender ? t(`employee.gender.${row.gender}`) : '—' }}</template>
         </el-table-column>
         <el-table-column
           prop="workshopName"
