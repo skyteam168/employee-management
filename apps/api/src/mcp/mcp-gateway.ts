@@ -59,7 +59,8 @@ export class McpGateway {
 
   /**
    * 解析 `Authorization: Bearer <token|clientId.secret>`（HTTP 入口用）。
-   * `MCP_LEGACY_BEARER=false` 时不再接受长期密钥（计划在 M6 安全自查时关闭）。
+   * `MCP_LEGACY_BEARER` 默认 false（M6-13 关闭长期密钥通道）；
+   * 仅开发联调需要时在 .env 显式置 true。
    */
   parseAuthorization(header?: string | string[] | null): McpBearer | null {
     const parsed = this.auth.parseAuthorization(header);
@@ -72,7 +73,8 @@ export class McpGateway {
   }
 
   get legacyBearerEnabled(): boolean {
-    return (this.config.get<string>('MCP_LEGACY_BEARER') ?? 'true').toLowerCase() !== 'false';
+    // 安全默认：未配置即为关闭，只接受 client_credentials 令牌
+    return (this.config.get<string>('MCP_LEGACY_BEARER') ?? 'false').toLowerCase() === 'true';
   }
 
   /** 每个连接（HTTP 每个请求、stdio 一次）建一个 Server 实例 */

@@ -149,13 +149,14 @@ function startStdio(env) {
 
 async function httpSuite(tempSecret) {
   console.log('\n=== HTTP (Streamable HTTP, stateless) ===');
-  const auth = `Bearer ${CLIENT_ID}.${tempSecret}`;
+  // M6-13：长期密钥 Bearer 通道已默认关闭，主套件改用 client_credentials 令牌
+  const auth = `Bearer ${(await issueFor(CLIENT_ID, tempSecret)).token}`;
 
   const noAuth = await rpc(INIT, { auth: null });
   check('无 Authorization → 401 + 9101', noAuth.status === 401 && noAuth.json?.error?.data?.errorCode === 9101, `status=${noAuth.status}`);
 
   const badSecret = await rpc(INIT, { auth: `Bearer ${CLIENT_ID}.${SEC_MARK}wrong` });
-  check('错密钥 → 401 + 9101', badSecret.status === 401 && badSecret.json?.error?.data?.errorCode === 9101, `status=${badSecret.status}`);
+  check('错密钥/长期密钥通道已关 → 401 + 9101', badSecret.status === 401 && badSecret.json?.error?.data?.errorCode === 9101, `status=${badSecret.status}`);
 
   const badFormat = await rpc(INIT, { auth: 'Bearer not-a-valid-token' });
   check('凭据格式不符 → 401 + 9101', badFormat.status === 401, `status=${badFormat.status}`);
@@ -263,7 +264,7 @@ async function callTool(auth, name, args) {
 
 async function businessSuite(tempSecret) {
   console.log('\n=== HTTP：7 个只读业务工具（M5-02） ===');
-  const auth = `Bearer ${CLIENT_ID}.${tempSecret}`;
+  const auth = `Bearer ${(await issueFor(CLIENT_ID, tempSecret)).token}`;
   const client = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
 
   // 主体账号 hr01 的数据范围是 ALL，库内真值可直接与工具结果比对
@@ -414,7 +415,8 @@ async function unauthorizedClientSuite() {
     },
   });
   cleanup.push(async () => prisma.agentClient.delete({ where: { id: tempClient.id } }));
-  const auth = `Bearer ${tempClient.clientId}.${secret}`;
+  // M6-13：主通道只接受 client_credentials 令牌，用临时客户端换令牌后验证「已认证但未授权」
+  const auth = `Bearer ${(await issueFor(tempClient.clientId, secret)).token}`;
 
   const initialized = await rpc(INIT, { auth });
   check('未授权客户端可以 initialize（鉴权通过）', initialized.status === 200, `status=${initialized.status}`);

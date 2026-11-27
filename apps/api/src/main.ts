@@ -17,7 +17,24 @@ async function bootstrap(): Promise<void> {
   const prefix = (config.get<string>('API_PREFIX') ?? '/api/v1').replace(/^\/+/, '');
 
   app.setGlobalPrefix(prefix, { exclude: ['meta/health'] });
-  app.enableCors({ origin: true, credentials: true });
+
+  // M6-13（修 R-01）：CORS 只允许 CORS_ORIGINS 白名单，不再反射任意来源。
+  // 生产由 Nginx 同源托管前端（无 Origin 或同源）时不走跨域；未配置白名单时一律拒绝跨域。
+  const corsLogger = new Logger('CORS');
+  const corsOrigins = (config.get<string>('CORS_ORIGINS') ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  app.enableCors({
+    origin: (origin, callback) => {
+      // 无 Origin：curl / 同源页面 / 服务端调用，直接放行
+      if (!origin) return callback(null, true);
+      if (corsOrigins.includes(origin)) return callback(null, true);
+      corsLogger.warn(`拒绝跨域来源 ${origin}（不在 CORS_ORIGINS 白名单）`);
+      return callback(null, false);
+    },
+    credentials: true,
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
