@@ -19,11 +19,47 @@
         <el-button
           v-if="canManage && detail"
           :icon="Edit"
-          :disabled="!detail"
+          :disabled="!mutableCurrent"
           @click="openEdit"
         >
           {{ t('elections.page.editBatch') }}
         </el-button>
+        <el-tooltip
+          v-if="canManage && detail"
+          :disabled="openVotingReady"
+          :content="t('elections.page.openVotingLocked')"
+          placement="bottom"
+        >
+          <span>
+            <el-button
+              type="warning"
+              :icon="Finished"
+              :loading="openingVoting"
+              :disabled="!openVotingReady"
+              @click="handleOpenVoting"
+            >
+              {{ t('elections.page.openVoting') }}
+            </el-button>
+          </span>
+        </el-tooltip>
+        <el-tooltip
+          v-if="canManage && detail"
+          :disabled="detail.status === 'OPEN'"
+          :content="t('elections.page.closeVotingLocked')"
+          placement="bottom"
+        >
+          <span>
+            <el-button
+              type="danger"
+              plain
+              :loading="closingVoting"
+              :disabled="detail.status !== 'OPEN'"
+              @click="handleCloseVoting"
+            >
+              {{ t('elections.page.closeVoting') }}
+            </el-button>
+          </span>
+        </el-tooltip>
         <el-button
           v-if="canExport"
           type="primary"
@@ -138,7 +174,7 @@
               <div class="card-head">
                 <span>{{ t('elections.rules.title') }}</span>
                 <div v-if="canManage" class="card-head__actions">
-                  <el-button size="small" :loading="savingRules" :disabled="!rulesDirty" type="primary" @click="handleSaveRules">
+                  <el-button size="small" :loading="savingRules" :disabled="!rulesDirty || !rulesEditable" type="primary" @click="handleSaveRules">
                     {{ savingRules ? t('elections.page.saving') : t('elections.page.saveRules') }}
                   </el-button>
                 </div>
@@ -147,7 +183,7 @@
             <div v-for="rule in rulesDraft" :key="rule.type" class="rule-block">
               <div class="rule-block__head">
                 <span class="rule-block__name">{{ t(`elections.rules.${rule.type}`) }}</span>
-                <el-switch v-model="rule.enabled" :disabled="!canManage" size="small" />
+                <el-switch v-model="rule.enabled" :disabled="!rulesEditable" size="small" />
               </div>
 
               <div v-if="rule.type === 'SENIORITY'" class="rule-block__body">
@@ -156,7 +192,7 @@
                   v-model="rule.params.minMonths"
                   :min="0"
                   :max="600"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   controls-position="right"
                  
@@ -170,7 +206,7 @@
                   v-model="rule.params.periodCount"
                   :min="1"
                   :max="6"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   controls-position="right"
                  
@@ -182,7 +218,7 @@
                   allow-create
                   filterable
                   default-first-option
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   style="width: 150px"
                  
@@ -198,7 +234,7 @@
                   v-model="rule.params.windowDays"
                   :min="1"
                   :max="3660"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   controls-position="right"
                  
@@ -208,7 +244,7 @@
                   v-model="rule.params.minSample"
                   :min="1"
                   :max="100"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   controls-position="right"
                  
@@ -218,7 +254,7 @@
                   v-model="rule.params.minScoreRate"
                   :min="0"
                   :max="100"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   controls-position="right"
                  
@@ -228,7 +264,7 @@
                   v-model="rule.params.minPassRate"
                   :min="0"
                   :max="100"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   controls-position="right"
                  
@@ -240,7 +276,7 @@
                 <span class="field-label">{{ t('elections.rules.skill.mode') }}</span>
                 <el-select
                   v-model="rule.params.mode"
-                  :disabled="!canManage"
+                  :disabled="!rulesEditable"
                   size="small"
                   style="width: 170px"
                  
@@ -254,7 +290,7 @@
                     v-model="rule.params.minLevel"
                     :min="1"
                     :max="10"
-                    :disabled="!canManage"
+                    :disabled="!rulesEditable"
                     size="small"
                     controls-position="right"
                    
@@ -263,6 +299,9 @@
                 <p class="rule-block__hint">{{ t('elections.rules.skill.hint') }}</p>
               </div>
             </div>
+            <p v-if="!rulesEditable" class="rules-locked">
+              {{ t('elections.page.rulesLocked') }}
+            </p>
             <p v-if="rulesDirty" class="rules-dirty">{{ t('elections.page.unsavedRules') }}</p>
           </el-card>
         </el-col>
@@ -417,7 +456,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Download, Edit, Finished, Plus, Refresh, Search } from '@element-plus/icons-vue';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
 import {
   ELECTION_APPRAISAL_DEFAULT_COUNT,
   ELECTION_APPRAISAL_DEFAULT_GRADES,
@@ -450,8 +489,8 @@ const canManage = computed(() => authStore.hasPermission('election:plan:manage')
 const canScreen = computed(() => authStore.hasPermission('election:candidate:manage'));
 const canExport = computed(() => authStore.hasPermission('election:candidate:export'));
 
-/** 可执行筛查的批次状态，与后端 election.service.ts 的 requireMutable() 保持一致。 */
-const SCREENABLE_STATUSES: ElectionStatus[] = ['DRAFT', 'SCREENING', 'OPEN'];
+/** 可修改批次（基本信息 / 门槛规则 / 筛查）的状态，与后端 election.service.ts 的 requireMutable() 保持一致。 */
+const MUTABLE_STATUSES: ElectionStatus[] = ['DRAFT', 'SCREENING', 'OPEN'];
 
 /**
  * 筛查只在「草稿 / 筛查中 / 投票中」批次可执行：其余状态（已结束、已公示）直接禁用按钮，
@@ -459,7 +498,7 @@ const SCREENABLE_STATUSES: ElectionStatus[] = ['DRAFT', 'SCREENING', 'OPEN'];
  */
 const screenable = computed(() => {
   const status = detail.value?.status;
-  return Boolean(status && SCREENABLE_STATUSES.includes(status));
+  return Boolean(status && MUTABLE_STATUSES.includes(status));
 });
 
 const batches = ref<ElectionListItem[]>([]);
@@ -486,6 +525,22 @@ const rulesDraft = ref<ElectionRule[]>([]);
 const rulesSnapshot = ref('');
 const rulesDirty = computed(() => JSON.stringify(rulesDraft.value) !== rulesSnapshot.value);
 const screened = computed(() => Boolean(detail.value?.screenedAt));
+/** 当前批次是否处于可修改状态（DRAFT / SCREENING / OPEN）；CLOSED / PUBLISHED 后端一律拒绝修改。 */
+const mutableCurrent = computed(
+  () => Boolean(detail.value?.status && MUTABLE_STATUSES.includes(detail.value.status)),
+);
+/** 开放投票可用 = 批次可修改 + 已筛查 + 有候选（与后端 election-vote.service.ts 的 open() 一致）。 */
+const openVotingReady = computed(
+  () =>
+    canManage.value &&
+    mutableCurrent.value &&
+    Boolean(detail.value?.screenedAt) &&
+    (summary.value?.eligibleCount ?? 0) > 0,
+);
+const openingVoting = ref(false);
+const closingVoting = ref(false);
+/** 门槛规则可编辑 = 有管理权限且批次可修改（后端 saveRules 走 requireMutable()）。 */
+const rulesEditable = computed(() => canManage.value && mutableCurrent.value);
 
 const treeProps = computed(() => ({
   label: appStore.locale.toLowerCase().startsWith('vi') ? 'nameVi' : 'nameZh',
@@ -668,6 +723,52 @@ function handleSizeChange(size: number): void {
   query.pageSize = size;
   query.page = 1;
   void loadCandidates();
+}
+
+async function handleOpenVoting(): Promise<void> {
+  if (!batchId.value || !openVotingReady.value) return;
+  try {
+    await ElMessageBox.confirm(t('elections.page.openVotingConfirm'), t('elections.page.openVoting'), {
+      type: 'warning',
+      confirmButtonText: t('elections.page.openVoting'),
+      cancelButtonText: t('elections.page.cancel'),
+    });
+  } catch {
+    return;
+  }
+  openingVoting.value = true;
+  try {
+    await electionApi.openVoting(batchId.value);
+    ElMessage.success(t('elections.page.openVotingDone'));
+    await reloadAll();
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('elections.page.openVotingFailed'));
+  } finally {
+    openingVoting.value = false;
+  }
+}
+
+async function handleCloseVoting(): Promise<void> {
+  if (!batchId.value || detail.value?.status !== 'OPEN') return;
+  try {
+    await ElMessageBox.confirm(t('elections.page.closeVotingConfirm'), t('elections.page.closeVoting'), {
+      type: 'warning',
+      confirmButtonText: t('elections.page.closeVoting'),
+      cancelButtonText: t('elections.page.cancel'),
+    });
+  } catch {
+    return;
+  }
+  closingVoting.value = true;
+  try {
+    await electionApi.closeVoting(batchId.value);
+    ElMessage.success(t('elections.page.closeVotingDone'));
+    await reloadAll();
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('elections.page.closeVotingFailed'));
+  } finally {
+    closingVoting.value = false;
+  }
 }
 
 async function handleScreen(): Promise<void> {
@@ -921,6 +1022,11 @@ onMounted(async () => {
   margin: 8px 0 0;
   font-size: 12px;
   color: var(--el-color-warning);
+}
+.rules-locked {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .reason-bar {
   display: flex;

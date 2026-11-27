@@ -34,7 +34,7 @@
         <el-form-item v-if="canManage && result">
           <el-button
             type="primary"
-            :disabled="result.status !== 'CLOSED'"
+            :disabled="result.status !== 'CLOSED' || !result.scoredAt"
             :loading="publishing"
             @click="handlePublish"
           >
