@@ -926,6 +926,141 @@ async function m5_03Suite(tempSecret) {
   }
 }
 
+// ===================== M5-04：字段脱敏与调用审计 =====================
+
+/** 取某客户端某工具最近一条调用日志 */
+function latestLog(agentClientId, toolName) {
+  return prisma.mcpCallLog.findFirst({
+    where: { agentClientId, toolName },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/**
+ * M5-04 验收（口径：Agent 一律掩码 / 身份证 ****2345 / 摘要记键名+值摘要）。
+ * 用持有 employee:sensitive:read 的主体账号（hr01）建临时客户端 —— 这正是改造前会泄露明文的场景。
+ */
+async function m5_04Suite() {
+  console.log('\n=== M5-04：字段脱敏与调用审计 ===');
+  const hr = await prisma.user.findUnique({ where: { username: 'hr01' }, select: { id: true } });
+  const ownerUserId = hr?.id;
+  if (!ownerUserId) {
+    check('B0 前置：hr01 存在', false, '缺少 hr01 账号');
+    return;
+  }
+
+  // 敏感字段齐全的样本员工，库内真值用于比对「返回的是不是明文」
+  const target = await prisma.employee.findFirst({
+    where: { phone: { not: null }, homeAddress: { not: null }, idCardNoMask: { not: null } },
+  });
+  if (!target) {
+    check('B0 前置：存在敏感字段齐全的员工', false, '无可比对样本');
+    return;
+  }
+
+  const sensClient = await createTempClient({
+    name: 'M5-04 探针-敏感字段',
+    ownerUserId,
+    tools: ['employee.get_profile', 'employee.search', 'system.ping'],
+    sensitive: ['employee.get_profile'],
+  });
+  const sensIssued = await issueFor(sensClient.client.clientId, sensClient.secret);
+  const sensAuth = `Bearer ${sensIssued.token}`;
+
+  // ---- B1 主体持敏感权限 + allowSensitive=true，返回仍是掩码 ----
+  const profile = await callTool(sensAuth, 'employee.get_profile', { employeeId: target.id });
+  const p = profile.payload ?? {};
+  const phoneMasked = typeof p.phone === 'string' && p.phone.includes('****') && p.phone !== target.phone;
+  const addrMasked = typeof p.homeAddress === 'string' && p.homeAddress.includes('***') && p.homeAddress !== target.homeAddress;
+    const idCardMasked = p.idCardNo === null && typeof p.idCardNoMask === 'string' && /\*{4}/.test(p.idCardNoMask) && p.idCardNoMask === target.idCardNoMask;
+  check(
+    'B1 主体持 employee:sensitive:read，Agent 仍拿掩码（手机/住址/身份证）',
+    profile.ok && phoneMasked && addrMasked && idCardMasked,
+    `phone=${p.phone} home=${p.homeAddress} idCardNo=${p.idCardNo} mask=${p.idCardNoMask}`,
+  );
+
+  // ---- B2 日志落 requestSummary / maskedFields ----
+  const log1 = await latestLog(sensClient.client.id, 'employee.get_profile');
+  const summary1 = log1?.requestSummary && typeof log1.requestSummary === 'object' ? log1.requestSummary : {};
+  const masked1 = String(log1?.maskedFields ?? '');
+  check(
+    'B2 mcp_call_log 记录脱敏字段与入参摘要',
+    masked1.includes('phone') && masked1.includes('idCardNo') && Object.keys(summary1).length > 0 && 'employeeId' in summary1,
+    `maskedFields=${masked1} summary=${JSON.stringify(summary1)}`,
+  );
+
+  // ---- B3 入参是身份证形态 → 摘要就地掩码 ----
+  const fakeIdCard = '012345678901234567';
+  await callTool(sensAuth, 'employee.search', { keyword: fakeIdCard, page: 1, pageSize: 5 });
+  const log3 = await latestLog(sensClient.client.id, 'employee.search');
+  const kw3 = log3?.requestSummary?.keyword;
+  check(
+    'B3 入参命中身份证形态 → requestSummary 已掩码且不留原文',
+    typeof kw3 === 'string' && kw3.includes('****') && !JSON.stringify(log3?.requestSummary ?? {}).includes(fakeIdCard),
+    `keyword=${kw3}`,
+  );
+
+  // ---- B4 超长入参截断 ----
+  const longKeyword = 'A'.repeat(200);
+  await callTool(sensAuth, 'employee.search', { keyword: longKeyword, page: 1, pageSize: 5 });
+  const log4 = await latestLog(sensClient.client.id, 'employee.search');
+  const kw4 = log4?.requestSummary?.keyword;
+  const total4 = JSON.stringify(log4?.requestSummary ?? {}).length;
+  check(
+    'B4 超长入参：单值截断为 32 字符 + 省略号，整份摘要 ≤500',
+    typeof kw4 === 'string' && kw4.length === 33 && kw4.endsWith('…') && total4 <= 500,
+    `len=${typeof kw4 === 'string' ? kw4.length : kw4} total=${total4}`,
+  );
+
+  // ---- B5 密码类键名 → *** ----
+  await callTool(sensAuth, 'employee.search', { keyword: target.employeeNo, page: 1, pageSize: 5, pwd: 'Pr0bePwd!23', extraToken: 'abc' });
+  const log5 = await latestLog(sensClient.client.id, 'employee.search');
+  const s5 = log5?.requestSummary ?? {};
+  check(
+    'B5 密码/令牌类入参键 → 摘要记为 ***',
+    s5.pwd === '***' && s5.extraToken === '***',
+    `pwd=Pr0bePwd!23 extraToken=${s5.extraToken}`,
+  );
+
+  // ---- B6 参数校验失败（9001）同样落库 ----
+  const badCall = await callTool(sensAuth, 'employee.get_profile', { employeeId: 'not-a-uuid' });
+  const log6 = await latestLog(sensClient.client.id, 'employee.get_profile');
+  check(
+    'B6 参数非法（9001）也落库：success=false + errorCode=9001',
+    badCall.code === 9001 && log6?.success === false && log6?.errorCode === 9001,
+    `call=${badCall.code} success=${log6?.success} errorCode=${log6?.errorCode}`,
+  );
+
+  // ---- B7 allowSensitive=false 仍 9102（回归） ----
+  const noSens = await createTempClient({
+    name: 'M5-04 探针-未授权敏感',
+    ownerUserId,
+    tools: ['employee.get_profile'],
+  });
+  const noSensIssued = await issueFor(noSens.client.clientId, noSens.secret);
+  const r7 = await callTool(`Bearer ${noSensIssued.token}`, 'employee.get_profile', { employeeId: target.id });
+  check('B7 未授权敏感工具（allowSensitive=false）→ 9102 不变', r7.code === 9102, `code=${r7.code}`);
+
+  // ---- B8 列表工具同样无明文 ----
+  const list = await callTool(sensAuth, 'employee.search', { keyword: target.employeeNo, page: 1, pageSize: 5 });
+  const rows = Array.isArray(list.payload?.items) ? list.payload.items : [];
+  const leak = rows.filter((row) => typeof row?.phone === 'string' && row.phone === target.phone).length;
+  check(
+    'B8 employee.search 列表无敏感明文',
+    list.ok && rows.length > 0 && leak === 0,
+    `rows=${rows.length} leak=${leak} phone=${rows[0]?.phone}`,
+  );
+
+  // ---- B9 无敏感字段的工具：maskedFields 为空 ----
+  await callTool(sensAuth, 'system.ping', {});
+  const log9 = await latestLog(sensClient.client.id, 'system.ping');
+  check(
+    'B9 无敏感字段工具（system.ping）→ maskedFields 为空',
+    log9 && (log9.maskedFields === null || log9.maskedFields === ''),
+    `maskedFields=${log9?.maskedFields}`,
+  );
+}
+
 async function main() {
   const client = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
   if (!client) {
@@ -969,6 +1104,7 @@ async function main() {
     await unauthorizedClientSuite();
     await stdioSuite(tempSecret);
     await m5_03Suite(tempSecret);
+  await m5_04Suite();
     await logSuite(CLIENT_ID);
   } finally {
     for (const step of cleanup.reverse()) {

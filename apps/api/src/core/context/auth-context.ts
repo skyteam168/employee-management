@@ -23,4 +23,10 @@ export interface RequestAuth extends AuthPrincipal {
   traceId: string;
   ip: string | null;
   userAgent: string | null;
+  /**
+   * M5-04：Agent（MCP）身份专用开关。为 true 时 `FieldMaskService` 一律按无敏感权限处理，
+   * 即 Agent 永远拿到掩码字段，不继承主体账号的 `employee:sensitive:read`。
+   * REST 身份不会设置此字段，行为不变。
+   */
+  forceSensitiveMask?: boolean;
 }

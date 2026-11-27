@@ -6,6 +6,7 @@ import { ERRORS, mcpToolDesc, mcpToolName } from '@em/shared';
 import { BizException } from '../common/exceptions/biz.exception';
 import { McpAuthService, type McpBearer } from './mcp-auth.service';
 import { McpCallLogService } from './mcp-call-log.service';
+import { McpFieldPolicyService } from './mcp-field-policy.service';
 import { McpToolRegistry } from './mcp-tool.registry';
 import type { McpCallContext, McpPrincipal, McpToolOutcome, McpTransportKind } from './mcp.types';
 
@@ -35,6 +36,7 @@ export class McpGateway {
     private readonly auth: McpAuthService,
     private readonly registry: McpToolRegistry,
     private readonly callLog: McpCallLogService,
+    private readonly fieldPolicy: McpFieldPolicyService,
   ) {}
 
   get serverName(): string {
@@ -117,6 +119,9 @@ export class McpGateway {
   ): Promise<McpToolOutcome> {
     const started = Date.now();
     const handler = this.registry.get(params.name);
+    const argv = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    // M5-04：入参摘要（已脱敏），失败调用也记，便于排查 Agent 到底想干什么
+    const requestSummary = this.fieldPolicy.summarizeArgs(argv);
 
     const finish = async (outcome: McpToolOutcome): Promise<McpToolOutcome> => {
       await this.callLog.record({
@@ -127,6 +132,8 @@ export class McpGateway {
         latencyMs: Date.now() - started,
         traceId: ctx.traceId,
         resultCount: outcome.resultCount ?? null,
+        requestSummary,
+        maskedFields: outcome.maskedFields ?? null,
       });
       return outcome;
     };
@@ -147,7 +154,6 @@ export class McpGateway {
       return finish(this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`));
     }
 
-    const argv = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
     const callCtx: McpCallContext = {
       principal,
       traceId: ctx.traceId,
@@ -158,7 +164,14 @@ export class McpGateway {
 
     try {
       const result = await handler.call(callCtx, argv);
-      return await finish({ ok: true, payload: result.payload, resultCount: result.resultCount });
+      // M5-04：对返回体做幂等兜底掩码（Service 已掩码时结果不变），并收集本次脱敏字段
+      const scrubbed = this.fieldPolicy.scrub(result.payload);
+      return await finish({
+        ok: true,
+        payload: scrubbed.payload,
+        resultCount: result.resultCount,
+        maskedFields: result.maskedFields?.length ? result.maskedFields : scrubbed.maskedFields,
+      });
     } catch (error) {
       if (error instanceof BizException) {
         return await finish(this.failure(error.def, error.detail ?? handler.name));

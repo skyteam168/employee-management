@@ -43,6 +43,8 @@ export class McpRequestAuthService {
       traceId: ctx.traceId,
       ip: ctx.ip,
       userAgent: `mcp/${ctx.transport}:${ctx.principal.clientId}`,
+      // M5-04：Agent 一律拿掩码视图，不继承主体账号的 employee:sensitive:read
+      forceSensitiveMask: true,
     };
   }
 }

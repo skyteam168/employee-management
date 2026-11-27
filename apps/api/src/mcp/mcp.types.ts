@@ -42,6 +42,8 @@ export interface McpToolResult {
   payload: unknown;
   /** 命中条数，写进 mcp_call_log.resultCount */
   resultCount?: number;
+  /** 本次实际被施码的字段（可选；不填时由网关扫描返回体得出） */
+  maskedFields?: string[];
 }
 
 /**
@@ -61,4 +63,6 @@ export interface McpToolOutcome {
   payload: unknown;
   errorCode?: number;
   resultCount?: number;
+  /** M5-04：本次调用实际的脱敏字段，写进 mcp_call_log.maskedFields */
+  maskedFields?: string[];
 }

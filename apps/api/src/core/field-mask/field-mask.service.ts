@@ -22,6 +22,8 @@ export interface MaskableEmployee {
 @Injectable()
 export class FieldMaskService {
   canViewSensitive(auth: RequestAuth): boolean {
+    // M5-04：Agent（MCP）身份一律走掩码视图，不继承主体账号的敏感权限
+    if (auth.forceSensitiveMask) return false;
     return hasPermission(auth.permissions, PERM.EMPLOYEE_SENSITIVE_READ);
   }
 
