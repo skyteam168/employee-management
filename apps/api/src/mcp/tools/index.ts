@@ -5,6 +5,7 @@ import type { AppraisalRecordService } from '../../modules/appraisal/appraisal-r
 import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal-template.service';
 import type { ExamResultService } from '../../modules/exam-result/exam-result.service';
 import type { ElectionService } from '../../modules/election/election.service';
+import type { ElectionVoteService } from '../../modules/election/election-vote.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
 import { createEmployeeMcpTools } from './employee.mcp-tools';
@@ -27,6 +28,7 @@ export interface McpToolDeps {
   templates: AppraisalTemplateService;
   results: ExamResultService;
   elections: ElectionService;
+  votes: ElectionVoteService;
 }
 
 export function createMcpTools(deps: McpToolDeps, requestAuth: McpRequestAuthService): McpToolHandler[] {
@@ -39,6 +41,6 @@ export function createMcpTools(deps: McpToolDeps, requestAuth: McpRequestAuthSer
       requestAuth,
     ),
     ...createExamMcpTools({ results: deps.results }, requestAuth),
-    ...createElectionMcpTools({ elections: deps.elections }, requestAuth),
+    ...createElectionMcpTools({ elections: deps.elections, votes: deps.votes }, requestAuth),
   ];
 }

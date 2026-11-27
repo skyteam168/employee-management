@@ -77,6 +77,12 @@ export const SCHEMA = {
     description: '每页条数（默认 20，上限 200；部分工具更小）',
   },
   uuid: (description: string) => ({ type: 'string', format: 'uuid', description }),
+  fields: {
+    type: 'string',
+    maxLength: 400,
+    description:
+      '要返回的字段白名单（逗号分隔，如「employeeNo,displayName,deptNameZh」）；不传则返回全部非空字段',
+  },
   date: (description: string) => ({
     type: 'string',
     pattern: '^\\d{4}-\\d{2}-\\d{2}$',
@@ -102,3 +108,71 @@ export const zKeyword = (maxLength = 120) =>
     .max(maxLength)
     .optional()
     .transform((value) => (value && value.trim() ? value.trim() : undefined));
+
+/** 字段白名单（M6-20 P0-4）：Agent 可只取需要的字段，避免返回体过大 */
+export const zFields = z.string().max(400).optional();
+
+/**
+ * M6-20 P0-4：返回体裁剪。
+ * 证据：`appraisal.list` 15 条 = 14.2KB、`employee.search` 14 人 = 6.4KB、`election.candidates`
+ * 14 人 = 6.4KB，三次都被平台侧截断，Agent 只能去读落盘文件。
+ * 做法：①去掉 null / 空串字段；②支持 `fields` 白名单；③按字节预算（默认 8KB）逐行裁剪，
+ * 超预算时显式回 `truncated / omittedRows / hint`，让 Agent 知道「还有数据、换个方式取」。
+ */
+export const RESULT_BUDGET_BYTES = Number(process.env.MCP_RESULT_BUDGET_BYTES ?? 8000);
+
+export interface CompactOptions {
+  /** 行数组在返回体里的键名，默认 rows（员工检索 / 考核列表是 items） */
+  rowsKey?: string;
+  /** 字段白名单（逗号分隔） */
+  fields?: string;
+  /** 字节预算，默认 RESULT_BUDGET_BYTES */
+  maxBytes?: number;
+}
+
+function pruneRow<T extends Record<string, unknown>>(
+  row: T,
+  whitelist?: string[],
+): Record<string, unknown> {
+  const keys = whitelist ?? Object.keys(row);
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    const value = row[key];
+    if (value === undefined || value === null || value === '') continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/** 把分页结果裁到字节预算内；`bytes` 是返回体估算体积，便于 Agent 自行判断是否再分页 */
+export function compactResult<T extends Record<string, unknown>>(
+  base: Record<string, unknown>,
+  rows: T[],
+  opts: CompactOptions = {},
+): Record<string, unknown> {
+  const rowsKey = opts.rowsKey ?? 'rows';
+  const maxBytes = opts.maxBytes ?? RESULT_BUDGET_BYTES;
+  const whitelist = opts.fields
+    ? opts.fields
+        .split(',')
+        .map((field) => field.trim())
+        .filter(Boolean)
+    : undefined;
+  const pruned = rows.map((row) => pruneRow(row, whitelist));
+  const kept: Record<string, unknown>[] = [];
+  let bytes = Buffer.byteLength(JSON.stringify(base), 'utf8');
+  for (const row of pruned) {
+    const size = Buffer.byteLength(JSON.stringify(row), 'utf8') + 1;
+    if (bytes + size > maxBytes) break;
+    kept.push(row);
+    bytes += size;
+  }
+  const omitted = pruned.length - kept.length;
+  const payload: Record<string, unknown> = { ...base, returned: kept.length, [rowsKey]: kept, bytes };
+  if (omitted > 0) {
+    payload.truncated = true;
+    payload.omittedRows = omitted;
+    payload.hint = `返回体按 ${maxBytes} 字节预算裁剪，本次省略 ${omitted} 行；可用 fields 精简字段、page/pageSize 翻页，或用 keyword / 时间范围收窄后再取`;
+  }
+  return payload;
+}

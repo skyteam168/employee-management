@@ -8,7 +8,7 @@ import { SkillBoardService } from '../../modules/skill-board/skill-board.service
 import type { SkillBoardQueryDto } from '../../modules/skill-board/dto/skill-board.dto';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, defineTool, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, zFields, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
 
 /**
  * employee 组只读工具（M5-02）：
@@ -43,6 +43,7 @@ export function createEmployeeMcpTools(
           },
           page: SCHEMA.page,
           pageSize: SCHEMA.pageSize,
+          fields: SCHEMA.fields,
         },
         additionalProperties: false,
       },
@@ -54,6 +55,7 @@ export function createEmployeeMcpTools(
         employeeType: z.nativeEnum(EmployeeType).optional(),
         page: zPage,
         pageSize: zPageSize(200),
+        fields: zFields,
       }),
       async call(args, _ctx, auth) {
         const query: EmployeeQueryDto = {
@@ -66,7 +68,13 @@ export function createEmployeeMcpTools(
           pageSize: args.pageSize,
         };
         const result = await deps.employees.list(query, auth);
-        return { payload: result, resultCount: result.items.length };
+        // M6-20 P0-4：按字节预算裁剪，避免 14 人的返回体就被平台截断
+        const { items, ...rest } = result;
+        const payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
+          rowsKey: 'items',
+          fields: args.fields,
+        });
+        return { payload, resultCount: items.length };
       },
     },
     requestAuth,

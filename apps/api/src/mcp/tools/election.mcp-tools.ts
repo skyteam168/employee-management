@@ -3,29 +3,101 @@ import { ERRORS } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { CandidateQueryDto, ElectionListQueryDto } from '../../modules/election/dto/election.dto';
 import { ElectionService } from '../../modules/election/election.service';
+import type { ElectionVoteService } from '../../modules/election/election-vote.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, defineTool, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
+import {
+  SCHEMA,
+  compactResult,
+  defineTool,
+  zFields,
+  zKeyword,
+  zPage,
+  zPageSize,
+  zUuid,
+} from './tool.helper';
 
 /** 资格筛选（与 election.dto.ts 的 ELECTION_ELIGIBLE_FILTERS 一致） */
 const ELIGIBLE_FILTERS = ['all', 'true', 'false'] as const;
 
+/** 批次状态（与 election.dto.ts 的 ELECTION_STATUSES 一致） */
+const ELECTION_STATUS = ['DRAFT', 'SCREENING', 'OPEN', 'CLOSED', 'PUBLISHED'] as const;
+
+/** 业务编号格式（EL-2026-0001），给 Agent 的错误提示用 */
+const CODE_HINT = '业务编号形如 EL-2026-0001';
+
+const asRows = (rows: unknown) => rows as unknown as Record<string, unknown>[];
+
 /**
- * election 组只读工具（M5-02）：election.candidates。
- * 不传 electionId 时取「最新一届」（列表排序 year/baseDate/createdAt 倒序），
- * 便于 Agent 不提 id 也能看当前评选；候选池只含快照，不含投票明细。
+ * election 组只读工具（M5-02 / M6-20）：
+ * - `election.list`：批次列表，解决「没有按业务编号 / 状态的发现入口」（P0-1）；
+ * - `election.candidates`：资格筛查快照，支持 electionCode 入参，回带批次头与评分口径；
+ * - `election.result`：已结算批次的最终分 / 排名 / 当选 / 五维得分 + 评分口径（P0-2、P0-3）。
+ * 三个工具的行数据统一走 `compactResult` 裁剪（P0-4），超预算时回 `truncated / omittedRows / hint`。
  */
 export function createElectionMcpTools(
-  deps: { elections: ElectionService },
+  deps: { elections: ElectionService; votes: ElectionVoteService },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
+  const list = defineTool(
+    {
+      name: 'election.list',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          keyword: SCHEMA.text(`批次编号（${CODE_HINT}）或名称关键字`, 60),
+          status: {
+            type: 'string',
+            enum: [...ELECTION_STATUS],
+            description:
+              '批次状态：DRAFT 草稿 / SCREENING 资格审查中 / OPEN 投票中 / CLOSED 已结算 / PUBLISHED 已公示',
+          },
+          year: { type: 'integer', minimum: 2000, maximum: 2100, description: '评选年度' },
+          page: SCHEMA.page,
+          pageSize: { ...SCHEMA.pageSize, maximum: 100, description: '每页条数（默认 20，上限 100）' },
+          fields: SCHEMA.fields,
+        },
+        additionalProperties: false,
+      },
+      schema: z.object({
+        keyword: zKeyword(60),
+        status: z.enum(ELECTION_STATUS).optional(),
+        year: z.coerce.number().int().min(2000).max(2100).optional(),
+        page: zPage,
+        pageSize: zPageSize(100),
+        fields: zFields,
+      }),
+      async call(args) {
+        const query: ElectionListQueryDto = {
+          keyword: args.keyword,
+          status: args.status,
+          year: args.year,
+          page: args.page,
+          pageSize: args.pageSize,
+        };
+        const { rows, ...rest } = await deps.elections.list(query);
+        const payload = compactResult(
+          {
+            ...rest,
+            hint: '候选池用 election.candidates、最终分与维度分用 election.result；两者都支持传 electionCode（EL-YYYY-NNNN）或 electionId',
+          },
+          asRows(rows),
+          { fields: args.fields },
+        );
+        return { payload, resultCount: rows.length };
+      },
+    },
+    requestAuth,
+  );
+
   const candidates = defineTool(
     {
       name: 'election.candidates',
       inputSchema: {
         type: 'object',
         properties: {
-          electionId: SCHEMA.uuid('评选批次 id（不传取最新一届）'),
+          electionId: SCHEMA.uuid('评选批次 id（与 electionCode 二选一；都不传取最新一届）'),
+          electionCode: SCHEMA.text(`评选批次业务编号，${CODE_HINT}（与 electionId 二选一，优先生效）`, 32),
           keyword: SCHEMA.text('关键字：工号 / 姓名', 60),
           eligible: {
             type: 'string',
@@ -35,27 +107,23 @@ export function createElectionMcpTools(
           },
           reason: SCHEMA.text('按淘汰原因筛选，如 SENIORITY_NOT_ENOUGH', 40),
           page: SCHEMA.page,
-          pageSize: SCHEMA.pageSize,
+          pageSize: { ...SCHEMA.pageSize, maximum: 200, description: '每页条数（默认 20，上限 200）' },
+          fields: SCHEMA.fields,
         },
         additionalProperties: false,
       },
       schema: z.object({
         electionId: zUuid.optional(),
+        electionCode: zKeyword(32),
         keyword: zKeyword(60),
         eligible: z.enum(ELIGIBLE_FILTERS).optional(),
         reason: zKeyword(40),
         page: zPage,
         pageSize: zPageSize(200),
+        fields: zFields,
       }),
       async call(args, _ctx, auth) {
-        let electionId = args.electionId;
-        if (!electionId) {
-          const latestQuery: ElectionListQueryDto = { page: 1, pageSize: 1 };
-          const latest = await deps.elections.list(latestQuery);
-          const first = latest.rows[0];
-          if (!first) throw new BizException(ERRORS.SYS_NOT_FOUND, 'no election found');
-          electionId = first.id;
-        }
+        const electionId = await resolveElectionId(deps.elections, args.electionCode, args.electionId);
         const query: CandidateQueryDto = {
           keyword: args.keyword,
           eligible: args.eligible,
@@ -63,13 +131,94 @@ export function createElectionMcpTools(
           page: args.page,
           pageSize: args.pageSize,
         };
-        const result = await deps.elections.candidates(electionId, query, auth);
-        // 回带实际使用的批次，Agent 才能在下一次调用里直接带上 electionId
-        return { payload: { electionId, ...result }, resultCount: result.rows.length };
+        const [page, detail, overview] = await Promise.all([
+          deps.elections.candidates(electionId, query, auth),
+          deps.elections.detail(electionId).catch(() => null),
+          deps.votes.overview(electionId).catch(() => null),
+        ]);
+        // 回带批次头与评分口径：Agent 下次可直接带 electionCode，也能解释「分数怎么算出来的」
+        const election = detail
+          ? {
+              id: detail.id,
+              code: detail.code,
+              nameZh: detail.nameZh,
+              nameVi: detail.nameVi,
+              status: detail.status,
+              candidateCount: detail.candidateCount,
+              eligibleCount: detail.eligibleCount,
+              screenedAt: detail.screenedAt,
+            }
+          : { id: electionId };
+        const payload = compactResult(
+          {
+            electionId,
+            election,
+            scoringConfig: overview?.config ?? null,
+            total: page.total,
+            page: page.page,
+            pageSize: page.pageSize,
+            hint:
+              '本工具返回资格筛查快照（四类指标与淘汰原因）；最终分 / 排名 / 当选 / 五维得分请用 election.result',
+          },
+          asRows(page.rows),
+          { fields: args.fields },
+        );
+        return { payload, resultCount: page.rows.length };
       },
     },
     requestAuth,
   );
 
-  return [candidates];
+  const result = defineTool(
+    {
+      name: 'election.result',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          electionId: SCHEMA.uuid('评选批次 id（与 electionCode 二选一；都不传取最新一届）'),
+          electionCode: SCHEMA.text(`评选批次业务编号，${CODE_HINT}（与 electionId 二选一，优先生效）`, 32),
+          fields: SCHEMA.fields,
+        },
+        additionalProperties: false,
+      },
+      schema: z.object({
+        electionId: zUuid.optional(),
+        electionCode: zKeyword(32),
+        fields: zFields,
+      }),
+      async call(args, _ctx, auth) {
+        const electionId = await resolveElectionId(deps.elections, args.electionCode, args.electionId);
+        const { rows, objections, ...rest } = await deps.votes.result(electionId, auth);
+        const payload = compactResult(
+          {
+            ...rest,
+            // 异议明细多为长文本，只回条数，需要时由员工侧页面查看
+            objectionCount: objections.length,
+            hint:
+              'dimensionScores 为五维 0–100 分（appraisal 考核 / exam 考试 / skill 技能 / seniority 工龄 / vote 评议），config.weights 为各维权重；未结算的批次 rows 为空',
+          },
+          asRows(rows),
+          { fields: args.fields },
+        );
+        return { payload, resultCount: rows.length };
+      },
+    },
+    requestAuth,
+  );
+
+  return [list, candidates, result];
+}
+
+/** 解析批次：electionCode 优先，其次 electionId，都不传取最新一届 */
+async function resolveElectionId(
+  elections: ElectionService,
+  code?: string,
+  id?: string,
+): Promise<string> {
+  if (code) return elections.resolveId(code);
+  if (id) return elections.resolveId(id);
+  const latest = await elections.list({ page: 1, pageSize: 1 });
+  const first = latest.rows[0];
+  if (!first) throw new BizException(ERRORS.SYS_NOT_FOUND, 'no election found');
+  return first.id;
 }

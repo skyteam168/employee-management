@@ -165,6 +165,15 @@ export class ElectionRepository {
     return this.prisma.election.findFirst({ where: { id, deletedAt: null } });
   }
 
+  /** 按业务编号（EL-YYYY-NNNN）查批次 id（M6-20：Agent 按编号查询入口） */
+  async findIdByCode(code: string): Promise<string | null> {
+    const row = await this.prisma.election.findFirst({
+      where: { code, deletedAt: null },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
   async findDetail(id: string) {
     return this.prisma.election.findFirst({
       where: { id, deletedAt: null },

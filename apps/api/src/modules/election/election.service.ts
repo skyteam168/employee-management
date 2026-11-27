@@ -113,6 +113,23 @@ export class ElectionService {
 
   // ============ 批次 ============
 
+  /**
+   * M6-20 P0-1：把 Agent 传来的「uuid 或业务编号 EL-YYYY-NNNN」统一解析成批次 id。
+   * 编号大小写不敏感；找不到时报 ELECT_NOT_FOUND（不新增错误码）。
+   */
+  async resolveId(idOrCode: string): Promise<string> {
+    const raw = (idOrCode ?? '').trim();
+    if (!raw) throw new BizException(ERRORS.ELECT_NOT_FOUND, 'empty electionId');
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
+      const found = await this.repo.findById(raw);
+      if (!found) throw new BizException(ERRORS.ELECT_NOT_FOUND, `electionId=${raw}`);
+      return found.id;
+    }
+    const id = await this.repo.findIdByCode(raw.toUpperCase());
+    if (!id) throw new BizException(ERRORS.ELECT_NOT_FOUND, `electionCode=${raw}`);
+    return id;
+  }
+
   async list(query: ElectionListQueryDto): Promise<ElectionListPage> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;

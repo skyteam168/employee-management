@@ -6,6 +6,7 @@ import { AppraisalRecordService } from '../modules/appraisal/appraisal-record.se
 import { AppraisalTemplateService } from '../modules/appraisal/appraisal-template.service';
 import { ExamResultService } from '../modules/exam-result/exam-result.service';
 import { ElectionService } from '../modules/election/election.service';
+import { ElectionVoteService } from '../modules/election/election-vote.service';
 import { McpRequestAuthService } from './mcp-request-auth.service';
 import type { McpToolHandler } from './mcp.types';
 import { createMcpTools } from './tools';
@@ -30,10 +31,11 @@ export class McpToolRegistry {
     templates: AppraisalTemplateService,
     results: ExamResultService,
     elections: ElectionService,
+    votes: ElectionVoteService,
     requestAuth: McpRequestAuthService,
   ) {
     const list = createMcpTools(
-      { employees, skillBoard, talk, records, templates, results, elections },
+      { employees, skillBoard, talk, records, templates, results, elections, votes },
       requestAuth,
     );
     this.handlers = new Map(list.map((handler) => [handler.name, handler]));

@@ -38,6 +38,8 @@ const BUSINESS_TOOLS = [
   'appraisal.list',
   'exam.result_summary',
   'election.candidates',
+  'election.list',
+  'election.result',
 ];
 const ALL_TOOLS = ['system.ping', ...BUSINESS_TOOLS];
 /** M5-05 起 talk.create 已实现，9104 的样本改用未登记的工具名 */
@@ -378,6 +380,87 @@ async function businessSuite(tempSecret) {
     'election.candidates eligible=true 筛选生效',
     candidatesById.ok && candidatesById.payload.total === dbEligible,
     `tool=${candidatesById.payload?.total} db=${dbEligible}`,
+  );
+
+  // ---- election.list（M6-20 P0-1：入口发现）----
+  const electionList = await callTool(auth, 'election.list', { page: 1, pageSize: 20 });
+  check(
+    'election.list 返回批次编号与状态',
+    electionList.ok &&
+      Array.isArray(electionList.payload.rows) &&
+      electionList.payload.rows.some((row) => row.code === latestElection?.code && row.status != null),
+    `rows=${electionList.payload?.rows?.length} code=${latestElection?.code}`,
+  );
+  const electionListByCode = await callTool(auth, 'election.list', { keyword: latestElection?.code });
+  check(
+    'election.list keyword 可按业务编号定位批次',
+    electionListByCode.ok && electionListByCode.payload.rows?.[0]?.id === latestElection?.id,
+    `tool=${electionListByCode.payload?.rows?.[0]?.id} db=${latestElection?.id}`,
+  );
+
+  // ---- election.candidates 支持业务编号 + 评分口径（M6-20 P0-1 / P0-3）----
+  const candidatesByCode = await callTool(auth, 'election.candidates', { electionCode: latestElection?.code });
+  check(
+    'election.candidates 支持 electionCode 入参',
+    candidatesByCode.ok && candidatesByCode.payload.electionId === latestElection?.id && candidatesByCode.payload.election?.code === latestElection?.code,
+    `tool=${candidatesByCode.payload?.electionId} db=${latestElection?.id}`,
+  );
+  check(
+    'election.candidates 回带 scoringConfig（权重/满分月数/名额）',
+    candidatesByCode.ok &&
+      candidatesByCode.payload.scoringConfig?.weights?.appraisal != null &&
+      candidatesByCode.payload.scoringConfig?.targetSeniorityMonths != null &&
+      candidatesByCode.payload.scoringConfig?.quotaPerTeam != null,
+    `weights=${JSON.stringify(candidatesByCode.payload?.scoringConfig?.weights ?? null)}`,
+  );
+  const candidatesBadCode = await callTool(auth, 'election.candidates', { electionCode: 'EL-1999-9999' });
+  check(
+    'election.candidates 编号不存在 → isError + 9xxx',
+    candidatesBadCode.ok === false && candidatesBadCode.code != null,
+    `code=${candidatesBadCode.code}`,
+  );
+
+  // ---- election.result（M6-20 P0-2：结论字段）----
+  const dbScores = latestElection ? await prisma.electionScore.count({ where: { electionId: latestElection.id } }) : 0;
+  const electionResult = await callTool(auth, 'election.result', { electionCode: latestElection?.code });
+  check(
+    'election.result 支持 electionCode 并回权重口径',
+    electionResult.ok && electionResult.payload.electionId === latestElection?.id && electionResult.payload.config?.weights != null,
+    `tool=${electionResult.payload?.electionId} weights=${JSON.stringify(electionResult.payload?.config?.weights ?? null)}`,
+  );
+  check(
+    'election.result 行内包含 finalScore/rank/elected/dimensionScores',
+    electionResult.ok &&
+      electionResult.payload.returned === dbScores &&
+      (dbScores === 0 ||
+        electionResult.payload.rows.every(
+          (row) =>
+            row.finalScore != null &&
+            row.rank != null &&
+            typeof row.elected === 'boolean' &&
+            row.dimensionScores?.appraisal != null &&
+            row.objectiveScore != null,
+        )),
+    `tool=${electionResult.payload?.returned} db=${dbScores}`,
+  );
+
+  // ---- 返回体裁剪（M6-20 P0-4）----
+  const appraisalsFull = await callTool(auth, 'appraisal.list', { page: 1, pageSize: 100 });
+  check(
+    'appraisal.list 全量返回受字节预算约束（带 bytes / truncated 提示）',
+    appraisalsFull.ok && typeof appraisalsFull.payload.bytes === 'number' && appraisalsFull.payload.bytes <= 9000,
+    `bytes=${appraisalsFull.payload?.bytes} returned=${appraisalsFull.payload?.returned}/${appraisalsFull.payload?.total} truncated=${appraisalsFull.payload?.truncated}`,
+  );
+  const appraisalsFields = await callTool(auth, 'appraisal.list', {
+    page: 1,
+    pageSize: 2,
+    fields: 'recordNo,employeeNo,status',
+  });
+  const fieldKeys = Object.keys(appraisalsFields.payload?.items?.[0] ?? {});
+  check(
+    'appraisal.list fields 白名单只回指定字段',
+    appraisalsFields.ok && fieldKeys.length > 0 && fieldKeys.every((key) => ['recordNo', 'employeeNo', 'status'].includes(key)),
+    `keys=${fieldKeys.join(',')}`,
   );
 
   // ---- 参数校验统一 9001 ----
