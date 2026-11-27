@@ -12,6 +12,7 @@ import { ExamModule } from '../../modules/exam/exam.module';
 import { ExamResultModule } from '../../modules/exam-result/exam-result.module';
 import { ExamAnalyticsModule } from '../../modules/exam-analytics/exam-analytics.module';
 import { AgentClientModule } from '../../modules/agent-client/agent-client.module';
+import { WebhookModule } from '../../modules/webhook/webhook.module';
 import { RoleModule } from '../../modules/role/role.module';
 import { SkillBoardModule } from '../../modules/skill-board/skill-board.module';
 import { SkillModule } from '../../modules/skill/skill.module';
@@ -21,6 +22,7 @@ import { AppraisalRecordController } from './appraisal-record.controller';
 import { AppraisalTemplateController } from './appraisal-template.controller';
 import { AuditLogController } from './audit-log.controller';
 import { AgentClientController } from './agent-client.controller';
+import { WebhookController } from './webhook.controller';
 import { AuthController } from './auth.controller';
 import { DeptController } from './dept.controller';
 import { DictController, DictItemController } from './dict.controller';
@@ -77,6 +79,7 @@ import { UserController } from './user.controller';
     EmployeeAnalyticsModule,
     ElectionModule,
     AgentClientModule,
+    WebhookModule,
   ],
   controllers: [
     AuthController,
@@ -111,6 +114,7 @@ import { UserController } from './user.controller';
     ElectionController,
     AuditLogController,
     AgentClientController,
+    WebhookController,
     MetaController,
   ],
 })

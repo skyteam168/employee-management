@@ -30,6 +30,18 @@ type DeliveryRow = {
   subscriptionId: string;
 };
 
+/** 手动投递（测试发送 / 重发）的落地结果，供管理端同步回显 */
+export interface OutboxDeliverNowResult {
+  deliveryId: string;
+  status: WebhookDeliveryStatus;
+  attemptCount: number;
+  responseStatus: number | null;
+  latencyMs: number | null;
+  lastError: string | null;
+  nextRetryAt: Date | null;
+  deliveredAt: Date | null;
+}
+
 @Injectable()
 export class OutboxDispatcher implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxDispatcher.name);
@@ -58,6 +70,57 @@ export class OutboxDispatcher implements OnModuleInit, OnModuleDestroy {
   /** 业务事务写入后立即触发一轮，避免干等 5s；与定时轮询共用 ticking 保护 */
   kick(): void {
     setImmediate(() => void this.tick());
+  }
+
+  /**
+   * 管理端「测试发送 / 手动重发」用：同步抢占并投递一条，返回落地后的状态。
+   * 与轮询共用同一套 CAS 抢占（status + attemptCount），两边不会重复发；
+   * 记录已在 SENDING（正被轮询发送）时直接返回当前快照，调用方按状态展示即可。
+   */
+  async deliverNow(deliveryId: string): Promise<OutboxDeliverNowResult | null> {
+    const current = await this.prisma.outboxDelivery.findUnique({
+      where: { id: deliveryId },
+      select: { id: true, status: true, attemptCount: true },
+    });
+    if (!current) return null;
+
+    if (current.status !== 'SENDING') {
+      const claimed = await this.prisma.outboxDelivery.updateMany({
+        where: { id: current.id, status: current.status, attemptCount: current.attemptCount },
+        data: { status: 'SENDING', attemptCount: { increment: 1 }, nextRetryAt: null },
+      });
+      if (claimed.count === 1) {
+        await this.deliver({ id: current.id, attemptCount: current.attemptCount + 1 });
+      }
+    }
+    return this.snapshot(deliveryId);
+  }
+
+  private async snapshot(deliveryId: string): Promise<OutboxDeliverNowResult | null> {
+    const row = await this.prisma.outboxDelivery.findUnique({
+      where: { id: deliveryId },
+      select: {
+        id: true,
+        status: true,
+        attemptCount: true,
+        responseStatus: true,
+        latencyMs: true,
+        lastError: true,
+        nextRetryAt: true,
+        deliveredAt: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      deliveryId: row.id,
+      status: row.status as WebhookDeliveryStatus,
+      attemptCount: row.attemptCount,
+      responseStatus: row.responseStatus,
+      latencyMs: row.latencyMs,
+      lastError: row.lastError,
+      nextRetryAt: row.nextRetryAt,
+      deliveredAt: row.deliveredAt,
+    };
   }
 
   /** 跑一轮；上一轮没结束时直接跳过，不排队堆积 */
