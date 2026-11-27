@@ -66,6 +66,13 @@ export default {
     selfScope: 'Chỉ bản thân',
     scopedDepts: 'Đơn vị được xem',
     notBuilt: 'Chưa có trang',
+    tabRefresh: 'Tải lại trang này',
+    tabClose: 'Đóng',
+    tabCloseOthers: 'Đóng các tab khác',
+    tabCloseAll: 'Đóng tất cả',
+    tabScrollLeft: 'Cuộn sang trái',
+    tabScrollRight: 'Cuộn sang phải',
+    tabLimit: 'Tối đa {max} tab, đã tự đóng {count} tab mở sớm nhất',
   },
   menu: {
     home: 'Trang chủ',

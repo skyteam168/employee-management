@@ -66,6 +66,13 @@ export default {
     selfScope: 'Self only',
     scopedDepts: 'Visible units',
     notBuilt: 'Page not built',
+    tabRefresh: 'Reload this page',
+    tabClose: 'Close',
+    tabCloseOthers: 'Close others',
+    tabCloseAll: 'Close all',
+    tabScrollLeft: 'Scroll left',
+    tabScrollRight: 'Scroll right',
+    tabLimit: 'At most {max} tabs; the oldest {count} tab(s) closed automatically',
   },
   menu: {
     home: 'Home',

@@ -10,10 +10,12 @@ import { SUPPORTED_LOCALES } from '@/locales';
 import { resetMenuRoutes } from '@/router';
 import { useAppStore } from '@/stores/app';
 import { useAuthStore } from '@/stores/auth';
+import { useTagsStore } from '@/stores/tags';
 import { groupMenus } from '@/utils/menu';
 
 const app = useAppStore();
 const auth = useAuthStore();
+const tabs = useTagsStore();
 const router = useRouter();
 const { t } = useI18n();
 
@@ -83,6 +85,7 @@ async function handleLogout(): Promise<void> {
     return;
   }
   await auth.logout();
+  tabs.reset();
   resetMenuRoutes();
   ElMessage.success(t('layout.logoutDone'));
   await router.replace('/login');
@@ -101,6 +104,7 @@ async function submitPassword(): Promise<void> {
     ElMessage.success(t('common.passwordChanged'));
     passwordVisible.value = false;
     await auth.logout();
+    tabs.reset();
     await router.replace('/login');
   } catch {
     // 错误提示由 http 拦截器统一处理

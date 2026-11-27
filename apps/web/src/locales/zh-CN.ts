@@ -69,6 +69,13 @@ export default {
     selfScope: '仅本人',
     scopedDepts: '可见组织',
     notBuilt: '未建页面',
+    tabRefresh: '刷新当前页',
+    tabClose: '关闭',
+    tabCloseOthers: '关闭其它',
+    tabCloseAll: '关闭全部',
+    tabScrollLeft: '向左滚动',
+    tabScrollRight: '向右滚动',
+    tabLimit: '页签最多 {max} 个，已自动关闭最早打开的 {count} 个页签',
   },
   menu: {
     home: '首页',
