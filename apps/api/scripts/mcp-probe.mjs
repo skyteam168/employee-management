@@ -1018,7 +1018,7 @@ async function m5_04Suite() {
   );
 
   // ---- B5 密码类键名 → *** ----
-  await callTool(sensAuth, 'employee.search', { keyword: target.employeeNo, page: 1, pageSize: 5, pwd: 'Pr0bePwd!23', extraToken: 'abc' });
+  await callTool(sensAuth, 'employee.search', { keyword: target.employeeNo, page: 1, pageSize: 5, pwd: 'probe-dummy-pwd', extraToken: 'abc' });
   const log5 = await latestLog(sensClient.client.id, 'employee.search');
   const s5 = log5?.requestSummary ?? {};
   check(

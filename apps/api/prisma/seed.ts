@@ -1,12 +1,34 @@
 /**
  * 种子数据（rule.md §4.5 / task.md M0-09）
  * 幂等：按唯一键 upsert，可重复执行。
- * 演示账号口令仅用于开发环境，上线前必须修改。
+ * 演示账号口令不入库：从环境变量 SEED_<KEY>_PASSWORD 或 prisma/seed-credentials.local.json 读取（见 seed-credentials.example.json）。
  */
 import { PrismaClient, DeptType, EmployeeType, EmploymentStatus, Gender, ScopeType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { PERMISSIONS, hasPermission } from '@em/shared';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+
+/**
+ * 演示账号初始口令：口令本身不入库。
+ * 优先级：环境变量 SEED_<KEY>_PASSWORD（如 SEED_ADMIN_PASSWORD）
+ *   → prisma/seed-credentials.local.json（结构见 seed-credentials.example.json，该文件已被 .gitignore 忽略）。
+ */
+function seedPwd(key: string): string {
+  const envKey = `SEED_${key.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_PASSWORD`;
+  const fromEnv = process.env[envKey];
+  if (fromEnv) return fromEnv;
+  try {
+    const raw = readFileSync(join(__dirname, 'seed-credentials.local.json'), 'utf8');
+    const obj = JSON.parse(raw) as Record<string, string>;
+    if (obj[key]) return obj[key];
+  } catch {
+    // 文件不存在或解析失败，统一走下方报错
+  }
+  throw new Error(`缺少演示口令 "${key}"：设置环境变量 ${envKey}，或在 apps/api/prisma/seed-credentials.local.json 中配置（该文件不入库）`);
+}
 
 const prisma = new PrismaClient();
 
@@ -208,11 +230,11 @@ async function main() {
   console.log('--- 4/7 users ---');
   type UserSeed = { username: string; password: string; displayName: string; roles: string[]; employeeNo?: string };
   const USER_SEEDS: UserSeed[] = [
-    { username: 'admin', password: 'Admin@1234', displayName: '系统管理员', roles: ['SUPER_ADMIN'] },
-    { username: 'hr01', password: 'Hr@123456', displayName: '人事专员 裴氏兰', roles: ['HR_ADMIN'], employeeNo: 'NV0007' },
-    { username: 'mgr01', password: 'Mgr@123456', displayName: '车间经理', roles: ['WORKSHOP_MANAGER'] },
-    { username: 'leader01', password: 'Lead@123456', displayName: '班组长 邓文雄', roles: ['TEAM_LEADER'], employeeNo: 'NV0006' },
-    { username: 'worker01', password: 'Work@123456', displayName: '员工 阮文安', roles: ['EMPLOYEE'], employeeNo: 'NV0001' },
+    { username: 'admin', password: seedPwd('admin'), displayName: '系统管理员', roles: ['SUPER_ADMIN'] },
+    { username: 'hr01', password: seedPwd('hr01'), displayName: '人事专员 裴氏兰', roles: ['HR_ADMIN'], employeeNo: 'NV0007' },
+    { username: 'mgr01', password: seedPwd('mgr01'), displayName: '车间经理', roles: ['WORKSHOP_MANAGER'] },
+    { username: 'leader01', password: seedPwd('leader01'), displayName: '班组长 邓文雄', roles: ['TEAM_LEADER'], employeeNo: 'NV0006' },
+    { username: 'worker01', password: seedPwd('worker01'), displayName: '员工 阮文安', roles: ['EMPLOYEE'], employeeNo: 'NV0001' },
   ];
 
   // employees 先于 users 建立关联，这里先写员工
@@ -320,7 +342,7 @@ async function main() {
   console.log('--- 6/7 workers (M3-05 参与人账号) ---');
   // 决策 1：为考试参与人中无账号的人建号；用户名 = 工号，角色 EMPLOYEE，首次登录强制改密。
   // 只对「不存在」的账号建号，已存在的一律不动（不重置密码、不改角色），保证 seed 可重复执行。
-  const WORKER_INIT_PASSWORD = 'Init@2026';
+  const WORKER_INIT_PASSWORD = seedPwd('workerInit');
   const WORKER_ACCOUNT_SEEDS: { employeeNo: string; displayName: string }[] = [
     { employeeNo: 'NV0002', displayName: '员工 陈氏平' },
     { employeeNo: 'NV0003', displayName: '员工 黎文强' },
