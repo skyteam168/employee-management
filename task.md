@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-27 17:55 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-27 17:58 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -229,6 +229,7 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 2026-11-27 17:58 | M6-24 收尾：凭据外置后推送 GitHub 仓库 | ①**改动**：`.gitignore`（+本地凭据/infra/.env.prod/infra/certs）、`apps/api/prisma/seed.ts`（6 处明文口令→`seedPwd(key)`）、新增 `seed-credentials.example.json`、`apps/api/scripts/mcp-probe.mjs`（B5 用例测试串改占位）、`task.md`；②**验证**：跟踪文件扇描 0 处真实口令、seedPwd 6 key 读取通过、`tsc -p tsconfig.json --noEmit` 对 seed.ts 无报错、`git check-ignore` 确认凭据/证书/生产配置被忽略；③**推送**：`git branch -M main` + `git remote add origin https://github.com/skyteam168/employee-management.git` + `git push -u origin main`，远端 `refs/heads/main` = `31f7bc2`，与本地一致（全量提交已上传）；④**未入库**：`apps/api/_bench-reset.mjs`、`apps/api/scripts/mcp-call-all.mjs` 两个一次性脚本按领导要求保留在本地。**遗留**：历史提交内仍含旧口令字面量，公开可翻——彻底清除需 `git-filter-repo` 重写历史（hash 全变），待领导定。 |
 | 2026-11-27 17:52 | M6-20~M6-23 开工登记（MCP 工具链优化 + 系统侧数据治理） | 按 task.md 规则先登记再动手：M6 章节末尾新增 4 个条目、`当前进行中` 新增一行、`阻塞与待决策` 新增 Q-07/Q-08、本行登记、里程碑总览与`最近更新`刷新。**起因**：领导 2026-11-27 实测 employee-manager MCP，反馈 14 条问题（4 条 P0 / 7 条 P1 / 3 条 P2），另有 3 条系统侧数据问题。**已读取来源**：`D:\AIWORK\employee-manager MCP 问题清单与优化建议.md`（9.6KB，含逐条证据与建议改法）。**登记拆分**：M6-20=P0 四项（election_list+code 别名 / 结论字段 / config 口径段 / fields 投影与体量），M6-21=P1 七项（技能多值 / 聚合参数 / 期数去重 / 知识点维度 / 字段改名 / 9102 降级与可指导 / coverage），M6-22=P2 三项（0 命中上下文 / 枚举清单 / traceId），M6-23=系统侧三项（乱码 / 重复考核记录 / 到位率）。**本轮未做**：未改任何代码、未动业务数据、未跑构建；按领导要求先只登记。 |
 | 2026-11-27 17:27 | M6-19 收工（Nginx 补 `/mcp/oauth/token` 反代 + prod 栈 https 实测） | ①**动手改动**：`infra/nginx/nginx.conf` 新增 `location = /mcp/oauth/token`（同款 `proxy_pass http://em_api` + `Host`/`X-Real-IP`/`X-Forwarded-For`/`X-Forwarded-Proto`/`Connection \"\"`，读/写超时 60s），并给 `/mcp` 补 `X-Forwarded-Proto`；两处均**不写 `add_header`**，server 级安全头不受影响。②**起栈**：只重建 `web`（api 代码未改），`up -d` 后 `em-api` healthy、`em-web` 8080/8443；容器内 `nginx -t` successful。③**https 实测**：`POST /mcp` 无令牌 → 401+9101；`POST /mcp/oauth/token` 空表单 → 400+9001（修复前会命中 SPA 返回 index.html）；探针 `--base https://127.0.0.1:8443` → **81/84 PASS**（initialize 200 `protocol=2025-06-18`、tools/list 8 个、A4 令牌通道 7 工具全成功）。④**3 项 FAIL 定位为口径差异**：A1 生产 TTL 3600≠探针 900；A13 生产限流 120/分钟≠探针第 61 次；A12 探针本地 3298 实例用 `JWT_SECRET` 回落（sha8 `738b71e0`）与生产 `MCP_TOKEN_SECRET`（sha8 `d737f474`）不同源——均非链路缺陷。⑤**残留只读核查**：无 `agt_probe_*`、谈话记录仍 4 条、DRAFT 仍为旧数据、3298 无进程。⑥**文档**：手册 4 处口径 + 验收表新增令牌端点项 + Q9 排查补充；`.env.prod.example` 注释。⑦**未做**：未改业务代码，未动正式库业务数据。 |
 | 2026-11-27 17:24 | M6-19 开工登记（Nginx 补 `/mcp/oauth/token` 反代） | 按 task.md 规则先登记再动手：M6 末尾新增 M6-19 条目、`当前进行中` 新增一行、本行登记、`最近更新` 刷新。**起因**：领导问「MCP 能不能做成 http 链接」，排查时发现 `infra/nginx/nginx.conf` 仅反代 `location = /mcp`，令牌端点 `/mcp/oauth/token`（`apps/api/src/main.ts:70`，路径 = `MCP_HTTP_PATH` + `/oauth/token`）缺失，容器化后经 https 换不到令牌；领导已确认按「补 location + prod compose 实测」执行。**本步范围**：只改 `infra/nginx/nginx.conf` 与台账，不动业务代码、不动正式库数据。 |
