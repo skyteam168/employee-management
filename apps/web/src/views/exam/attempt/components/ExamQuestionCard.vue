@@ -11,6 +11,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Flag, Star } from '@element-plus/icons-vue';
 import type { ExamAnswerQuestionItem } from '@em/shared';
+import ExamImage from '../../components/ExamImage.vue';
 import { optionText, padFills, stemText, type AnswerValue } from '../answer-utils';
 
 const props = defineProps<{
@@ -30,6 +31,11 @@ const { t, locale } = useI18n();
 
 const typeLabel = computed(() => t(`exam.question.type.${props.question.type}`));
 const stem = computed(() => stemText(props.question, locale.value));
+/** 简答 / 分析共用多行作答，分析题给更大的框与上限（M3-10） */
+const isLongText = computed(
+  () => props.question.type === 'SHORT_ANSWER' || props.question.type === 'ANALYSIS',
+);
+const isAnalysis = computed(() => props.question.type === 'ANALYSIS');
 
 /** 单选 / 判断：radio 绑定单个键；多选：checkbox 绑定数组 */
 const singleKey = computed<string>({
@@ -77,6 +83,7 @@ function setFill(index: number, text: string): void {
     </header>
 
     <p class="q-card__stem">{{ stem }}</p>
+    <ExamImage v-if="question.imageKey" :image-key="question.imageKey" :max-height="260" class="q-card__stem-image" />
 
     <!-- 单选 / 判断 -->
     <el-radio-group
@@ -86,8 +93,18 @@ function setFill(index: number, text: string): void {
       :disabled="readonly"
     >
       <el-radio v-for="option in question.options" :key="option.key" :value="option.key" border>
-        <span class="q-card__key">{{ option.key }}</span>
-        <span>{{ optionText(option, locale) }}</span>
+        <span class="q-card__option-body">
+          <span class="q-card__option-text">
+            <span class="q-card__key">{{ option.key }}</span>
+            <span>{{ optionText(option, locale) }}</span>
+          </span>
+          <ExamImage
+            v-if="option.imageKey"
+            :image-key="option.imageKey"
+            :max-height="160"
+            class="q-card__option-image"
+          />
+        </span>
       </el-radio>
     </el-radio-group>
 
@@ -99,8 +116,18 @@ function setFill(index: number, text: string): void {
       :disabled="readonly"
     >
       <el-checkbox v-for="option in question.options" :key="option.key" :value="option.key" border>
-        <span class="q-card__key">{{ option.key }}</span>
-        <span>{{ optionText(option, locale) }}</span>
+        <span class="q-card__option-body">
+          <span class="q-card__option-text">
+            <span class="q-card__key">{{ option.key }}</span>
+            <span>{{ optionText(option, locale) }}</span>
+          </span>
+          <ExamImage
+            v-if="option.imageKey"
+            :image-key="option.imageKey"
+            :max-height="160"
+            class="q-card__option-image"
+          />
+        </span>
       </el-checkbox>
     </el-checkbox-group>
 
@@ -118,16 +145,21 @@ function setFill(index: number, text: string): void {
       </div>
     </div>
 
-    <!-- 简答 -->
+    <!-- 简答 / 分析（M3-10）：分析题为论述型长答 -->
     <el-input
-      v-else-if="question.type === 'SHORT_ANSWER'"
+      v-else-if="isLongText"
       v-model="shortText"
       type="textarea"
-      :rows="4"
-      :maxlength="2000"
+      :rows="isAnalysis ? 8 : 4"
+      :maxlength="isAnalysis ? 10000 : 2000"
       show-word-limit
       :disabled="readonly"
-      :placeholder="t('examAttempt.session.shortPlaceholder')"
+      :placeholder="
+        isAnalysis
+          ? t('examAttempt.session.analysisPlaceholder')
+          : t('examAttempt.session.shortPlaceholder')
+      "
+      class="q-card__long-text"
     />
 
     <!-- 实操 -->
@@ -198,19 +230,26 @@ function setFill(index: number, text: string): void {
 }
 
 .q-card__options {
-  display: flex;
-  flex-direction: column;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
   gap: 8px;
 }
 
+/* M3-10：选项左对齐、撑满内容宽度（之前被 EP 的 inline-flex 居中） */
 .q-card__options :deep(.el-radio),
 .q-card__options :deep(.el-checkbox) {
   margin: 0;
+  width: 100%;
   height: auto;
   min-height: 42px;
   padding: 8px 12px;
   white-space: normal;
   align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .q-card__options :deep(.el-radio__label),
@@ -224,6 +263,33 @@ function setFill(index: number, text: string): void {
 .q-card__key {
   font-weight: 700;
   color: var(--el-color-primary);
+}
+
+/* M3-10：选项带上配图时纵向排列，文字仍左对齐 */
+.q-card__option-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+}
+
+.q-card__option-text {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: normal;
+  text-align: left;
+}
+
+.q-card__option-image,
+.q-card__stem-image {
+  width: 100%;
+}
+
+.q-card__long-text :deep(.el-textarea__inner) {
+  text-align: left;
 }
 
 .q-card__fills {

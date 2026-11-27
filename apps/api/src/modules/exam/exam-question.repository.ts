@@ -73,6 +73,8 @@ export interface QuestionWriteData {
   contentZh: string;
   contentVi: string;
   contentEn?: string | null;
+  /** 题干配图 objectKey（M3-10） */
+  imageKey?: string | null;
   /** 填空答案：按空顺序以 `|` 拼接入库 */
   fillAnswers?: string | null;
   answerZh?: string | null;
@@ -96,6 +98,8 @@ export interface OptionWriteData {
   textZh: string;
   textVi: string;
   textEn?: string | null;
+  /** 选项配图 objectKey（M3-10） */
+  imageKey?: string | null;
   isCorrect: boolean;
   sortOrder: number;
 }
@@ -129,6 +133,7 @@ const emptyByType = (): Record<ExamQuestionType, number> => ({
   TRUE_FALSE: 0,
   FILL_BLANK: 0,
   SHORT_ANSWER: 0,
+  ANALYSIS: 0,
   PRACTICAL: 0,
 });
 

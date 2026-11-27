@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { LocalStorageService } from '../../common/storage/local-storage.service';
 import { DataScopeService } from '../../core/data-scope/data-scope.service';
 import { ExamAttemptRepository } from './exam-attempt.repository';
 import { ExamAttemptService } from './exam-attempt.service';
@@ -6,6 +7,7 @@ import { ExamGradingRepository } from './exam-grading.repository';
 import { ExamGradingService } from './exam-grading.service';
 import { ExamKnowledgePointRepository } from './exam-knowledge-point.repository';
 import { ExamKnowledgePointService } from './exam-knowledge-point.service';
+import { ExamMediaService } from './exam-media.service';
 import { ExamPaperRepository } from './exam-paper.repository';
 import { ExamPaperService } from './exam-paper.service';
 import { ExamQuestionRepository } from './exam-question.repository';
@@ -20,6 +22,8 @@ import { ExamTaskService } from './exam-task.service';
 @Module({
   providers: [
     DataScopeService,
+    LocalStorageService,
+    ExamMediaService,
     ExamQuestionRepository,
     ExamQuestionService,
     ExamKnowledgePointRepository,
@@ -34,6 +38,7 @@ import { ExamTaskService } from './exam-task.service';
     ExamGradingService,
   ],
   exports: [
+    ExamMediaService,
     ExamQuestionService,
     ExamQuestionRepository,
     ExamKnowledgePointService,

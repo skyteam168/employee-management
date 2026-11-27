@@ -6,7 +6,7 @@ export const examMessages = {
     exam: {
       question: {
         title: '题库',
-        subtitle: '维护全厂考试题目：六类题型中越双语录入，实操题附评分表',
+        subtitle: '维护全厂考试题目：七类题型中越双语录入，题干与选项可配图，实操题附评分表',
         countHint: '共 {total} 道题目',
         metric: {
           total: '题目总数',
@@ -36,6 +36,7 @@ export const examMessages = {
           TRUE_FALSE: '判断题',
           FILL_BLANK: '填空题',
           SHORT_ANSWER: '简答题',
+          ANALYSIS: '分析题',
           PRACTICAL: '实操题',
         },
         status: {
@@ -129,6 +130,16 @@ export const examMessages = {
           remark: '备注',
           difficulty: '难度',
           knowledgePoints: '知识点',
+          image: {
+            stem: '题干配图',
+            pick: '上传题干图片',
+            replace: '更换图片',
+            clear: '清除图片',
+            option: '给选项配图',
+            hint: 'PNG / JPG / WEBP / GIF，单张 ≤ 5MB，作答时按当前语言显示同一张图',
+            tooLarge: '图片超过 5MB，请压缩后再传',
+            uploaded: '图片已上传',
+          },
           option: {
             title: '选项与答案',
             key: '选项',
@@ -402,7 +413,7 @@ export const examMessages = {
     exam: {
       question: {
         title: 'Ngân hàng câu hỏi',
-        subtitle: 'Quản lý câu hỏi thi toàn nhà máy: sáu loại câu hỏi song ngữ Trung – Việt, câu thực hành kèm bảng chấm điểm',
+        subtitle: 'Quản lý câu hỏi thi toàn nhà máy: bảy loại câu hỏi song ngữ Trung – Việt, câu hỏi và lựa chọn có thể kèm hình ảnh, câu thực hành kèm bảng chấm điểm',
         countHint: 'Tổng {total} câu hỏi',
         metric: {
           total: 'Tổng số câu hỏi',
@@ -432,6 +443,7 @@ export const examMessages = {
           TRUE_FALSE: 'Đúng / Sai',
           FILL_BLANK: 'Điền khuyết',
           SHORT_ANSWER: 'Trả lời ngắn',
+          ANALYSIS: 'Câu phân tích',
           PRACTICAL: 'Thực hành',
         },
         status: {
@@ -525,6 +537,16 @@ export const examMessages = {
           remark: 'Ghi chú',
           difficulty: 'Độ khó',
           knowledgePoints: 'Nhãn kiến thức',
+          image: {
+            stem: 'Ảnh đính kèm câu hỏi',
+            pick: 'Tải ảnh câu hỏi',
+            replace: 'Đổi ảnh',
+            clear: 'Xóa ảnh',
+            option: 'Gắn ảnh cho phương án',
+            hint: 'PNG / JPG / WEBP / GIF, mỗi ảnh ≤ 5MB',
+            tooLarge: 'Ảnh vượt quá 5MB, vui lòng nén lại',
+            uploaded: 'Đã tải ảnh lên',
+          },
           option: {
             title: 'Phương án và đáp án',
             key: 'Phương án',
@@ -798,7 +820,7 @@ export const examMessages = {
     exam: {
       question: {
         title: 'Question bank',
-        subtitle: 'Maintain factory exam questions: six question types in Chinese and Vietnamese, practical questions carry a scoring rubric',
+        subtitle: 'Maintain factory exam questions: seven question types in Chinese and Vietnamese, stem and option images supported, practical questions carry a scoring rubric',
         countHint: '{total} questions in total',
         metric: {
           total: 'Total questions',
@@ -828,6 +850,7 @@ export const examMessages = {
           TRUE_FALSE: 'True / False',
           FILL_BLANK: 'Fill in the blank',
           SHORT_ANSWER: 'Short answer',
+          ANALYSIS: 'Analysis',
           PRACTICAL: 'Practical',
         },
         status: {
@@ -921,6 +944,16 @@ export const examMessages = {
           remark: 'Remark',
           difficulty: 'Difficulty',
           knowledgePoints: 'Knowledge points',
+          image: {
+            stem: 'Question image',
+            pick: 'Upload question image',
+            replace: 'Replace image',
+            clear: 'Remove image',
+            option: 'Attach option image',
+            hint: 'PNG / JPG / WEBP / GIF, up to 5MB each',
+            tooLarge: 'Image exceeds 5MB, please compress it',
+            uploaded: 'Image uploaded',
+          },
           option: {
             title: 'Options and answer',
             key: 'Option',

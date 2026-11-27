@@ -26,12 +26,16 @@ const OPTION_KEY = /^[A-Za-z0-9]{1,8}$/;
 /** UUID（知识点 id 校验） */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** 题目配图 objectKey（M3-10）：形如 exam/202611/<uuid>.png，只接受本模块上传的键 */
+const EXAM_IMAGE_KEY = /^exam\/\d{6}\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/;
+
 export const QUESTION_TYPES = [
   'SINGLE_CHOICE',
   'MULTIPLE_CHOICE',
   'TRUE_FALSE',
   'FILL_BLANK',
   'SHORT_ANSWER',
+  'ANALYSIS',
   'PRACTICAL',
 ] as const;
 
@@ -86,6 +90,12 @@ export class ExamQuestionOptionDto {
   @IsString()
   @MaxLength(500)
   textEn?: string;
+
+  @ApiPropertyOptional({ description: '选项配图 objectKey（M3-10，来自题目图片上传接口）' })
+  @IsOptional()
+  @IsString()
+  @Matches(EXAM_IMAGE_KEY, { message: '选项配图 objectKey 格式不正确' })
+  imageKey?: string;
 
   @ApiProperty({ description: '是否为正确选项' })
   @IsBoolean({ message: 'isCorrect 必须是布尔值' })
@@ -161,7 +171,7 @@ export class CreateExamQuestionDto {
   code!: string;
 
   @ApiProperty({ description: '题型', enum: QUESTION_TYPES })
-  @IsIn(QUESTION_TYPES, { message: '题型只能是六类之一' })
+  @IsIn(QUESTION_TYPES, { message: '题型只能是七类之一' })
   type!: (typeof QUESTION_TYPES)[number];
 
   @ApiProperty({ description: '题干（中文）' })
@@ -185,6 +195,12 @@ export class CreateExamQuestionDto {
   @MaxLength(TEXT_MAX)
   contentEn?: string;
 
+  @ApiPropertyOptional({ description: '题干配图 objectKey（M3-10，来自题目图片上传接口）' })
+  @IsOptional()
+  @IsString()
+  @Matches(EXAM_IMAGE_KEY, { message: '题干配图 objectKey 格式不正确' })
+  imageKey?: string;
+
   @ApiPropertyOptional({ description: '填空题标准答案（按空顺序）', type: [String] })
   @IsOptional()
   @Transform(trimArray)
@@ -194,14 +210,14 @@ export class CreateExamQuestionDto {
   @MaxLength(200, { each: true })
   fillAnswers?: string[];
 
-  @ApiPropertyOptional({ description: '简答题参考答案（中文）' })
+  @ApiPropertyOptional({ description: '简答题 / 分析题参考答案（中文）' })
   @IsOptional()
   @Transform(trimText)
   @IsString()
   @MaxLength(TEXT_MAX)
   answerZh?: string;
 
-  @ApiPropertyOptional({ description: '简答题参考答案（越南语）' })
+  @ApiPropertyOptional({ description: '简答题 / 分析题参考答案（越南语）' })
   @IsOptional()
   @Transform(trimText)
   @IsString()
@@ -308,7 +324,7 @@ export class ExamQuestionQueryDto {
 
   @ApiPropertyOptional({ description: '题型筛选', enum: QUESTION_TYPES })
   @IsOptional()
-  @IsIn(QUESTION_TYPES, { message: '题型只能是六类之一' })
+  @IsIn(QUESTION_TYPES, { message: '题型只能是七类之一' })
   type?: (typeof QUESTION_TYPES)[number];
 
   @ApiPropertyOptional({ description: '难度筛选（M3-02）', enum: QUESTION_DIFFICULTIES })

@@ -305,13 +305,15 @@ export class ExamQuestionService {
       }
     }
 
-    if (type === 'SHORT_ANSWER') {
+    if (type === 'SHORT_ANSWER' || type === 'ANALYSIS') {
       const zh = (dto.answerZh ?? '').trim();
       const vi = (dto.answerVi ?? '').trim();
       if (!zh || !vi) {
         throw new BizException(
           ERRORS.EXAM_QUESTION_OPTION_INVALID,
-          '简答题中越参考答案都必须填写',
+          type === 'ANALYSIS'
+            ? '分析题中越参考答案（评分要点）都必须填写'
+            : '简答题中越参考答案都必须填写',
         );
       }
       answerZh = zh;
@@ -339,6 +341,7 @@ export class ExamQuestionService {
         contentZh: dto.contentZh,
         contentVi: dto.contentVi,
         contentEn: dto.contentEn ?? null,
+        imageKey: dto.imageKey ?? null,
         fillAnswers: fillAnswers.length > 0 ? fillAnswers.join('|') : null,
         answerZh,
         answerVi,
@@ -354,6 +357,7 @@ export class ExamQuestionService {
         textZh: item.textZh,
         textVi: item.textVi,
         textEn: item.textEn ?? null,
+        imageKey: item.imageKey ?? null,
         isCorrect: item.isCorrect,
         sortOrder: item.sortOrder ?? index + 1,
       })),
@@ -375,6 +379,7 @@ export class ExamQuestionService {
         textZh: item.textZh.trim(),
         textVi: item.textVi.trim(),
         textEn: item.textEn?.trim(),
+        imageKey: item.imageKey,
         isCorrect: Boolean(item.isCorrect),
         sortOrder: item.sortOrder ?? index + 1,
       };
@@ -451,6 +456,7 @@ export class ExamQuestionService {
   private toDetail(row: QuestionDetailRow): ExamQuestionDetail {
     return {
       ...this.toListItem(row),
+      imageKey: row.imageKey,
       fillAnswers: row.fillAnswers ? row.fillAnswers.split('|').filter((item) => item !== '') : [],
       answerZh: row.answerZh,
       answerVi: row.answerVi,
@@ -468,6 +474,7 @@ export class ExamQuestionService {
         textZh: item.textZh,
         textVi: item.textVi,
         textEn: item.textEn,
+        imageKey: item.imageKey,
         isCorrect: item.isCorrect,
         sortOrder: item.sortOrder,
       })),

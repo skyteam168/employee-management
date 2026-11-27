@@ -118,6 +118,7 @@
             <div class="question-content">
               <div class="content-primary">{{ pickText(item.contentZh, item.contentVi, item.contentEn) }}</div>
               <div class="content-secondary">{{ pickSecondary(item.contentZh, item.contentVi, item.contentEn) }}</div>
+              <ExamImage v-if="item.imageKey" :image-key="item.imageKey" :max-height="220" />
             </div>
 
             <ul v-if="item.options.length > 0" class="option-list">
@@ -132,6 +133,7 @@
               >
                 <span class="option-key">{{ option.key }}</span>
                 <span class="option-text">{{ pickText(option.textZh, option.textVi, option.textEn) }}</span>
+                <ExamImage v-if="option.imageKey" :image-key="option.imageKey" :max-height="140" />
                 <el-tag v-if="option.correct" size="small" type="success" class="tag-gap">
                   {{ t('examGrading.drawer.standardAnswer') }}
                 </el-tag>
@@ -149,6 +151,10 @@
               <div class="answer-line">
                 <span class="answer-label">{{ t('examGrading.drawer.standardAnswer') }}</span>
                 <span class="answer-value">{{ standardAnswerText(item) }}</span>
+              </div>
+              <div v-if="item.standardAnswer.textVi" class="answer-line">
+                <span class="answer-label">{{ t('examGrading.drawer.standardAnswerVi') }}</span>
+                <span class="answer-value">{{ item.standardAnswer.textVi }}</span>
               </div>
               <div v-if="item.analysisZh || item.analysisVi" class="answer-line">
                 <span class="answer-label">{{ t('examGrading.drawer.analysis') }}</span>
@@ -230,6 +236,7 @@ import type {
 import examGradingApi from '@/api/examGrading';
 import examAttemptApi from '@/api/examAttempt';
 import { formatDateTime } from '@/utils/datetime';
+import ExamImage from './components/ExamImage.vue';
 
 const props = defineProps<{ modelValue: boolean; attemptId: string; canPublish?: boolean }>();
 const emit = defineEmits<{

@@ -56,6 +56,34 @@
           <el-input v-model="form.contentZh" type="textarea" :rows="2" maxlength="4000" show-word-limit />
         </el-form-item>
 
+        <!-- 题干配图（M3-10）：选图即上传，题目里只存 objectKey -->
+        <el-form-item :label="t('exam.question.form.image.stem')">
+          <div class="image-field">
+            <input
+              ref="imageInput"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              class="image-field__input"
+              @change="onImagePicked"
+            />
+            <ExamImage v-if="form.imageKey" :image-key="form.imageKey" :max-height="140" />
+            <div class="image-field__actions">
+              <el-button
+                plain
+                :icon="Picture"
+                :loading="uploadingKey === 'stem'"
+                @click="pickImage(null)"
+              >
+                {{ form.imageKey ? t('exam.question.form.image.replace') : t('exam.question.form.image.pick') }}
+              </el-button>
+              <el-button v-if="form.imageKey" link type="danger" @click="form.imageKey = ''">
+                {{ t('exam.question.form.image.clear') }}
+              </el-button>
+            </div>
+            <div class="field-hint">{{ t('exam.question.form.image.hint') }}</div>
+          </div>
+        </el-form-item>
+
         <el-form-item
           :label="t('exam.question.form.contentVi')"
           :rules="[{ required: true, message: t('exam.question.form.contentVi'), trigger: 'blur' }]"
@@ -130,6 +158,30 @@
               <el-input v-model="option.textZh" :placeholder="t('exam.question.form.option.textZh')" />
               <el-input v-model="option.textVi" :placeholder="t('exam.question.form.option.textVi')" />
               <el-input v-model="option.textEn" :placeholder="t('exam.question.form.option.textEn')" />
+              <div class="option-row__image">
+                <ExamImage v-if="option.imageKey" :image-key="option.imageKey" :max-height="90" />
+                <div class="image-field__actions">
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    :icon="Picture"
+                    :loading="uploadingKey === `option-${index}`"
+                    @click="pickImage(index)"
+                  >
+                    {{ option.imageKey ? t('exam.question.form.image.replace') : t('exam.question.form.image.option') }}
+                  </el-button>
+                  <el-button
+                    v-if="option.imageKey"
+                    link
+                    type="danger"
+                    size="small"
+                    @click="option.imageKey = ''"
+                  >
+                    {{ t('exam.question.form.image.clear') }}
+                  </el-button>
+                </div>
+              </div>
             </div>
             <div class="option-row__correct">
               <el-radio
@@ -184,8 +236,8 @@
           </el-button>
         </template>
 
-        <!-- 简答题：中越参考答案 -->
-        <template v-else-if="form.type === 'SHORT_ANSWER'">
+        <!-- 简答题 / 分析题：中越参考答案（分析题即评分要点） -->
+        <template v-else-if="form.type === 'SHORT_ANSWER' || form.type === 'ANALYSIS'">
           <el-divider content-position="left">{{ t('exam.question.form.answer.title') }}</el-divider>
           <el-form-item :label="t('exam.question.form.answer.zh')">
             <el-input v-model="form.answerZh" type="textarea" :rows="3" maxlength="4000" />
@@ -284,7 +336,8 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
-import { Plus } from '@element-plus/icons-vue';
+import { Picture, Plus } from '@element-plus/icons-vue';
+import ExamImage from './components/ExamImage.vue';
 import type {
   ExamKnowledgePointItem,
   ExamQuestionDetail,
@@ -340,6 +393,7 @@ const questionTypes: ExamQuestionType[] = [
   'TRUE_FALSE',
   'FILL_BLANK',
   'SHORT_ANSWER',
+  'ANALYSIS',
   'PRACTICAL',
 ];
 
@@ -347,6 +401,8 @@ interface OptionForm {
   textZh: string;
   textVi: string;
   textEn: string;
+  /** M3-10：选项配图 objectKey（空串=无图） */
+  imageKey: string;
   isCorrect: boolean;
 }
 
@@ -365,6 +421,8 @@ interface QuestionForm {
   contentZh: string;
   contentVi: string;
   contentEn: string;
+  /** M3-10：题干配图 objectKey（空串=无图） */
+  imageKey: string;
   score: number;
   remark: string;
   /** M3-02：难度与知识点标签 */
@@ -384,6 +442,11 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const formRef = ref();
 const loading = ref(false);
 const submitting = ref(false);
+/** M3-10：正在上传的图片位（stem / option-<index>） */
+const uploadingKey = ref('');
+const imageInput = ref<HTMLInputElement>();
+/** null=题干图，否则为选项下标 */
+const imageTarget = ref<number | null>(null);
 const version = ref(1);
 /** 单选 / 判断题的正确选项键 */
 const singleCorrectKey = ref('A');
@@ -405,6 +468,7 @@ function emptyForm(): QuestionForm {
     contentZh: '',
     contentVi: '',
     contentEn: '',
+    imageKey: '',
     score: 5,
     remark: '',
     difficulty: 'MEDIUM',
@@ -420,7 +484,7 @@ function emptyForm(): QuestionForm {
 }
 
 function blankOption(): OptionForm {
-  return { textZh: '', textVi: '', textEn: '', isCorrect: false };
+  return { textZh: '', textVi: '', textEn: '', imageKey: '', isCorrect: false };
 }
 
 function blankRubric(): RubricForm {
@@ -433,6 +497,34 @@ function optionKey(index: number): string {
 
 function typeLabel(type: ExamQuestionType): string {
   return t(`exam.question.type.${type}`);
+}
+
+/** M3-10：选图即上传，成功后只记 objectKey */
+function pickImage(index: number | null): void {
+  imageTarget.value = index;
+  imageInput.value?.click();
+}
+
+async function onImagePicked(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning(t('exam.question.form.image.tooLarge'));
+    return;
+  }
+  const index = imageTarget.value;
+  uploadingKey.value = index === null ? 'stem' : `option-${index}`;
+  try {
+    const result = await examQuestionApi.uploadImage(file);
+    if (index === null) form.imageKey = result.objectKey;
+    else if (form.options[index]) form.options[index].imageKey = result.objectKey;
+    ElMessage.success(t('exam.question.form.image.uploaded'));
+  } finally {
+    uploadingKey.value = '';
+    imageTarget.value = null;
+  }
 }
 
 const choiceHint = computed(() => {
@@ -460,6 +552,7 @@ function fillForm(detail: ExamQuestionDetail): void {
     contentZh: detail.contentZh,
     contentVi: detail.contentVi,
     contentEn: detail.contentEn ?? '',
+    imageKey: detail.imageKey ?? '',
     score: detail.score,
     remark: detail.remark ?? '',
     difficulty: detail.difficulty,
@@ -470,6 +563,7 @@ function fillForm(detail: ExamQuestionDetail): void {
             textZh: item.textZh,
             textVi: item.textVi,
             textEn: item.textEn ?? '',
+            imageKey: item.imageKey ?? '',
             isCorrect: item.isCorrect,
           }))
         : [blankOption(), blankOption()],
@@ -522,8 +616,8 @@ watch(
 function handleTypeChange(next: ExamQuestionType): void {
   if (next === 'TRUE_FALSE') {
     form.options = [
-      { textZh: '正确', textVi: 'Đúng', textEn: 'Correct', isCorrect: true },
-      { textZh: '错误', textVi: 'Sai', textEn: 'Incorrect', isCorrect: false },
+      { textZh: '正确', textVi: 'Đúng', textEn: 'Correct', imageKey: '', isCorrect: true },
+      { textZh: '错误', textVi: 'Sai', textEn: 'Incorrect', imageKey: '', isCorrect: false },
     ];
     singleCorrectKey.value = 'A';
   } else if (next === 'SINGLE_CHOICE' || next === 'MULTIPLE_CHOICE') {
@@ -597,7 +691,10 @@ function validate(): string | null {
     const filled = form.fillAnswers.filter((item) => item.trim() !== '');
     if (filled.length === 0) return t('exam.question.form.fill.title');
   }
-  if (form.type === 'SHORT_ANSWER' && (!form.answerZh.trim() || !form.answerVi.trim())) {
+  if (
+    (form.type === 'SHORT_ANSWER' || form.type === 'ANALYSIS') &&
+    (!form.answerZh.trim() || !form.answerVi.trim())
+  ) {
     return t('exam.question.form.answer.title');
   }
   if (form.type === 'PRACTICAL') {
@@ -616,6 +713,7 @@ function buildPayload(): ExamQuestionPayload {
     contentZh: form.contentZh.trim(),
     contentVi: form.contentVi.trim(),
     contentEn: form.contentEn.trim() || undefined,
+    imageKey: form.imageKey || null,
     score: form.score,
     remark: form.remark.trim() || undefined,
     difficulty: form.difficulty,
@@ -629,6 +727,7 @@ function buildPayload(): ExamQuestionPayload {
       textZh: item.textZh.trim(),
       textVi: item.textVi.trim(),
       textEn: item.textEn.trim() || undefined,
+      imageKey: item.imageKey || null,
       isCorrect:
         form.type === 'MULTIPLE_CHOICE' ? item.isCorrect : optionKey(index) === singleCorrectKey.value,
       sortOrder: index + 1,
@@ -638,7 +737,7 @@ function buildPayload(): ExamQuestionPayload {
   if (form.type === 'FILL_BLANK') {
     payload.fillAnswers = form.fillAnswers.map((item) => item.trim()).filter((item) => item !== '');
   }
-  if (form.type === 'SHORT_ANSWER') {
+  if (form.type === 'SHORT_ANSWER' || form.type === 'ANALYSIS') {
     payload.answerZh = form.answerZh.trim();
     payload.answerVi = form.answerVi.trim();
   }
@@ -717,6 +816,31 @@ async function submit(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* M3-10：题干 / 选项配图 */
+.image-field {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.image-field__input {
+  display: none;
+}
+
+.image-field__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.option-row__image {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .option-row__correct {

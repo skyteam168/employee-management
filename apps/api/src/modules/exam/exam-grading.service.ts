@@ -512,11 +512,13 @@ export class ExamGradingService {
         contentZh: question.question.contentZh,
         contentVi: question.question.contentVi,
         contentEn: question.question.contentEn,
+        imageKey: question.question.imageKey,
         options: question.question.options.map((option) => ({
           key: option.optionKey,
           textZh: option.textZh,
           textVi: option.textVi,
           textEn: option.textEn,
+          imageKey: option.imageKey,
           correct: option.isCorrect,
         })),
         answer: this.parseAnswer(answer?.answerJson ?? null),
@@ -556,12 +558,13 @@ export class ExamGradingService {
   private standardAnswerOf(
     question: GradingQuestionRow,
     type: ExamQuestionType,
-  ): { keys?: string[]; fills?: string[]; text?: string | null } {
+  ): { keys?: string[]; fills?: string[]; text?: string | null; textVi?: string | null } {
     if (type === 'FILL_BLANK') {
       return { fills: (question.question.fillAnswers ?? '').split('|') };
     }
-    if (type === 'SHORT_ANSWER' || type === 'PRACTICAL') {
-      return { text: question.question.answerZh ?? null };
+    if (type === 'SHORT_ANSWER' || type === 'ANALYSIS' || type === 'PRACTICAL') {
+      // 中越双语参考答案（M3-10）：越南语评分要点一并下发，避免越籍考官看不到口径
+      return { text: question.question.answerZh ?? null, textVi: question.question.answerVi ?? null };
     }
     return {
       keys: question.question.options.filter((option) => option.isCorrect).map((option) => option.optionKey),

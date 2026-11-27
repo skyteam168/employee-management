@@ -43,6 +43,8 @@ const HEARTBEAT_GAP_MS = 90_000;
 /** 客户端时间容差：作答时间超前服务器 5 分钟以上按服务器时间落库 */
 const FUTURE_SKEW_MS = 5 * 60_000;
 const MAX_SHORT_ANSWER_LEN = 5000;
+/** 分析题作答上限（M3-10）：需要写论述，放宽到 10000 字 */
+const MAX_ANALYSIS_LEN = 10_000;
 const MAX_FILL_LEN = 500;
 
 const iso = (value: Date | null | undefined): string | null => (value ? value.toISOString() : null);
@@ -124,10 +126,14 @@ function normalizeAnswer(
       }
       return JSON.stringify({ fills: values });
     }
-    case 'SHORT_ANSWER': {
+    case 'SHORT_ANSWER':
+    case 'ANALYSIS': {
       const text = body.text;
       if (typeof text !== 'string') return invalid('text 必须是字符串');
-      if (text.length > MAX_SHORT_ANSWER_LEN) return invalid(`简答题答案不能超过 ${MAX_SHORT_ANSWER_LEN} 字`);
+      const limit = type === 'ANALYSIS' ? MAX_ANALYSIS_LEN : MAX_SHORT_ANSWER_LEN;
+      if (text.length > limit) {
+        return invalid(`${type === 'ANALYSIS' ? '分析题' : '简答题'}答案不能超过 ${limit} 字`);
+      }
       return JSON.stringify({ text });
     }
     default:
@@ -619,6 +625,7 @@ export class ExamAttemptService {
       stemZh: row.question.contentZh,
       stemVi: row.question.contentVi,
       stemEn: row.question.contentEn,
+      imageKey: row.question.imageKey,
       options: orderOptionsByKeys(
         row.question.options,
         orderMap.get(row.id)?.optionOrderJson,
@@ -627,6 +634,7 @@ export class ExamAttemptService {
         textZh: option.textZh,
         textVi: option.textVi,
         textEn: option.textEn,
+        imageKey: option.imageKey,
         sortOrder: optionIndex + 1,
       })),
       fillCount: fillCountOf(row.question.fillAnswers),

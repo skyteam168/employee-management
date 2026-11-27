@@ -20,9 +20,17 @@ export const answerQuestionSelect = {
       contentZh: true,
       contentVi: true,
       contentEn: true,
+      imageKey: true,
       fillAnswers: true,
       options: {
-        select: { optionKey: true, textZh: true, textVi: true, textEn: true, sortOrder: true },
+        select: {
+          optionKey: true,
+          textZh: true,
+          textVi: true,
+          textEn: true,
+          imageKey: true,
+          sortOrder: true,
+        },
         orderBy: { sortOrder: 'asc' },
       },
     },

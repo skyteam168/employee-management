@@ -1,6 +1,7 @@
 /** 题库接口（rule.md §7.7：URL 只在本文件出现） */
 import type {
   ExamKnowledgePointItem,
+  ExamMediaUploadResult,
   ExamPaperDetail,
   ExamPaperListItem,
   ExamPaperMode,
@@ -33,6 +34,8 @@ export interface ExamQuestionOptionPayload {
   textZh: string;
   textVi: string;
   textEn?: string;
+  /** M3-10：选项配图 objectKey */
+  imageKey?: string | null;
   isCorrect: boolean;
   sortOrder?: number;
 }
@@ -54,6 +57,8 @@ export interface ExamQuestionPayload {
   contentZh: string;
   contentVi: string;
   contentEn?: string;
+  /** M3-10：题干配图 objectKey */
+  imageKey?: string | null;
   fillAnswers?: string[];
   answerZh?: string;
   answerVi?: string;
@@ -70,6 +75,16 @@ export interface ExamQuestionPayload {
 
 export interface ExamQuestionUpdatePayload extends ExamQuestionPayload {
   version: number;
+}
+
+/** 图片令牌（M3-10）：与后端 base64url 保持一致，objectKey → token */
+export function examImageToken(objectKey: string): string {
+  return btoa(objectKey).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** 图片读取地址（登录态由 http 拦截器带令牌，这里给 src 用） */
+export function examImageUrl(objectKey: string): string {
+  return `/exam-questions/images/${examImageToken(objectKey)}`;
 }
 
 /** 知识点维护载荷（新增 / 编辑共用，编辑另带 version） */
@@ -123,6 +138,16 @@ export const examQuestionApi = {
     payload: { version: number; action: 'APPROVE' | 'REJECT'; remark?: string },
   ): Promise<ExamQuestionDetail> {
     return http.post<ExamQuestionDetail>(`/exam-questions/${id}/review`, payload);
+  },
+  /** M3-10：上传题目配图（PNG/JPG/WEBP/GIF，≤ 5MB） */
+  uploadImage(file: File): Promise<ExamMediaUploadResult> {
+    const form = new FormData();
+    form.append('file', file);
+    return http.post<ExamMediaUploadResult>('/exam-questions/images', form);
+  },
+  /** M3-10：按 objectKey 拉图片字节（img 标签带不了 Authorization，故用 blob） */
+  imageBlob(objectKey: string): Promise<Blob> {
+    return http.get<Blob>(examImageUrl(objectKey), { responseType: 'blob' });
   },
 };
 

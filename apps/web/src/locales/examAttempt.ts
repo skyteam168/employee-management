@@ -43,6 +43,7 @@ const examAttemptMessages = {
         blankNo: '第 {no} 空',
         fillPlaceholder: '请填写答案',
         shortPlaceholder: '请输入答案',
+        analysisPlaceholder: '请分点作答：先给结论，再写依据与改进措施',
         practicalNotice: '本题为实操题，由考官现场评分',
         saveState: {
           saving: '保存中…',
@@ -146,6 +147,7 @@ const examAttemptMessages = {
         blankNo: 'Ô {no}',
         fillPlaceholder: 'Nhập câu trả lời',
         shortPlaceholder: 'Nhập câu trả lời',
+        analysisPlaceholder: 'Trả lời theo ý: kết luận trước, sau đó căn cứ và biện pháp khắc phục',
         practicalNotice: 'Câu thực hành do giám khảo chấm trực tiếp',
         saveState: {
           saving: 'Đang lưu…',
@@ -249,6 +251,7 @@ const examAttemptMessages = {
         blankNo: 'Blank {no}',
         fillPlaceholder: 'Type your answer',
         shortPlaceholder: 'Type your answer',
+        analysisPlaceholder: 'Answer in points: conclusion first, then grounds and corrective actions',
         practicalNotice: 'Practical question — graded on site by the examiner',
         saveState: {
           saving: 'Saving…',

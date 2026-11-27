@@ -1043,13 +1043,14 @@ model AppraisalEvent {
 
 // ===================== 题库（M3-01） =====================
 
-/// 题型：单选 / 多选 / 判断 / 填空 / 简答 / 实操
+/// 题型：单选 / 多选 / 判断 / 填空 / 简答 / 分析 / 实操
 enum ExamQuestionType {
   SINGLE_CHOICE
   MULTIPLE_CHOICE
   TRUE_FALSE
   FILL_BLANK
   SHORT_ANSWER
+  ANALYSIS
   PRACTICAL
 }
 
@@ -1094,6 +1095,9 @@ model ExamQuestion {
   /// 解析（中越，选填）
   analysisZh String? @db.Text
   analysisVi String? @db.Text
+
+  /// 题干配图（M3-10）：StorageService objectKey（形如 exam/202611/<uuid>.png），空表示无图
+  imageKey String? @db.VarChar(300)
 
   /// 本题默认分值（组卷时可按卷调整，见 M3-03）
   score Decimal @default(5) @db.Decimal(6, 2)
@@ -1142,6 +1146,9 @@ model ExamQuestionOption {
   textZh String  @db.VarChar(500)
   textVi String  @db.VarChar(500)
   textEn String? @db.VarChar(500)
+
+  /// 选项配图（M3-10）：StorageService objectKey，空表示纯文字选项；有图时文字可为空
+  imageKey String? @db.VarChar(300)
 
   /// 是否为正确选项
   isCorrect Boolean @default(false)

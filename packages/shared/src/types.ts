@@ -950,7 +950,7 @@ export interface AppraisalScoreInput {
 
 /**
  * 题库：全厂共享配置（不参与数据范围裁剪）。
- * 六类题型，答案口径见后端 service 校验：选择题用选项 isCorrect，填空题按空顺序，简答存参考答案，实操用评分表。
+ * 七类题型，答案口径见后端 service 校验：选择题用选项 isCorrect，填空题按空顺序，简答/分析存参考答案，实操用评分表。
  */
 export type ExamQuestionType =
   | 'SINGLE_CHOICE'
@@ -958,6 +958,7 @@ export type ExamQuestionType =
   | 'TRUE_FALSE'
   | 'FILL_BLANK'
   | 'SHORT_ANSWER'
+  | 'ANALYSIS'
   | 'PRACTICAL';
 
 /** 题目难度（M3-02）：简单 / 中等 / 困难，默认中等；组卷可按难度配比抽题 */
@@ -997,6 +998,8 @@ export interface ExamQuestionOptionItem {
   textZh: string;
   textVi: string;
   textEn?: string | null;
+  /** 选项配图 objectKey（M3-10） */
+  imageKey?: string | null;
   isCorrect: boolean;
   sortOrder: number;
 }
@@ -1038,10 +1041,22 @@ export interface ExamQuestionListItem {
   updatedAt: string;
 }
 
+/** 题目图片上传结果（M3-10）：objectKey 存入题目/选项，展示走 token（base64url）读取接口 */
+export interface ExamMediaUploadResult {
+  objectKey: string;
+  /** base64url(objectKey)，前端拼图片地址用 */
+  token: string;
+  originalName: string;
+  mimeType: string | null;
+  size: number;
+}
+
 export interface ExamQuestionDetail extends ExamQuestionListItem {
+  /** 题干配图 objectKey（M3-10） */
+  imageKey?: string | null;
   /** 填空题标准答案，按空顺序 */
   fillAnswers: string[];
-  /** 简答题参考答案 */
+  /** 简答题 / 分析题参考答案 */
   answerZh?: string | null;
   answerVi?: string | null;
   analysisZh?: string | null;
@@ -1061,7 +1076,7 @@ export interface ExamQuestionDetail extends ExamQuestionListItem {
 export interface ExamQuestionSummary {
   /** 与列表同口径的总题数 */
   total: number;
-  /** 各题型题数，六类齐全（无题为 0） */
+  /** 各题型题数，七类齐全（无题为 0） */
   byType: Record<ExamQuestionType, number>;
   /** 实操题数 */
   practical: number;
@@ -1326,6 +1341,8 @@ export interface ExamAnswerOptionItem {
   textZh: string;
   textVi: string;
   textEn?: string | null;
+  /** 选项配图 objectKey（M3-10），展示时走图片接口 */
+  imageKey?: string | null;
   sortOrder: number;
 }
 
@@ -1341,6 +1358,8 @@ export interface ExamAnswerQuestionItem {
   stemZh: string;
   stemVi: string;
   stemEn?: string | null;
+  /** 题干配图 objectKey（M3-10） */
+  imageKey?: string | null;
   /** 选择题/判断题的实际选项（判断题两项也在这里） */
   options: ExamAnswerOptionItem[];
   /** 填空题空数（服务端只给数量，不给参考答案）；非填空题为 null */
@@ -1601,18 +1620,22 @@ export interface ExamGradingQuestionItem {
   contentZh: string;
   contentVi: string;
   contentEn?: string | null;
+  /** 题干配图 objectKey（M3-10） */
+  imageKey?: string | null;
   options: {
     key: string;
     textZh: string;
     textVi: string;
     textEn?: string | null;
+    /** 选项配图 objectKey（M3-10） */
+    imageKey?: string | null;
     correct: boolean;
   }[];
   /** 学员作答（解析后的结构）；未作答为 null */
   answer: { keys?: string[]; fills?: string[]; text?: string } | null;
   answeredAt: string | null;
-  /** 标准答案：选项题 keys、填空题 fills（多解用 | 分隔原样给出）、简答参考 text */
-  standardAnswer: { keys?: string[]; fills?: string[]; text?: string | null };
+  /** 标准答案：选项题 keys、填空题 fills（多解用 | 分隔原样给出）、简答/分析参考 text（中文）与 textVi（越南语，M3-10） */
+  standardAnswer: { keys?: string[]; fills?: string[]; text?: string | null; textVi?: string | null };
   analysisZh?: string | null;
   analysisVi?: string | null;
   /** 实操评分表（分项与满分）；其他题型为空数组 */

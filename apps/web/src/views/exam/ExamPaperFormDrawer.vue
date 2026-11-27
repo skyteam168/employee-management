@@ -368,6 +368,7 @@ const questionTypes: ExamQuestionType[] = [
   'TRUE_FALSE',
   'FILL_BLANK',
   'SHORT_ANSWER',
+  'ANALYSIS',
   'PRACTICAL',
 ];
 const difficulties: ExamQuestionDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];

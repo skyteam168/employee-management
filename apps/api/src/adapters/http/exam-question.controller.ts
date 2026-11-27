@@ -3,14 +3,21 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
+  ExamMediaUploadResult,
   ExamQuestionDetail,
   ExamQuestionListItem,
   ExamQuestionSummary,
@@ -30,6 +37,7 @@ import {
   UpdateExamQuestionDto,
 } from '../../modules/exam/dto/exam-question.dto';
 import { ExamQuestionService } from '../../modules/exam/exam-question.service';
+import { EXAM_IMAGE_MAX_SIZE, ExamMediaService } from '../../modules/exam/exam-media.service';
 
 /**
  * 题库接口（M3-01 题库 + M3-02 知识点/难度/审核发布）。
@@ -40,7 +48,32 @@ import { ExamQuestionService } from '../../modules/exam/exam-question.service';
 @ApiBearerAuth()
 @Controller('exam-questions')
 export class ExamQuestionController {
-  constructor(private readonly service: ExamQuestionService) {}
+  constructor(
+    private readonly service: ExamQuestionService,
+    private readonly media: ExamMediaService,
+  ) {}
+
+  @Post('images')
+  @RequirePermissions(PERM.EXAM_QUESTION_UPDATE)
+  @Audit('exam', 'question:upload-image')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: EXAM_IMAGE_MAX_SIZE } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: '上传题目配图（PNG/JPG/WEBP/GIF，单文件 ≤ 5MB，M3-10）' })
+  uploadImage(@UploadedFile() file: Express.Multer.File): Promise<ExamMediaUploadResult> {
+    return this.media.upload(file);
+  }
+
+  /** 图片读取只要求登录：令牌为 objectKey 的 base64url，不可枚举，作答端员工也要能看图 */
+  @Get('images/:token')
+  @Header('Cache-Control', 'private, max-age=3600')
+  @ApiOperation({ summary: '读取题目配图（登录即可，令牌由上传接口返回，M3-10）' })
+  async image(@Param('token') token: string, @Res() res: Response): Promise<void> {
+    const { buffer, mimeType } = await this.media.read(token);
+    // 与其他下载接口一致：直写响应，避免被统一响应封装包成 JSON
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Length', buffer.length.toString());
+    res.send(buffer);
+  }
 
   @Get()
   @RequirePermissions(PERM.EXAM_QUESTION_READ)
