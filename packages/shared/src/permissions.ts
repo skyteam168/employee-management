@@ -119,6 +119,8 @@ const ROWS: Row[] = [
   ['system:audit:read', '审计日志', 'Nhật ký kiểm toán', 'Audit log', 'MENU', 940, undefined, '/system/audit', 'security'],
   ['system:agent:read', 'Agent 接入管理', 'Quản lý Agent', 'Agent clients', 'MENU', 950, undefined, '/system/agents', 'machine'],
   ['system:agent:manage', 'Agent 授权维护', 'Quản lý ủy quyền Agent', 'Manage agent grants', 'BUTTON', 951, 'system:agent:read'],
+  ['system:webhook:read', 'Webhook 订阅', 'Đăng ký Webhook', 'Webhooks', 'MENU', 960, undefined, '/system/webhooks', 'workflow'],
+  ['system:webhook:manage', 'Webhook 维护', 'Quản lý Webhook', 'Manage webhooks', 'BUTTON', 961, 'system:webhook:read'],
 ];
 
 export const PERMISSIONS: PermissionDef[] = ROWS.map((r) => ({

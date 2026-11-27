@@ -6,6 +6,7 @@ import { PrismaModule } from './common/prisma/prisma.module';
 import { AccessModule } from './core/access/access.module';
 import { AuditModule } from './core/audit/audit.module';
 import { FieldMaskModule } from './core/field-mask/field-mask.module';
+import { OutboxModule } from './core/outbox/outbox.module';
 import { JwtAuthGuard } from './core/guards/jwt-auth.guard';
 import { PermissionsGuard } from './core/guards/permissions.guard';
 import { AuditInterceptor } from './core/interceptors/audit.interceptor';
@@ -38,6 +39,7 @@ function jwtFactory(config: ConfigService): { secret: string } {
     AccessModule,
     AuditModule,
     FieldMaskModule,
+    OutboxModule,
     HttpModule,
     McpModule,
   ],

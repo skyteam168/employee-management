@@ -137,6 +137,12 @@ export const ERRORS = {
   AGENT_RATE_LIMITED: { code: 9106, httpStatus: 429, messageZh: 'Agent 调用过于频繁，请稍后再试', messageVi: 'Agent gọi quá nhanh, vui lòng thử lại sau', messageEn: 'Agent rate limit exceeded' },
   // M5-05：过期 / 重放 / 参数变更 / 跨客户端统一一个码，避免给 Agent 试探空间
   AGENT_CONFIRM_TOKEN_INVALID: { code: 9107, httpStatus: 400, messageZh: '确认令牌无效、已过期或已被使用', messageVi: 'Mã xác nhận không hợp lệ, đã hết hạn hoặc đã được dùng', messageEn: 'Confirmation token invalid, expired or already used' },
+  // M5-06：Outbox 事件与 Webhook（9110–9119 归 Agent/集成域）
+  WEBHOOK_NOT_FOUND: { code: 9110, httpStatus: 404, messageZh: 'Webhook 订阅或投递记录不存在', messageVi: 'Không tìm thấy đăng ký webhook hoặc bản ghi gửi', messageEn: 'Webhook subscription or delivery not found' },
+  WEBHOOK_URL_INVALID: { code: 9111, httpStatus: 400, messageZh: '回调地址不合法（须为 https，或本地联调的 http://127.0.0.1 / localhost）', messageVi: 'URL callback không hợp lệ (phải là https, hoặc http://127.0.0.1 / localhost khi chạy nội bộ)', messageEn: 'Invalid callback URL (must be https, or http://127.0.0.1 / localhost for local testing)' },
+  WEBHOOK_SECRET_MISSING: { code: 9112, httpStatus: 500, messageZh: 'Webhook 密钥不可用：主密钥未配置或密文损坏', messageVi: 'Không dùng được khoá webhook: thiếu khoá chính hoặc dữ liệu mã hoá hỏng', messageEn: 'Webhook secret unavailable: master key missing or cipher corrupted' },
+  WEBHOOK_DELIVERY_NOT_RETRYABLE: { code: 9113, httpStatus: 400, messageZh: '该投递记录已成功或在投递中，不能重发', messageVi: 'Bản ghi gửi đã thành công hoặc đang gửi, không thể gửi lại', messageEn: 'Delivery already succeeded or is in flight; cannot retry' },
+  OUTBOX_PAYLOAD_SENSITIVE: { code: 9114, httpStatus: 500, messageZh: '事件载荷含敏感字段，已阻止写入', messageVi: 'Dữ liệu sự kiện chứa trường nhạy cảm nên bị chặn', messageEn: 'Event payload contains sensitive fields and was blocked' },
 } as const;
 
 export type ErrorKey = keyof typeof ERRORS;

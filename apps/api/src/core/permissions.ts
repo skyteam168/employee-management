@@ -94,5 +94,8 @@ export const PERM = {
   AGENT_READ: code('system:agent:read'),
   AGENT_MANAGE: code('system:agent:manage'),
 
+  WEBHOOK_READ: code('system:webhook:read'),
+  WEBHOOK_MANAGE: code('system:webhook:manage'),
+
   AUDIT_READ: code('system:audit:read'),
 } as const;
