@@ -1889,3 +1889,76 @@ model ElectionObjection {
   @@index([electionId, status])
   @@map("sel_election_objection")
 }
+
+// ===================== Outbox 事件与 Webhook（M5-06） =====================
+
+/// Webhook 订阅（M5-06）：系统级配置，由管理员维护
+model WebhookSubscription {
+  id              String    @id @default(uuid()) @db.Char(36)
+  name            String    @db.VarChar(120)
+  url             String    @db.VarChar(512)
+  /// 签名密钥密文（AES-256-GCM）；签名需要还原明文，故不可只存哈希
+  secretCipher    String    @db.VarChar(512)
+  /// 密钥尾 4 位，仅供界面识别，不参与签名
+  secretLast4     String    @db.VarChar(4)
+  /// 订阅的事件类型数组，元素取 WEBHOOK_EVENT_TYPES；空数组=不投递
+  eventTypes      Json
+  /// 1 启用 / 0 停用（停用只影响新事件，在途投递不中断）
+  status          Int       @default(1)
+  description     String?   @db.VarChar(255)
+  lastDeliveredAt DateTime?
+  lastFailedAt    DateTime?
+  failureStreak   Int       @default(0)
+  createdBy       String?   @db.Char(36)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  deliveries OutboxDelivery[]
+
+  @@index([status])
+  @@map("webhook_subscription")
+}
+
+/// Outbox 事件（M5-06）：业务事务内写入，保证「业务成功 ⇒ 事件必达」
+model OutboxEvent {
+  /// 即对外 eventId
+  id            String   @id @default(uuid()) @db.Char(36)
+  eventType     String   @db.VarChar(64)
+  aggregateType String   @db.VarChar(32)
+  aggregateId   String   @db.Char(36)
+  /// 只含 ID 与摘要（rule §10.4），写入前由 OutboxEnqueuer 做敏感键自检
+  payload       Json
+  occurredAt    DateTime @default(now())
+  deliveryCount Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  deliveries OutboxDelivery[]
+
+  @@index([eventType, occurredAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_event")
+}
+
+/// 单次投递（M5-06）：一个事件 × 一个订阅 = 一条，独立重试
+model OutboxDelivery {
+  id             String            @id @default(uuid()) @db.Char(36)
+  eventId        String            @db.Char(36)
+  event          OutboxEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  subscriptionId String            @db.Char(36)
+  subscription   WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  /// PENDING / SENDING / SUCCESS / FAILED（待重试）/ DEAD
+  status         String            @db.VarChar(10) @default("PENDING")
+  attemptCount   Int               @default(0)
+  nextRetryAt    DateTime?
+  responseStatus Int?
+  lastError      String?           @db.VarChar(500)
+  latencyMs      Int?
+  deliveredAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([eventId, subscriptionId])
+  @@index([status, nextRetryAt])
+  @@index([subscriptionId, createdAt])
+  @@map("outbox_delivery")
+}
