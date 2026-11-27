@@ -432,6 +432,7 @@ import {
   type ElectionFailReason,
   type ElectionListItem,
   type ElectionRule,
+  type ElectionStatus,
   type PositionOption,
 } from '@em/shared';
 import { deptApi } from '@/api/dept';
@@ -449,11 +450,17 @@ const canManage = computed(() => authStore.hasPermission('election:plan:manage')
 const canScreen = computed(() => authStore.hasPermission('election:candidate:manage'));
 const canExport = computed(() => authStore.hasPermission('election:candidate:export'));
 
+/** 可执行筛查的批次状态，与后端 election.service.ts 的 requireMutable() 保持一致。 */
+const SCREENABLE_STATUSES: ElectionStatus[] = ['DRAFT', 'SCREENING', 'OPEN'];
+
 /**
- * 筛查只在「草稿」批次可执行：非草稿直接禁用按钮，并用 tooltip 说明原因，
- * 避免用户点了才收到后端 400（ELECT_STATUS_INVALID）。
+ * 筛查只在「草稿 / 筛查中 / 投票中」批次可执行：其余状态（已结束、已公示）直接禁用按钮，
+ * 并用 tooltip 说明原因，避免用户点了才收到后端 400（ELECT_STATUS_INVALID）。
  */
-const screenable = computed(() => detail.value?.status === 'DRAFT');
+const screenable = computed(() => {
+  const status = detail.value?.status;
+  return Boolean(status && SCREENABLE_STATUSES.includes(status));
+});
 
 const batches = ref<ElectionListItem[]>([]);
 const batchId = ref('');
