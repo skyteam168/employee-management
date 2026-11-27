@@ -18,7 +18,10 @@ const DEMO_ACCOUNTS: [string, string][] = [
 async function main() {
   for (const [username, plain] of DEMO_ACCOUNTS) {
     const hashed = await bcrypt.hash(plain, 10);
-    await prisma.user.update({ where: { username }, data: { password: hashed } });
+    await prisma.user.update({
+      where: { username },
+      data: { password: hashed, loginFailCount: 0, lockedUntil: null },
+    });
     console.log(`reset ${username}`);
   }
 }

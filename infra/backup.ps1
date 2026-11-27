@@ -16,6 +16,7 @@
     pwsh -File infra/backup.ps1 -KeepDays 60         # 保留 60 天
     pwsh -File infra/backup.ps1 -OutDir D:\backups   # 指定目录（建议放到另一块盘）
     pwsh -File infra/backup.ps1 -NoCleanup           # 只备份不清理
+    pwsh -File infra/backup.ps1 -Container em-mysql  # 显式指定容器（同机多个 MySQL 时必用）
 
   退出码：0 成功；1 失败（可直接接入计划任务/流水线判断）。
 #>
@@ -23,6 +24,7 @@ param(
   [string]$EnvFile = "apps/api/.env",
   [string]$OutDir = "infra/backups",
   [int]$KeepDays = 30,
+  [string]$Container = "",
   [switch]$NoCleanup
 )
 
@@ -44,8 +46,16 @@ $dbName = $Matches.db
 if (-not $dbPass) { Fail "DATABASE_URL 未包含口令，本脚本按含口令的形式设计" }
 
 # ---------- 2. 定位 MySQL 容器 ----------
-$container = (docker ps --format '{{.Names}}' | Where-Object { $_ -match 'mysql' } | Select-Object -First 1)
-if (-not $container) { Fail "未找到运行中的 MySQL 容器（docker ps 无 mysql 相关容器）" }
+# 同机可能存在多个 MySQL 容器（如压测库 em-bench-mysql），必须显式指定或用默认名 em-mysql；
+# 不按“名字包含 mysql”盲取第一个，避免备份到错误的库。
+if ($Container) {
+  $container = $Container
+} else {
+  $container = (docker ps --format '{{.Names}}' | Where-Object { $_ -eq 'em-mysql' } | Select-Object -First 1)
+}
+if (-not $container) { Fail "未找到运行中的 MySQL 容器（可用 -Container 指定，如 -Container em-mysql）" }
+$running = docker ps --format '{{.Names}}'
+if ($running -notcontains $container) { Fail "容器 $container 未在运行" }
 Write-Step "目标库 $dbName（用户 $dbUser）/ 容器 $container"
 
 # ---------- 3. 容器内导出 ----------
