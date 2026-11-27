@@ -278,10 +278,20 @@ async function run() {
   const wallSeconds = (performance.now() - wallStart) / 1000;
 
   const after = await prisma.examAttempt.count({ where: { taskId: manifest.taskId, status: 'SUBMITTED' } });
-  // 已交卷但客观分仍为 NULL = 交卷后的自动判分失败（该异常在业务代码里被吞掉）
-  const ungradedSubmitted = await prisma.examAttempt.count({
-    where: { taskId: manifest.taskId, status: 'SUBMITTED', objectiveScore: null },
-  });
+  // 已交卷但客观分仍为 NULL = 交卷后的自动判分没成功。
+  // M6-15：判分已改为后台异步（ExamGradingWorker，1s 轮询），统计前最多等 90s 让队列清空；
+  // 超时仍为 NULL 才算失败（`gradingSettledMs` 记录实际收敛耗时）。
+  const countUngraded = () =>
+    prisma.examAttempt.count({
+      where: { taskId: manifest.taskId, status: 'SUBMITTED', objectiveScore: null },
+    });
+  const settleStart = performance.now();
+  let ungradedSubmitted = await countUngraded();
+  while (ungradedSubmitted > 0 && performance.now() - settleStart < 90_000) {
+    await new Promise((r) => setTimeout(r, 1000));
+    ungradedSubmitted = await countUngraded();
+  }
+  const gradingSettledMs = Number((performance.now() - settleStart).toFixed(0));
   const outcome = {
     tier,
     itemsLimit,
@@ -293,6 +303,8 @@ async function run() {
     submittedAfter: after,
     submittedDelta: after - before,
     ungradedSubmitted,
+    gradingSettledMs,
+    gradingThroughputPerSecond: Number((submitSamples.filter((s) => s.status >= 200 && s.status < 300).length / Math.max(wallSeconds, 0.001)).toFixed(2)),
     session: summarize('GET /exam-attempts/:id', sessionSamples),
     submit: summarize('POST /exam-attempts/:id/submit', submitSamples),
     throughputPerSecond: Number((submitSamples.filter((s) => s.status >= 200 && s.status < 300).length / wallSeconds).toFixed(2)),
@@ -313,7 +325,7 @@ async function run() {
   console.log(`[run] wall=${outcome.wallSeconds}s throughput=${outcome.throughputPerSecond}/s dbCpu=${outcome.dbCpuPercent}%`);
   console.log(line(outcome.session));
   console.log(line(outcome.submit));
-  console.log(`[run] submitted ${before} -> ${after} (delta ${outcome.submittedDelta}) ungraded=${ungradedSubmitted}`);
+  console.log(`[run] submitted ${before} -> ${after} (delta ${outcome.submittedDelta}) ungraded=${ungradedSubmitted} gradingSettledMs=${gradingSettledMs}`);
   if (failures.length) console.log('[run] failures:', JSON.stringify(outcome.failureKinds), JSON.stringify(failures.slice(0, 3)));
   console.log(`[run] result file: ${file}`);
 }

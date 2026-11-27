@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ERRORS } from '@em/shared';
 import type {
@@ -36,6 +36,7 @@ import {
 } from './exam-attempt.repository';
 import { ExamTaskRepository } from './exam-task.repository';
 import { ExamGradingService } from './exam-grading.service';
+import { ExamGradingWorker } from './exam-grading.worker';
 
 const DEFAULT_PAGE_SIZE = 20;
 /** 心跳间隔超过 90s 视为断线一次（M3-07 防作弊取用） */
@@ -153,10 +154,13 @@ function normalizeAnswer(
  */
 @Injectable()
 export class ExamAttemptService {
+  private readonly logger = new Logger(ExamAttemptService.name);
+
   constructor(
     private readonly repo: ExamAttemptRepository,
     private readonly taskRepo: ExamTaskRepository,
     private readonly grading: ExamGradingService,
+    private readonly gradingWorker: ExamGradingWorker,
   ) {}
 
   // ===================== 答题端 =====================
@@ -330,8 +334,17 @@ export class ExamAttemptService {
       await this.repo.markSubmitted(attempt.id, now);
     }
 
-    // 交卷即自动判客观题（M3-06）；主观题留待阅卷，判分异常不回滚已交卷状态
-    await this.grading.gradeOnSubmit(attempt.id).catch(() => undefined);
+    // 交卷即自动判客观题（M3-06）；主观题留待阅卷。
+    // M6-14（修压测 P0）：判分改为后台异步 —— 交卷只落库并入队，P95 不再被判分耗时拉高；
+    // 队列 + 30s 兜底扫描保证不丢，管理员端查看成绩/批量发布时另有 ensureAutoGraded 补齐。
+    let gradingFailed = false;
+    try {
+      this.gradingWorker.enqueue(attempt.id);
+    } catch (error) {
+      gradingFailed = true;
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(`交卷判分入队失败 attemptId=${attempt.id}：${reason}`);
+    }
 
     const current = (await this.repo.findOwned(attempt.id, attempt.employeeId)) ?? attempt;
     const questionCount = (await this.repo.questions(current.paperId)).length;
@@ -342,6 +355,7 @@ export class ExamAttemptService {
       answeredCount: current.answeredCount,
       questionCount,
       scoreVisible: false,
+      gradingFailed,
     };
   }
 

@@ -1488,6 +1488,11 @@ export interface ExamAttemptSubmitResult {
   questionCount: number;
   /** 始终 false：M3-05 边界不展示成绩，等 M3-06 */
   scoreVisible: boolean;
+  /**
+   * M6-14：交卷后自动判分是否失败。true = 已交卷但客观分未生成，
+   * 管理员端查看成绩时会自动补齐；前端可提示「成绩稍后生成」。
+   */
+  gradingFailed?: boolean;
 }
 
 /** 管理端作答进度：指标卡 */

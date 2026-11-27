@@ -39,6 +39,12 @@ export const answerQuestionSelect = {
 
 export type PaperQuestionRow = Prisma.ExamPaperQuestionGetPayload<{ select: typeof answerQuestionSelect }>;
 
+/**
+ * M6-14（修压测 P0）：交互式事务在连接池饱和时的等待/超时。
+ * Prisma maxWait 默认仅 2s，交卷集中时直接抛「Transaction API error」，原先被 .catch 静默吞掉。
+ */
+const TX_OPTIONS = { maxWait: 15_000, timeout: 30_000 } as const;
+
 /** 开考时落库的顺序快照入参（M3-07） */
 export interface AttemptOrderInput {
   paperQuestionId: string;
@@ -228,7 +234,7 @@ export class ExamAttemptRepository {
         data: { attemptCount: { increment: 1 } },
       });
       return created;
-    });
+    }, TX_OPTIONS);
   }
 
   /** 惰性超时：把该任务下已过 deadline 仍在作答的记录置 EXPIRED，submittedAt = deadlineAt */
@@ -333,7 +339,7 @@ export class ExamAttemptRepository {
         data: { answeredCount, lastSavedAt: savedCount > 0 ? now : undefined },
       });
       return { savedCount, answeredCount };
-    });
+    }, TX_OPTIONS);
   }
 
   /**
@@ -393,7 +399,7 @@ export class ExamAttemptRepository {
         },
       });
       return true;
-    });
+    }, TX_OPTIONS);
   }
 
   /** 心跳：刷新活跃时间；断线（距上次活跃 > 90s）累加 interruptedCount */

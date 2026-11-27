@@ -5,6 +5,7 @@ import { ExamAttemptRepository } from './exam-attempt.repository';
 import { ExamAttemptService } from './exam-attempt.service';
 import { ExamGradingRepository } from './exam-grading.repository';
 import { ExamGradingService } from './exam-grading.service';
+import { ExamGradingWorker } from './exam-grading.worker';
 import { ExamKnowledgePointRepository } from './exam-knowledge-point.repository';
 import { ExamKnowledgePointService } from './exam-knowledge-point.service';
 import { ExamMediaService } from './exam-media.service';
@@ -36,6 +37,7 @@ import { ExamTaskService } from './exam-task.service';
     ExamAttemptService,
     ExamGradingRepository,
     ExamGradingService,
+    ExamGradingWorker,
   ],
   exports: [
     ExamMediaService,
@@ -50,6 +52,7 @@ import { ExamTaskService } from './exam-task.service';
     ExamAttemptRepository,
     ExamGradingService,
     ExamGradingRepository,
+    ExamGradingWorker,
   ],
 })
 export class ExamModule {}

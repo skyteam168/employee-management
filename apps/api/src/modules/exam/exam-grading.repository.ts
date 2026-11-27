@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
+/** M6-14（修压测 P0）：交互式事务等待/超时（Prisma 默认 maxWait 仅 2s，集中交卷时直接超时） */
+const TX_OPTIONS = { maxWait: 15_000, timeout: 30_000 } as const;
+
 /**
  * 阅卷题目投影（M3-06）：含标准答案、解析与评分表。
  * **只允许阅卷接口使用**，作答端一律走 `answerQuestionSelect`（不含答案），避免泄题。
@@ -251,7 +254,7 @@ export class ExamGradingRepository {
           gradedBy: aggregate.graded ? graderId : null,
         },
       });
-    });
+    }, TX_OPTIONS);
   }
 
   /** 写回人工评分明细（无答案行时补一行，answerJson 记 `{}` 表示学员未作答）；汇总另行写回 */
