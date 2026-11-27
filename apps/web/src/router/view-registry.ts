@@ -38,6 +38,15 @@ export function isViewBuilt(routePath: string): boolean {
   return !!VIEW_REGISTRY[routePath];
 }
 
+/**
+ * 该路径是否是系统里已建好的页面（不看当前账号有无权限）。
+ * 用于区分「地址不存在」（404）与「有这个页面但菜单没下发给当前账号」（403）。
+ */
+export function isKnownRoutePath(path: string): boolean {
+  const normalized = path.replace(/\/+$/, '') || '/';
+  return Object.prototype.hasOwnProperty.call(VIEW_REGISTRY, normalized);
+}
+
 export function resolveView(routePath: string): () => Promise<Component> {
   return VIEW_REGISTRY[routePath] ?? (() => import('@/views/common/PendingView.vue'));
 }

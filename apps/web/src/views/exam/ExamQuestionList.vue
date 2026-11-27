@@ -366,6 +366,7 @@ function typeTag(type: ExamQuestionType): 'primary' | 'success' | 'info' | 'warn
     FILL_BLANK: 'warning',
     SHORT_ANSWER: 'danger',
     PRACTICAL: 'primary',
+    ANALYSIS: 'success',
   };
   return map[type];
 }

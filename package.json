@@ -1,7 +1,7 @@
 {
   "name": "employee-manager",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Flyknit 工厂部门人员管理系统（员工档案 / 技能 / 谈话 / 考核 / 考试 / 班组长评选）",
   "packageManager": "pnpm@10.6.5",
   "scripts": {

@@ -13,6 +13,8 @@ const examGradingMessages = {
         taskEmpty: '暂无考试任务',
         refresh: '刷新',
         empty: '该任务还没有已交卷的作答',
+        noTaskGuide: '当前没有待判分的考试任务',
+        noTaskGuideHint: '系统已自动优先选中有待判分的任务；目前没有候选时，请在上方选择考试任务查看历史作答。',
       },
       metric: {
         submitted: '已交卷',
@@ -114,6 +116,8 @@ const examGradingMessages = {
         taskEmpty: 'Chưa có kỳ thi',
         refresh: 'Làm mới',
         empty: 'Kỳ thi này chưa có bài đã nộp',
+        noTaskGuide: 'Hiện không có kỳ thi nào cần chấm',
+        noTaskGuideHint: 'Hệ thống tự chọn kỳ thi đang có bài chờ chấm; nếu chưa có, vui lòng chọn kỳ thi ở trên để xem bài đã nộp.',
       },
       metric: {
         submitted: 'Đã nộp',
@@ -212,6 +216,8 @@ const examGradingMessages = {
         taskEmpty: 'No exam tasks',
         refresh: 'Refresh',
         empty: 'No submitted attempts for this task yet',
+        noTaskGuide: 'No exam task is waiting for grading',
+        noTaskGuideHint: 'The system now picks a task with pending papers automatically; if none is available, select an exam task above to review past submissions.',
       },
       metric: {
         submitted: 'Submitted',

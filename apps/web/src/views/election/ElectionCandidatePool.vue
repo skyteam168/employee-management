@@ -34,16 +34,24 @@
         >
           {{ exporting ? t('elections.page.exporting') : t('elections.page.export') }}
         </el-button>
-        <el-button
+        <el-tooltip
           v-if="canScreen"
-          type="success"
-          :icon="Finished"
-          :loading="screening"
-          :disabled="!batchId"
-          @click="handleScreen"
+          :disabled="!batchId || screenable"
+          :content="t('elections.page.screenDisabledTip')"
+          placement="bottom"
         >
-          {{ screening ? t('elections.page.screening') : t('elections.page.screen') }}
-        </el-button>
+          <span class="screen-btn">
+            <el-button
+              type="success"
+              :icon="Finished"
+              :loading="screening"
+              :disabled="!batchId || !screenable"
+              @click="handleScreen"
+            >
+              {{ screening ? t('elections.page.screening') : t('elections.page.screen') }}
+            </el-button>
+          </span>
+        </el-tooltip>
         <el-button :icon="Refresh" :loading="loading" @click="reloadAll">
           {{ t('elections.page.refresh') }}
         </el-button>
@@ -441,6 +449,12 @@ const canManage = computed(() => authStore.hasPermission('election:plan:manage')
 const canScreen = computed(() => authStore.hasPermission('election:candidate:manage'));
 const canExport = computed(() => authStore.hasPermission('election:candidate:export'));
 
+/**
+ * 筛查只在「草稿」批次可执行：非草稿直接禁用按钮，并用 tooltip 说明原因，
+ * 避免用户点了才收到后端 400（ELECT_STATUS_INVALID）。
+ */
+const screenable = computed(() => detail.value?.status === 'DRAFT');
+
 const batches = ref<ElectionListItem[]>([]);
 const batchId = ref('');
 const detail = ref<ElectionDetail | null>(null);
@@ -650,7 +664,7 @@ function handleSizeChange(size: number): void {
 }
 
 async function handleScreen(): Promise<void> {
-  if (!batchId.value) return;
+  if (!batchId.value || !screenable.value) return;
   screening.value = true;
   try {
     const result = await electionApi.screen(batchId.value);
@@ -812,6 +826,12 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.screen-btn {
+  display: inline-flex;
+}
+.screen-btn :deep(.el-button) {
+  margin-left: 0;
 }
 .filter-card {
   margin-bottom: 12px;

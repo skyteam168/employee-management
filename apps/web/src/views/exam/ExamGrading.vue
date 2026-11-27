@@ -43,7 +43,7 @@
       </el-form>
     </el-card>
 
-    <el-row :gutter="12" class="metric-row">
+    <el-row v-if="taskId" :gutter="12" class="metric-row">
       <el-col v-for="card in metricCards" :key="card.key" :xs="12" :sm="8" :md="3">
         <el-card shadow="never" class="metric-card">
           <div class="metric-card__label">{{ card.label }}</div>
@@ -54,7 +54,7 @@
     </el-row>
 
     <el-card shadow="never" class="list-card">
-      <el-form :inline="true" class="filter-form" @submit.prevent>
+      <el-form v-if="taskId" :inline="true" class="filter-form" @submit.prevent>
         <el-form-item :label="t('examGrading.filter.keyword')">
           <el-input
             v-model="query.keyword"
@@ -85,6 +85,16 @@
           </el-button>
         </el-form-item>
       </el-form>
+
+      <el-alert
+        v-if="!taskId"
+        class="grading-guide"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="t('examGrading.page.noTaskGuide')"
+        :description="t('examGrading.page.noTaskGuideHint')"
+      />
 
       <el-table
         v-loading="loading"
@@ -212,6 +222,8 @@ const rows = ref<ExamGradingListItem[]>([]);
 const total = ref(0);
 const summary = ref<ExamGradingSummary | null>(null);
 const selection = ref<ExamGradingListItem[]>([]);
+/** 没有找到待判分任务时置 true，页面显示引导空态 */
+const noPendingTask = ref(false);
 
 const drawerVisible = ref(false);
 const activeAttemptId = ref<string>('');
@@ -299,6 +311,7 @@ async function searchTasks(keyword = ''): Promise<void> {
 
 async function loadList(): Promise<void> {
   if (!taskId.value) return;
+  noPendingTask.value = false;
   loading.value = true;
   try {
     const result = await examGradingApi.list({
@@ -416,14 +429,40 @@ async function publishAll(): Promise<void> {
   await loadList();
 }
 
+/**
+ * 默认任务：优先选「有待判分」的任务，其次选「已判分待发布」的，
+ * 避免落到草稿任务导致整页全 0；都没有则返回空串，由页面显示引导空态。
+ */
+async function pickDefaultTask(): Promise<string> {
+  const candidates = taskOptions.value.slice(0, 12);
+  if (candidates.length === 0) return '';
+  const results = await Promise.allSettled(candidates.map((item) => examGradingApi.summary(item.id)));
+  const countOf = (index: number, key: 'pendingCount' | 'gradedCount'): number => {
+    const res = results[index];
+    return res.status === 'fulfilled' ? (res.value[key] ?? 0) : 0;
+  };
+  const pending = candidates.findIndex((_, index) => countOf(index, 'pendingCount') > 0);
+  if (pending >= 0) return candidates[pending].id;
+  const graded = candidates.findIndex((_, index) => countOf(index, 'gradedCount') > 0);
+  if (graded >= 0) return candidates[graded].id;
+  return '';
+}
+
 onMounted(async () => {
   await searchTasks();
   const fromRoute = typeof route.query.taskId === 'string' ? route.query.taskId : '';
-  const initial = fromRoute || taskOptions.value[0]?.id || '';
-  if (initial) {
-    taskId.value = initial;
+  if (fromRoute) {
+    taskId.value = fromRoute;
     await loadList();
+    return;
   }
+  const picked = await pickDefaultTask();
+  if (picked) {
+    taskId.value = picked;
+    await loadList();
+    return;
+  }
+  noPendingTask.value = true;
 });
 </script>
 
@@ -433,6 +472,9 @@ onMounted(async () => {
 }
 .metric-row {
   margin-bottom: 12px;
+}
+.grading-guide {
+  margin: 4px 0 8px;
 }
 .metric-card__label {
   font-size: 12px;

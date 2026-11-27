@@ -6,7 +6,7 @@ import type { PermissionDef } from '@em/shared';
 import { createRouter, createWebHashHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router';
 import i18n from '@/locales';
 import { useAuthStore } from '@/stores/auth';
-import { resolveView } from './view-registry';
+import { isKnownRoutePath, resolveView } from './view-registry';
 
 export const ROOT_ROUTE_NAME = 'Root';
 
@@ -144,6 +144,10 @@ router.beforeEach(async (to) => {
     const matched = router.resolve(to.fullPath).name;
     if (matched && matched !== 'NotFound') {
       return { path: to.path, query: to.query, hash: to.hash, replace: true };
+    }
+    // 路径在系统页面登记表里、但菜单没下发给当前账号：是「无权限」，不是「地址不存在」
+    if (isKnownRoutePath(to.path)) {
+      return { name: 'Forbidden', query: { from: to.path } };
     }
     return true;
   }
