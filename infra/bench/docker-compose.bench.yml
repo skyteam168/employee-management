@@ -1,0 +1,38 @@
+# M6-01 load-test database instance (isolated)
+#
+# Why a separate instance instead of creating em_bench inside em-mysql:
+#   the app account em_app only holds privileges on employee_manager / employee_manager_shadow
+#   (no CREATE DATABASE), and container root is created with MYSQL_RANDOM_ROOT_PASSWORD whose
+#   value was never retained. So we start a sibling instance from the very same image with the
+#   same server flags: host port 3310, own data volume, database em_bench.
+#
+# No secret literal here: start-bench.ps1 generates a random root secret into
+# infra/bench/.bench-credential (git-ignored) and compose reads it through env_file.
+services:
+  bench-mysql:
+    image: mysql:8.0
+    container_name: em-bench-mysql
+    restart: unless-stopped
+    ports:
+      - "3310:3306"
+    env_file:
+      - .bench-credential
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+07:00
+      - --lower_case_table_names=0
+      # production is planned for 500 concurrent connections; align the bench instance
+      - --max-connections=500
+    volumes:
+      - em_bench_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  em_bench_mysql_data:

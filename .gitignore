@@ -21,3 +21,9 @@ coverage/
 _work/
 # 备份产物（含业务数据，不入库）
 infra/backups/
+
+# M6-01 压测（口令、运行清单与原始测量数据不入库）
+infra/bench/.bench-credential
+infra/bench/.bench-run.json
+infra/bench/.bench-attempts.json
+infra/bench/results/
