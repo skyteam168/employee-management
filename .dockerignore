@@ -1,0 +1,30 @@
+# 构建上下文排除项：node_modules / dist 一律用容器内 pnpm install + build 生成，
+# 避免宿主（Windows）的符号链接与产物被 COPY 进镜像造成链接失效。
+**/node_modules
+**/dist
+**/.turbo
+.git
+.github
+.vscode
+.idea
+
+# 日志与临时产物
+*.log
+_work
+.tmp
+.tmp-*
+
+# 含口令 / 私钥 / 备份数据，绝不进镜像
+infra/.env
+infra/.env.prod
+infra/certs
+infra/backups
+infra/bench/results
+infra/bench/.bench-credential
+infra/bench/.bench-run.json
+infra/bench/.bench-attempts.json
+apps/api/.env
+apps/web/.env.local
+
+# 文档截图等大文件不参与构建
+docs/screenshots

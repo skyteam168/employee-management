@@ -1,0 +1,72 @@
+# ============================================================================
+# Flyknit 员工管理系统 —— 生产编排（局域网 Linux）
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.prod up -d --build
+# 说明：
+#   1) 只起 api + web 两个容器；MySQL 复用现有实例（不在此编排，见 .env.prod 的 DATABASE_URL）
+#   2) api 不映射宿主端口，只在内网被 nginx 访问
+#   3) web 暴露 80（跳转）/ 443（HTTPS 自签）
+#   4) 上传目录与证书目录都是宿主挂载，删容器不丢数据
+# ============================================================================
+name: employee-manager
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: em-api:${EM_VERSION:-latest}
+    container_name: em-api
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: "3200"
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_LOCAL_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    # 仅本机验证时用：容器内可用 host.docker.internal 访问宿主上的 MySQL；
+    # 生产环境 DATABASE_URL 填 MySQL 内网 IP，这条映射不影响正常使用
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - em_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/nginx/Dockerfile
+    image: em-web:${EM_VERSION:-latest}
+    container_name: em-web
+    restart: unless-stopped
+    ports:
+      # 宿主端口可用 EM_HTTP_PORT / EM_HTTPS_PORT 覆盖（本机 80 被占用时验证用 8080/8443）
+      - "${EM_HTTP_PORT:-80}:80"
+      - "${EM_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - em_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  uploads:
+    name: em_uploads
+
+networks:
+  em_net:
+    name: em_net
+    driver: bridge

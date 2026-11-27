@@ -1,0 +1,11 @@
+# 生产配置与证书：含口令与私钥，绝不入库
+.env.prod
+certs/
+.deploy-state
+
+# 备份产物与压测原始数据
+backups/
+bench/.bench-credential
+bench/.bench-run.json
+bench/.bench-attempts.json
+bench/results/
