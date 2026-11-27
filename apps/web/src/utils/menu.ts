@@ -4,6 +4,7 @@ import type { Component } from 'vue';
 import {
   Calendar,
   Coin,
+  Connection,
   Cpu,
   Document,
   Grid,
@@ -70,6 +71,7 @@ const ICONS: Record<string, Component> = {
   security: Lock,
   machine: Cpu,
   home: HomeFilled,
+  workflow: Connection,
 };
 
 /** 后端 icon 名 -> Element Plus 图标组件（未登记用通用图标） */

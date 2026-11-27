@@ -25,6 +25,7 @@ import analyticsMessages from './analytics';
 import electionMessages from './election';
 import dictMessages from './dict';
 import agentMessages from './agent';
+import webhookMessages from './webhook';
 
 export const LOCALE_STORAGE_KEY = 'em.locale';
 
@@ -70,6 +71,7 @@ export const i18n = createI18n({
       ...electionMessages['zh-CN'],
       ...dictMessages['zh-CN'],
       ...agentMessages['zh-CN'],
+      ...webhookMessages['zh-CN'],
     },
     'vi-VN': {
       ...viVN,
@@ -91,6 +93,7 @@ export const i18n = createI18n({
       ...electionMessages['vi-VN'],
       ...dictMessages['vi-VN'],
       ...agentMessages['vi-VN'],
+      ...webhookMessages['vi-VN'],
     },
     'en-US': {
       ...enUS,
@@ -112,6 +115,7 @@ export const i18n = createI18n({
       ...electionMessages['en-US'],
       ...dictMessages['en-US'],
       ...agentMessages['en-US'],
+      ...webhookMessages['en-US'],
     },
   },
 });
