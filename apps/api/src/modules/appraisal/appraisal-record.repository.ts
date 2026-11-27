@@ -5,6 +5,7 @@ import type { AppraisalRecordStatus } from '@prisma/client';
 import { BizException } from '../../common/exceptions/biz.exception';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { ResolvedScope } from '../../core/context/auth-context';
+import { OutboxEnqueuer } from '../../core/outbox/outbox-enqueuer.service';
 
 /** 员工最小投影：列表只要工号姓名部门，不带敏感字段 */
 const employeeSelect = {
@@ -115,7 +116,10 @@ const isUniqueViolation = (error: unknown): boolean =>
  */
 @Injectable()
 export class AppraisalRecordRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxEnqueuer,
+  ) {}
 
   /** 数据范围 → where 片段：被考核员工部门在范围内，或记录就是本人的 */
   private scopeWhere(scope: ResolvedScope): Prisma.AppraisalRecordWhereInput {
@@ -411,7 +415,33 @@ export class AppraisalRecordRepository {
       });
       if (result.count === 0) return null;
       await tx.appraisalEvent.create({ data: { recordId: id, ...event } });
-      return tx.appraisalRecord.findUnique({ where: { id }, include: recordDetailInclude });
+      const detail = await tx.appraisalRecord.findUnique({ where: { id }, include: recordDetailInclude });
+      // 复核通过（仅 APPROVE）才算「考核生效」，同事务写 appraisal.effective（M5-06）
+      if (detail && event.type === 'APPROVE') {
+        const approvedAt = detail.reviewedAt ?? new Date();
+        await this.outbox.enqueue(tx, {
+          eventType: 'appraisal.effective',
+          aggregateId: detail.id,
+          occurredAt: approvedAt,
+          payload: {
+            recordId: detail.id,
+            code: detail.code,
+            employeeId: detail.employeeId,
+            employeeNo: detail.employee.employeeNo,
+            employeeName: detail.employee.displayName,
+            deptId: detail.deptId ?? detail.employee.deptId,
+            deptName: detail.employee.dept.nameZh,
+            templateId: detail.templateId,
+            templateName: detail.templateNameZh,
+            periodStart: detail.periodStart.toISOString().slice(0, 10),
+            periodEnd: detail.periodEnd.toISOString().slice(0, 10),
+            totalScore: Number(detail.totalScore),
+            gradeName: detail.gradeNameZh,
+            approvedAt: approvedAt.toISOString(),
+          },
+        });
+      }
+      return detail;
     });
   }
 

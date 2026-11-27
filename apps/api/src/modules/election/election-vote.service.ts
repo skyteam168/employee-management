@@ -468,25 +468,45 @@ export class ElectionVoteService {
       termNoMap.set(key, (termNoMap.get(key) ?? 0) + 1);
     }
 
-    await this.repo.replaceTerms(
+    const termRows = elected.map((row) => ({
+      electionId: id,
+      employeeId: row.employeeId,
+      teamId: row.teamId,
+      termNo: (termNoMap.get(`${row.employeeId}:${row.teamId ?? ''}`) ?? 0) + 1,
+      startDate,
+      endDate,
+      createdBy: auth.userId,
+    }));
+
+    // 公告载荷只含 ID 与摘要（rule.md §10.4）：名单上限 50 条，超出用 electedTotal 表达总数
+    await this.repo.publishWithTerms(
       id,
-      elected.map((row) => ({
+      {
+        status: 'PUBLISHED',
+        publishStartAt: now,
+        publishEndAt,
+        publishedAt: now,
+        publishedBy: auth.userId,
+      },
+      termRows,
+      {
         electionId: id,
-        employeeId: row.employeeId,
-        teamId: row.teamId,
-        termNo: (termNoMap.get(`${row.employeeId}:${row.teamId ?? ''}`) ?? 0) + 1,
-        startDate,
-        endDate,
-        createdBy: auth.userId,
-      })),
+        code: election.code,
+        name: election.nameZh,
+        publishedAt: now.toISOString(),
+        termCount: termRows.length,
+        electedTotal: termRows.length,
+        elected: elected.slice(0, 50).map((row) => ({
+          employeeId: row.employeeId,
+          employeeNo: row.employee.employeeNo,
+          employeeName: row.employee.displayName,
+          deptId: row.employee.deptId,
+          teamId: row.teamId,
+          termNo: (termNoMap.get(`${row.employeeId}:${row.teamId ?? ''}`) ?? 0) + 1,
+        })),
+      },
+      now,
     );
-    await this.repo.updateElection(id, {
-      status: 'PUBLISHED',
-      publishStartAt: now,
-      publishEndAt,
-      publishedAt: now,
-      publishedBy: auth.userId,
-    });
     return this.result(id, auth);
   }
 

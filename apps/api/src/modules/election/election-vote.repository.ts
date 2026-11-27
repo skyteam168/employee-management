@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { OutboxEnqueuer } from '../../core/outbox/outbox-enqueuer.service';
 
 /**
  * M4-05 数据访问：投票、评分快照、任期、公示异议。
@@ -78,7 +79,10 @@ export interface TermHistoryRow {
 
 @Injectable()
 export class ElectionVoteRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxEnqueuer,
+  ) {}
 
   async findElection(id: string) {
     return this.prisma.election.findFirst({ where: { id, deletedAt: null } });
@@ -299,6 +303,30 @@ export class ElectionVoteRepository {
     await this.prisma.$transaction(async (tx) => {
       await tx.electionTerm.deleteMany({ where: { electionId } });
       if (rows.length > 0) await tx.electionTerm.createMany({ data: rows });
+    });
+  }
+
+  /**
+   * 发布公示（M5-06）：同一事务内覆盖任期 + 置 PUBLISHED + 写 `election.result.published`。
+   * 任期与状态同进退，避免「已公示但无任期」的中间态；回滚则事件不落库。
+   */
+  async publishWithTerms(
+    electionId: string,
+    data: Prisma.ElectionUncheckedUpdateInput,
+    rows: TermInsertRow[],
+    payload: Record<string, unknown>,
+    publishedAt: Date,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.electionTerm.deleteMany({ where: { electionId } });
+      if (rows.length > 0) await tx.electionTerm.createMany({ data: rows });
+      await tx.election.update({ where: { id: electionId }, data });
+      await this.outbox.enqueue(tx, {
+        eventType: 'election.result.published',
+        aggregateId: electionId,
+        occurredAt: publishedAt,
+        payload,
+      });
     });
   }
 

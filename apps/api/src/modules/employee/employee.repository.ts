@@ -3,6 +3,7 @@ import { Dept, Employee, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { normalizeVietnamese } from '../../common/utils/text.util';
 import type { ResolvedScope } from '../../core/context/auth-context';
+import { OutboxEnqueuer } from '../../core/outbox/outbox-enqueuer.service';
 
 export interface EmployeeListFilter {
   keyword?: string;
@@ -16,7 +17,10 @@ export interface EmployeeListFilter {
 
 @Injectable()
 export class EmployeeRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxEnqueuer,
+  ) {}
 
   /**
    * 列表查询：数据范围在这里强制拼装，调用方无法绕过（rule.md §4.3）。
@@ -104,7 +108,12 @@ export class EmployeeRepository {
   }
 
   update(id: string, data: Prisma.EmployeeUncheckedUpdateInput): Promise<Employee> {
-    return this.prisma.employee.update({ where: { id }, data });
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.statusOf(tx, id);
+      const updated = await tx.employee.update({ where: { id }, data });
+      await this.enqueueResigned(tx, id, before, data.employmentStatus);
+      return updated;
+    });
   }
 
   /** 乐观锁更新：仅当 version 匹配才写入，返回影响行数 */
@@ -113,11 +122,64 @@ export class EmployeeRepository {
     version: number,
     data: Prisma.EmployeeUncheckedUpdateInput,
   ): Promise<number> {
-    const result = await this.prisma.employee.updateMany({
-      where: { id, version, deletedAt: null },
-      data: { ...data, version: version + 1 },
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.statusOf(tx, id);
+      const result = await tx.employee.updateMany({
+        where: { id, version, deletedAt: null },
+        data: { ...data, version: version + 1 },
+      });
+      if (result.count === 1) await this.enqueueResigned(tx, id, before, data.employmentStatus);
+      return result.count;
     });
-    return result.count;
+  }
+
+  /** 更新前的在职状态（用于判定「非 RESIGNED → RESIGNED」跃迁） */
+  private async statusOf(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<Employee['employmentStatus'] | null> {
+    const row = await tx.employee.findUnique({ where: { id }, select: { employmentStatus: true } });
+    return row?.employmentStatus ?? null;
+  }
+
+  /**
+   * 离职事件（M5-06）：仅当本次写入把状态从非 RESIGNED 改成 RESIGNED 才写，
+   * 与员工更新同事务；重复保存已在职状态不重发（rule.md §10.4 只含 ID 与摘要）。
+   */
+  private async enqueueResigned(
+    tx: Prisma.TransactionClient,
+    id: string,
+    before: Employee['employmentStatus'] | null,
+    nextStatus: Prisma.EmployeeUncheckedUpdateInput['employmentStatus'],
+  ): Promise<void> {
+    if (nextStatus !== 'RESIGNED' || before === 'RESIGNED') return;
+    const employee = await tx.employee.findUnique({
+      where: { id },
+      select: {
+        employeeNo: true,
+        displayName: true,
+        deptId: true,
+        positionName: true,
+        employmentStatus: true,
+        leaveDate: true,
+        dept: { select: { nameZh: true } },
+      },
+    });
+    if (!employee) return;
+    await this.outbox.enqueue(tx, {
+      eventType: 'employee.resigned',
+      aggregateId: id,
+      payload: {
+        employeeId: id,
+        employeeNo: employee.employeeNo,
+        employeeName: employee.displayName,
+        deptId: employee.deptId,
+        deptName: employee.dept.nameZh,
+        positionName: employee.positionName,
+        employmentStatus: employee.employmentStatus,
+        leaveDate: employee.leaveDate ? employee.leaveDate.toISOString().slice(0, 10) : null,
+      },
+    });
   }
 
   softDelete(id: string): Promise<Employee> {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ExamAttemptEventKind } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { OutboxEnqueuer } from '../../core/outbox/outbox-enqueuer.service';
 
 /**
  * 答题端题目投影：只取作答需要的字段。
@@ -117,7 +118,10 @@ export interface AnswerWriteData {
  */
 @Injectable()
 export class ExamAttemptRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxEnqueuer,
+  ) {}
 
   /** 开考用任务（含试卷时长）：软删返回 null */
   findTask(taskId: string) {
@@ -324,13 +328,64 @@ export class ExamAttemptRepository {
     });
   }
 
-  /** 交卷：IN_PROGRESS → SUBMITTED（幂等：已交卷返回 false，由 service 读现状返回） */
+  /**
+   * 交卷：IN_PROGRESS → SUBMITTED（幂等：已交卷返回 false，由 service 读现状返回）。
+   * 同事务写 `exam.attempt.submitted` 事件（M5-06）：业务回滚则事件不落库，重复提交不重发。
+   */
   async markSubmitted(attemptId: string, now: Date): Promise<boolean> {
-    const updated = await this.prisma.examAttempt.updateMany({
-      where: { id: attemptId, status: 'IN_PROGRESS' },
-      data: { status: 'SUBMITTED', submittedAt: now, version: { increment: 1 } },
+    return this.prisma.$transaction(async (tx) => {
+      const attempt = await tx.examAttempt.findUnique({
+        where: { id: attemptId },
+        select: {
+          id: true,
+          taskId: true,
+          paperId: true,
+          employeeId: true,
+          answeredCount: true,
+          task: { select: { code: true, titleZh: true } },
+          employee: {
+            select: {
+              employeeNo: true,
+              displayName: true,
+              deptId: true,
+              dept: { select: { nameZh: true } },
+            },
+          },
+        },
+      });
+      if (!attempt) return false;
+
+      const updated = await tx.examAttempt.updateMany({
+        where: { id: attemptId, status: 'IN_PROGRESS' },
+        data: { status: 'SUBMITTED', submittedAt: now, version: { increment: 1 } },
+      });
+      if (updated.count !== 1) return false;
+
+      const questionCount = await tx.examPaperQuestion.count({
+        where: { paperId: attempt.paperId },
+      });
+      await this.outbox.enqueue(tx, {
+        eventType: 'exam.attempt.submitted',
+        aggregateId: attempt.id,
+        occurredAt: now,
+        payload: {
+          attemptId: attempt.id,
+          taskId: attempt.taskId,
+          taskCode: attempt.task.code,
+          taskName: attempt.task.titleZh,
+          employeeId: attempt.employeeId,
+          employeeNo: attempt.employee.employeeNo,
+          employeeName: attempt.employee.displayName,
+          deptId: attempt.employee.deptId,
+          deptName: attempt.employee.dept.nameZh,
+          paperId: attempt.paperId,
+          submittedAt: now.toISOString(),
+          questionCount,
+          answeredCount: attempt.answeredCount,
+        },
+      });
+      return true;
     });
-    return updated.count === 1;
   }
 
   /** 心跳：刷新活跃时间；断线（距上次活跃 > 90s）累加 interruptedCount */
