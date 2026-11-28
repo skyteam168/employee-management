@@ -3,10 +3,14 @@
  * ============================================================================
  * M6-30-1 首次部署初始化管理员（生产用，一次性）
  * ----------------------------------------------------------------------------
- * 只做三件事，不导入任何演示数据：
+ * 只做四件事，不导入任何演示数据：
  *   1) 写权限基线：按 @em/shared 的 PERMISSIONS 幂等 upsert 全部权限项；
- *   2) 建/修 SUPER_ADMIN 角色：授予全部权限 + 全厂数据范围（ALL）；
- *   3) 建一个管理员账号并绑 SUPER_ADMIN 角色，口令用 bcrypt 存哈希。
+ *   2) 同步角色预设：按 @em/shared 的 ROLE_PRESETS 补角色（缺则建，已有只改名称，不动授权）；
+ *   3) 建/修 SUPER_ADMIN 角色：授予全部权限 + 全厂数据范围（ALL）；
+ *   4) 建一个管理员账号并绑 SUPER_ADMIN 角色，口令用 bcrypt 存哈希。
+ *
+ * 只补角色、不碰账号（已上线库加新角色用，例如 M6-31 的车间登记员）：
+ *   docker compose ... run --rm --no-deps --entrypoint node api scripts/init-admin.mjs --roles-only
  *
  * 为什么不直接用 prisma/seed.ts：seed.ts 是**演示数据**播种器（五个演示账号、
  * 演示员工、agent 客户端、演示考试记录），上生产会把假数据写进正式库。
@@ -32,7 +36,7 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
-import { PERMISSIONS } from '@em/shared';
+import { PERMISSIONS, ROLE_PRESETS, hasPermission } from '@em/shared';
 
 const ROLE_CODE = 'SUPER_ADMIN';
 const BCRYPT_ROUNDS = 10;
@@ -117,6 +121,82 @@ async function syncPermissions() {
   }
   const total = await prisma.permission.count();
   log(`权限基线：${PERMISSIONS.length} 项已同步（库内共 ${total} 项）`);
+}
+
+/**
+ * 2b) 角色预设（M6-31）：把 @em/shared 的 ROLE_PRESETS 落到库里。
+ *
+ * 为什么需要：M6-30-6 给 seed-demo.ts 加了 SEED_DEMO=1 硬闸，角色预设原本只写在演示种子里，
+ * 本脚本又只建 SUPER_ADMIN —— 空库上线后系统里只有一个角色，车间开账号时选不到「车间经理」
+ * 「车间登记员」这些预设。所以预设上移到 shared，由这里统一补齐。
+ *
+ * 幂等策略：
+ *   · 角色不存在 → 建角色 + 按 patterns 展开授权 + 写数据范围；
+ *   · 角色已存在 → 只更新名称/描述，**不动授权和数据范围**（避免冲掉管理员在界面上调过的授权）；
+ *   · 确需按预设重置授权：加 --sync-role-permissions（或 SYNC_ROLE_PERMISSIONS=1）。
+ *
+ * 数据范围：预设里写了 deptCode 且库里有该部门编码时才绑具体部门；否者 scopeId 留空，
+ * 表示「按账号关联员工的所属部门动态解析」（apps/api/src/core/access/access.service.ts），
+ * 这样生产库里部门编码与演示库不同也能用，新增车间不必回来改角色。
+ */
+async function syncRolePresets(opts = {}) {
+  const force = !!opts.force;
+  const perms = await prisma.permission.findMany({ select: { id: true, code: true } });
+  const depts = await prisma.dept.findMany({ select: { id: true, code: true } });
+  const deptIdByCode = new Map(depts.map((d) => [d.code, d.id]));
+
+  let created = 0;
+  let renamed = 0;
+  let grantsWritten = 0;
+
+  for (const preset of ROLE_PRESETS) {
+    for (const pattern of preset.patterns) {
+      if (!perms.some((p) => hasPermission([pattern], p.code))) {
+        warn(`角色 ${preset.code} 的权限模式「${pattern}」没有匹配到任何权限码，请检查拼写`);
+      }
+    }
+
+    const meta = {
+      nameZh: preset.nameZh,
+      nameVi: preset.nameVi,
+      nameEn: preset.nameEn,
+      description: preset.description,
+      isSystem: true,
+    };
+    const existing = await prisma.role.findUnique({ where: { code: preset.code }, select: { id: true } });
+    const role = existing
+      ? await prisma.role.update({ where: { code: preset.code }, data: meta })
+      : await prisma.role.create({ data: { id: randomUUID(), code: preset.code, ...meta } });
+    if (existing) renamed++;
+    else created++;
+
+    if (existing && !force) continue;
+
+    const permissionIds = perms.filter((p) => hasPermission(preset.patterns, p.code)).map((p) => p.id);
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
+    if (permissionIds.length > 0) {
+      await prisma.rolePermission.createMany({
+        data: permissionIds.map((permissionId) => ({ roleId: role.id, permissionId })),
+        skipDuplicates: true,
+      });
+    }
+
+    await prisma.roleDataScope.deleteMany({ where: { roleId: role.id } });
+    for (const scope of preset.scopes) {
+      const scopeId = scope.deptCode ? deptIdByCode.get(scope.deptCode) ?? null : null;
+      await prisma.roleDataScope.create({
+        data: { id: randomUUID(), roleId: role.id, scopeType: scope.type, scopeId },
+      });
+    }
+
+    grantsWritten++;
+    log(`  角色 ${preset.code}：${permissionIds.length} 项权限，${preset.scopes.length} 条数据范围`);
+  }
+
+  log(
+    `角色预设：共 ${ROLE_PRESETS.length} 个（新建 ${created}，更新名称 ${renamed}，写入授权 ${grantsWritten}` +
+      `${force ? '，--sync-role-permissions 已按预设重置' : '，已存在角色的授权保持不变'}）`,
+  );
 }
 
 /** 2) SUPER_ADMIN 角色：全权限 + 全厂数据范围 */
@@ -213,18 +293,35 @@ async function ensureAdminUser(cfg, role) {
 }
 
 async function main() {
+  // M6-31：--roles-only 只补角色预设，不建管理员账号（已上线库补新角色用）；
+  // --sync-role-permissions 连授权与数据范围一起按预设重置（会冲掉界面上的手工调整）
+  const argv = process.argv.slice(2);
+  const rolesOnly = argv.includes('--roles-only');
+  const forceGrants = argv.includes('--sync-role-permissions') || process.env.SYNC_ROLE_PERMISSIONS === '1';
+
   log(`目标库：${maskDatabaseUrl(process.env.DATABASE_URL)}`);
 
-  const cfg = readConfig();
-  if (!cfg) {
-    process.exitCode = 1;
-    return;
+  let cfg = null;
+  if (!rolesOnly) {
+    cfg = readConfig();
+    if (!cfg) {
+      process.exitCode = 1;
+      return;
+    }
   }
 
   await prisma.$queryRaw`SELECT 1`;
   log('数据库连接正常');
 
   await syncPermissions();
+  await syncRolePresets({ force: forceGrants });
+
+  if (rolesOnly) {
+    log('----------------------------------------');
+    log('完成：只同步了权限基线与角色预设（--roles-only，未改动任何账号）');
+    return;
+  }
+
   const role = await syncSuperAdminRole();
   const action = await ensureAdminUser(cfg, role);
 

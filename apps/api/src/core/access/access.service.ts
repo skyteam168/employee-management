@@ -34,6 +34,9 @@ export class AccessService {
     const deptScopeIds = new Set<string>();
     let selfEmployeeId: string | null = null;
     let all = false;
+    // M6-31：DEPT 范围未绑具体部门时，按账号关联员工的所属部门解析，
+    // 让「车间登记员」这类角色一份预设服务全部车间（新增车间不用回来改角色）。
+    let deptScopeUnbound = false;
 
     for (const userRole of user.userRoles) {
       const role = userRole.role;
@@ -49,10 +52,17 @@ export class AccessService {
       for (const scope of role.dataScopes) {
         dataScopes.push({ scopeType: scope.scopeType, scopeId: scope.scopeId });
         if (scope.scopeType === 'ALL') all = true;
-        if (scope.scopeType === 'DEPT' && scope.scopeId) deptScopeIds.add(scope.scopeId);
+        if (scope.scopeType === 'DEPT') {
+          if (scope.scopeId) deptScopeIds.add(scope.scopeId);
+          else deptScopeUnbound = true;
+        }
         if (scope.scopeType === 'SELF') selfEmployeeId = scope.scopeId ?? user.employeeId ?? null;
       }
     }
+
+    // 未绑部门的 DEPT 范围：用账号所属员工的部门作范围根（子树展开交给 buildScope）；
+    // 账号没关联员工时解析不出部门 → 范围为空，看不到员工数据（需去用户管理里关联员工）。
+    if (deptScopeUnbound && user.employee?.deptId) deptScopeIds.add(user.employee.deptId);
 
     const scope = await this.buildScope(all, [...deptScopeIds], selfEmployeeId, user.employeeId);
     const principal: AuthPrincipal = {

@@ -12,7 +12,7 @@ export class AccessRepository {
     return this.prisma.user.findFirst({
       where: { id: userId, deletedAt: null },
       include: {
-        employee: { select: { id: true, displayName: true, nameZh: true, nameVi: true } },
+        employee: { select: { id: true, displayName: true, nameZh: true, nameVi: true, deptId: true } },
         userRoles: {
           include: {
             role: {

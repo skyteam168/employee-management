@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 演示数据种子（M6-30-6 改名，原 prisma/seed.ts）
  *
  * ⚠ 本文件是**演示数据**播种器：14 名演示员工、8 个演示账号、Agent 演示客户端、
@@ -8,10 +8,10 @@
  * 幂等：按唯一键 upsert，可重复执行。
  * 演示账号口令不入库：从环境变量 SEED_<KEY>_PASSWORD 或 prisma/seed-credentials.local.json 读取（见 seed-credentials.example.json）。
  */
-import { PrismaClient, DeptType, EmployeeType, EmploymentStatus, Gender, ScopeType } from '@prisma/client';
+import { PrismaClient, DeptType, EmployeeType, EmploymentStatus, Gender } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, randomUUID } from 'crypto';
-import { DICT_ENUM_SEEDS, PERMISSIONS, hasPermission } from '@em/shared';
+import { DICT_ENUM_SEEDS, PERMISSIONS, ROLE_PRESETS, hasPermission } from '@em/shared';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -108,55 +108,6 @@ const DEPT_SEEDS: DeptSeed[] = [
   { id: randomUUID(), code: 'ADM', nameZh: '行政部', nameVi: 'Bộ phận Hành chính', nameEn: 'Administration', type: DeptType.DEPARTMENT, parentCode: 'F01', sortOrder: 9 },
 ];
 
-type RoleSeed = {
-  code: string;
-  nameZh: string;
-  nameVi: string;
-  nameEn: string;
-  description: string;
-  patterns: string[];
-  scopes: { type: ScopeType; code?: string }[];
-};
-
-const ROLE_SEEDS: RoleSeed[] = [
-  {
-    code: 'SUPER_ADMIN', nameZh: '超级管理员', nameVi: 'Quản trị hệ thống', nameEn: 'Super Admin',
-    description: '拥有全部功能与全厂数据权限', patterns: ['*'], scopes: [{ type: ScopeType.ALL }],
-  },
-  {
-    code: 'HR_ADMIN', nameZh: '人事管理员', nameVi: 'Quản trị nhân sự', nameEn: 'HR Admin',
-    description: '员工档案、技能、谈话、考核、考试全量维护', patterns: ['employee:*', 'talk:*', 'appraisal:*', 'exam:*', 'analytics:*', 'election:*', 'system:dept:read', 'system:dict:read', 'system:dict:manage'],
-    scopes: [{ type: ScopeType.ALL }],
-  },
-  {
-    code: 'WORKSHOP_MANAGER', nameZh: '车间经理', nameVi: 'Quản đốc xưởng', nameEn: 'Workshop Manager',
-    description: '本车间范围内的人事、考核、考试查看与部分维护', patterns: ['employee:profile:read', 'employee:profile:update', 'employee:skill:*', 'employee:certificate:*', 'talk:*', 'appraisal:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:employee:read', 'analytics:exam:read', 'election:plan:read', 'election:vote:read', 'election:result:read', 'system:dept:read'],
-    scopes: [{ type: ScopeType.DEPT, code: 'WS01' }, { type: ScopeType.DEPT, code: 'WS02' }],
-  },
-  {
-    code: 'DEPT_SUPERVISOR', nameZh: '部门主管', nameVi: 'Trưởng bộ phận', nameEn: 'Dept. Supervisor',
-    description: '本部门员工查看、谈话与考核录入', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'talk:*', 'appraisal:record:*', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'analytics:employee:read', 'election:plan:read', 'election:plan:manage', 'election:vote:read', 'election:result:read', 'system:dept:read'],
-    scopes: [{ type: ScopeType.DEPT, code: 'DP0101' }],
-  },
-  {
-    code: 'TEAM_LEADER', nameZh: '班组长', nameVi: 'Tổ trưởng', nameEn: 'Team Leader',
-    description: '本班组员工查看、谈话记录、考核查看', patterns: ['employee:profile:read', 'talk:record:*', 'talk:followup:*', 'appraisal:record:read', 'appraisal:record:create', 'appraisal:record:update', 'exam:task:read', 'exam:attempt:read', 'exam:result:read', 'analytics:exam:read', 'analytics:employee:read', 'election:plan:read', 'election:vote:cast', 'election:vote:read', 'election:result:read'],
-    scopes: [{ type: ScopeType.DEPT, code: 'TM010101' }],
-  },
-  {
-    code: 'EXAMINER', nameZh: '考官', nameVi: 'Giám khảo', nameEn: 'Examiner',
-    description: '题库、试卷、考试下发与阅卷', patterns: ['exam:question:*', 'exam:knowledge-point:*', 'exam:paper:*', 'exam:task:*', 'exam:attempt:read', 'exam:attempt:grade', 'exam:grading', 'exam:result:read', 'exam:result:publish', 'exam:result:export', 'employee:profile:read'],
-    scopes: [{ type: ScopeType.DEPT, code: 'F01' }],
-  },
-  {
-    code: 'EMPLOYEE', nameZh: '员工本人', nameVi: 'Nhân viên', nameEn: 'Employee',
-    description: '仅查看本人档案、本人考核结果、参加考试与投票', patterns: ['employee:profile:read', 'employee:skill:read', 'employee:certificate:read', 'appraisal:record:read', 'appraisal:record:appeal', 'exam:task:read', 'election:vote:cast', 'election:vote:read'], scopes: [{ type: ScopeType.SELF }],
-  },
-  {
-    code: 'AUDITOR', nameZh: '审计只读', nameVi: 'Kiểm toán chỉ đọc', nameEn: 'Auditor',
-    description: '全厂只读 + 审计日志', patterns: ['employee:profile:read', 'system:audit:read', 'appraisal:record:read', 'analytics:*', 'exam:result:read', 'election:result:read'], scopes: [{ type: ScopeType.ALL }],
-  },
-];
 
 type EmployeeSeed = {
   employeeNo: string; nameZh: string; nameVi: string; gender: Gender; deptCode: string;
@@ -250,7 +201,7 @@ async function main() {
   console.log(`  depts: ${DEPT_SEEDS.length}`);
 
   console.log('--- 3/7 roles & grants ---');
-  for (const r of ROLE_SEEDS) {
+  for (const r of ROLE_PRESETS) {
     const role = await prisma.role.upsert({
       where: { code: r.code },
       update: { nameZh: r.nameZh, nameVi: r.nameVi, nameEn: r.nameEn, description: r.description, isSystem: true },
@@ -271,7 +222,7 @@ async function main() {
       id: randomUUID(),
       roleId: role.id,
       scopeType: s.type,
-      scopeId: s.code ? deptIdByCode.get(s.code) ?? null : null,
+      scopeId: s.deptCode ? deptIdByCode.get(s.deptCode) ?? null : null,
     }));
     await prisma.roleDataScope.createMany({ data: scopes });
     console.log(`  ${r.code}: ${granted.length} perms, ${scopes.length} scopes`);
