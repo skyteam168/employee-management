@@ -228,6 +228,19 @@ code="$(curl -k -s -o /dev/null -w '%{http_code}' "https://127.0.0.1:${HTTPS_POR
 log "检查 API 健康接口"
 curl -k -fsS "https://127.0.0.1:${HTTPS_PORT}/meta/health" >/dev/null || fail "API /meta/health 不通"
 
+# ---------- 5.5 首次部署初始化管理员（M6-30-1，一次性）----------
+# 只有带 RUN_SEED=1 才执行：建「权限基线 + 超级管理员角色 + 一个管理员账号」，不导入任何演示数据。
+# 账号与口令取 infra/.env.prod 的 INIT_ADMIN_USERNAME / INIT_ADMIN_PASSWORD / INIT_ADMIN_DISPLAY_NAME。
+# 幂等：账号已存在时不动口令（确需重置须显式 INIT_ADMIN_FORCE_RESET=1）。
+if [ "${RUN_SEED:-0}" = "1" ]; then
+  log "初始化管理员（一次性，RUN_SEED=1）"
+  $COMPOSE run --rm --no-deps --entrypoint node api scripts/init-admin.mjs \
+    || fail "初始化管理员失败（服务已就绪，修好 .env.prod 后可重跑：RUN_SEED=1 ./infra/deploy.sh）"
+  log "管理员初始化完成；后续发版不要再带 RUN_SEED=1"
+else
+  log "跳过管理员初始化（未带 RUN_SEED=1）；首次部署请按手册第 5 章执行"
+fi
+
 # ---------- 6. 清理旧镜像 ----------
 docker image prune -f --filter "label=com.docker.compose.project=employee-manager" >/dev/null 2>&1 || true
 
