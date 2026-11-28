@@ -25,7 +25,10 @@ services:
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_LOCAL_DIR: /data/uploads
     volumes:
-      - uploads:/data/uploads
+      # 上传文件（员工照片、谈话附件等）落宿主机固定目录，不用具名卷：
+      # 迁移服务器时随 MySQL 备份一起打包即可，删容器/重建不丢数据；
+      # 宿主机路径默认 infra/uploads，可用 EM_UPLOAD_DIR 覆盖。
+      - ${EM_UPLOAD_DIR:-./uploads}:/data/uploads
     # 仅本机验证时用：容器内可用 host.docker.internal 访问宿主上的 MySQL；
     # 生产环境 DATABASE_URL 填 MySQL 内网 IP，这条映射不影响正常使用
     extra_hosts:
@@ -61,10 +64,6 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
-
-volumes:
-  uploads:
-    name: em_uploads
 
 networks:
   em_net:

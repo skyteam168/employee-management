@@ -125,9 +125,12 @@
       >
         <el-table-column :label="t('employee.column.photo')" width="70" align="center">
           <template #default="{ row }">
-            <el-avatar :size="34" :src="row.photoFileId ? '' : undefined">
-              {{ (row.nameVi || row.displayName || '?').slice(0, 1) }}
-            </el-avatar>
+            <EmployeeAvatar
+              :employee-id="row.id"
+              :file-id="row.photoFileId"
+              :name="row.nameVi || row.displayName"
+              :size="34"
+            />
           </template>
         </el-table-column>
         <el-table-column
@@ -312,6 +315,7 @@ import { appraisalRecordApi } from '@/api/appraisal';
 import deptApi from '@/api/dept';
 import { useAppStore, useAuthStore } from '@/stores';
 import { saveBlob } from '@/utils/download';
+import EmployeeAvatar from './components/EmployeeAvatar.vue';
 import EmployeeFormDialog from './EmployeeFormDialog.vue';
 import EmployeeImportDialog from './EmployeeImportDialog.vue';
 import EmployeeProfileDrawer from './EmployeeProfileDrawer.vue';

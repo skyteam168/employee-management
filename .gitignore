@@ -32,3 +32,6 @@ apps/api/prisma/seed-credentials.local.json
 # 生产配置与自签证书（不入库）
 infra/.env.prod
 infra/certs/
+
+# 生产上传目录（业务文件，不入库）
+infra/uploads/

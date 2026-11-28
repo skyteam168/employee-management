@@ -9,7 +9,8 @@
     2) 在 MySQL 容器内执行 mysqldump（--single-transaction 保证一致性快照，不锁表）；
     3) 导出到容器 /tmp，docker cp 回宿主机，gzip 压缩后删除容器临时文件；
     4) 校验：文件非空 + 解压后尾部含 "Dump completed"（截断检测）；
-    5) 按 -KeepDays 清理过期备份。
+    5) 打包上传目录（员工照片/附件）为同名 -uploads.zip，与库同时备份（迁移/恢复必须成对）；
+    6) 按 -KeepDays 清理过期备份。
 
   用法：
     pwsh -File infra/backup.ps1                      # 备份到 infra/backups，保留 30 天
@@ -17,6 +18,7 @@
     pwsh -File infra/backup.ps1 -OutDir D:\backups   # 指定目录（建议放到另一块盘）
     pwsh -File infra/backup.ps1 -NoCleanup           # 只备份不清理
     pwsh -File infra/backup.ps1 -Container em-mysql  # 显式指定容器（同机多个 MySQL 时必用）
+    pwsh -File infra/backup.ps1 -UploadDir D:\data\uploads  # 指定上传目录（默认 infra/uploads）
 
   退出码：0 成功；1 失败（可直接接入计划任务/流水线判断）。
 #>
@@ -25,6 +27,7 @@ param(
   [string]$OutDir = "infra/backups",
   [int]$KeepDays = 30,
   [string]$Container = "",
+  [string]$UploadDir = "infra/uploads",
   [switch]$NoCleanup
 )
 
@@ -103,13 +106,31 @@ Remove-Item $hostTmp -Force
 $gzSize = (Get-Item $gzPath).Length
 $sha = (Get-FileHash $gzPath -Algorithm SHA256).Hash
 
-"$stamp  $dbName  raw=$rawSize  gz=$gzSize  sha256=$sha" | Out-File (Join-Path $OutDir 'backup-index.log') -Append -Encoding UTF8
+# ---------- 5.5 打包上传目录（文件与库必须成对迁移，缺一个图片就打不开） ----------
+$uploadCount = 0
+$uploadBytes = 0
+$uploadZip = Join-Path $OutDir "${baseName}-uploads.zip"
+if (Test-Path $UploadDir) {
+  $uploadFiles = @(Get-ChildItem $UploadDir -Recurse -File)
+  $uploadCount = $uploadFiles.Count
+  $uploadBytes = ($uploadFiles | Measure-Object -Property Length -Sum).Sum
+  if ($uploadCount -gt 0) {
+    Compress-Archive -Path (Join-Path $UploadDir '*') -DestinationPath $uploadZip -CompressionLevel Optimal -Force
+    Write-Step ("上传目录已打包：{0} 个文件 / {1:N1} KB → {2}" -f $uploadCount, ($uploadBytes / 1KB), $uploadZip)
+  } else {
+    Write-Step "上传目录为空，跳过打包"
+  }
+} else {
+  Write-Step ("上传目录不存在（{0}），跳过打包；迁移前请先确认文件落在哪里" -f $UploadDir)
+}
+
+"$stamp  $dbName  raw=$rawSize  gz=$gzSize  sha256=$sha  uploads=$uploadCount/${uploadBytes}B  uploadZip=$([IO.Path]::GetFileName($uploadZip))" | Out-File (Join-Path $OutDir 'backup-index.log') -Append -Encoding UTF8
 
 # ---------- 6. 清理过期 ----------
 $removed = 0
 if (-not $NoCleanup) {
   $deadline = (Get-Date).AddDays(-$KeepDays)
-  Get-ChildItem $OutDir -Filter '*.sql.gz' | Where-Object { $_.LastWriteTime -lt $deadline } | ForEach-Object {
+  Get-ChildItem $OutDir -Include '*.sql.gz','*-uploads.zip' -File | Where-Object { $_.LastWriteTime -lt $deadline } | ForEach-Object {
     Remove-Item $_.FullName -Force; $removed++
   }
 }
