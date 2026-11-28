@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import {
   ERRORS,
   hasPermission,
+  normalizeDictCode,
   type EmployeeDetail,
   type EmployeeImportResult,
   type EmployeeImportRowError,
@@ -21,6 +22,7 @@ import { FieldMaskService } from '../../core/field-mask/field-mask.service';
 import { PERM } from '../../core/permissions';
 import type { RequestAuth } from '../../core/context/auth-context';
 import { DeptService } from '../dept/dept.service';
+import { EmployeePhotoService } from './employee-photo.service';
 import { EmployeeRepository, type EmployeeListFilter } from './employee.repository';
 import type { CreateEmployeeDto, EmployeeQueryDto, UpdateEmployeeDto } from './dto/employee.dto';
 import {
@@ -31,6 +33,17 @@ import {
 
 /** 单次导入行数上限（防超大文件拖垮进程） */
 const IMPORT_MAX_ROWS = 1000;
+
+/**
+ * M6-28：国籍 / 婚姻状况 / 班次落库前统一成字典 code（「已婚」「Married」「Đã kết hôn」→ MARRIED）。
+ * - 未传（undefined / null）保持 undefined，留给调用方决定是否写 null；
+ * - 空串保留空串，维持原有「传空串即清空」语义；
+ * - 认不出的历史写法原样返回，不丢数据。
+ */
+function dictText(code: string, raw?: string | null): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  return normalizeDictCode(code, raw) ?? '';
+}
 
 /** 导入时的性别/类型/状态文本 -> 枚举（中/越/英都认，留空取默认值） */
 const GENDER_INPUT: Record<string, Gender> = {
@@ -110,6 +123,7 @@ export class EmployeeService {
     private readonly dataScope: DataScopeService,
     private readonly fieldMask: FieldMaskService,
     private readonly auditService: AuditService,
+    private readonly photoService: EmployeePhotoService,
   ) {}
 
   async list(query: EmployeeQueryDto, auth: RequestAuth): Promise<PageResult<EmployeeDetail>> {
@@ -228,12 +242,12 @@ export class EmployeeService {
       displayName: dto.nameZh || dto.nameVi,
       gender: dto.gender,
       birthDate: dto.birthDate ? new Date(dto.birthDate) : null,
-      nationality: dto.nationality ?? null,
+      nationality: dictText('nationality', dto.nationality) ?? null,
       idCardNo: dto.idCardNo ? encryptField(dto.idCardNo) : null,
       idCardNoMask: dto.idCardNo ? maskIdCard(dto.idCardNo) : null,
       idIssueDate: dto.idIssueDate ? new Date(dto.idIssueDate) : null,
       idIssuePlace: dto.idIssuePlace ?? null,
-      maritalStatus: dto.maritalStatus ?? null,
+      maritalStatus: dictText('marital_status', dto.maritalStatus) ?? null,
       deptId: dto.deptId,
       workshopId: lineage.workshopId,
       departmentId: lineage.departmentId,
@@ -247,7 +261,7 @@ export class EmployeeService {
       resignReason: dto.resignReason ?? null,
       currentTask: dto.currentTask ?? null,
       currentStation: dto.currentStation ?? null,
-      currentShift: dto.currentShift ?? null,
+      currentShift: dictText('shift', dto.currentShift) ?? null,
       phone: dto.phone ?? null,
       mobile: dto.mobile ?? null,
       email: dto.email ?? null,
@@ -279,14 +293,14 @@ export class EmployeeService {
 
     assignText('nameZh', dto.nameZh);
     assignText('nameEn', dto.nameEn);
-    assignText('nationality', dto.nationality);
+    assignText('nationality', dictText('nationality', dto.nationality));
     assignText('idIssuePlace', dto.idIssuePlace);
-    assignText('maritalStatus', dto.maritalStatus);
+    assignText('maritalStatus', dictText('marital_status', dto.maritalStatus));
     assignText('positionName', dto.positionName);
     assignText('resignReason', dto.resignReason);
     assignText('currentTask', dto.currentTask);
     assignText('currentStation', dto.currentStation);
-    assignText('currentShift', dto.currentShift);
+    assignText('currentShift', dictText('shift', dto.currentShift));
     assignText('phone', dto.phone);
     assignText('mobile', dto.mobile);
     assignText('email', dto.email);
@@ -309,6 +323,11 @@ export class EmployeeService {
     if (dto.employmentStatus !== undefined) data.employmentStatus = dto.employmentStatus;
     if (dto.positionId !== undefined) data.positionId = dto.positionId;
     if (dto.photoFileId !== undefined) data.photoFileId = dto.photoFileId;
+    // 照片换了或清空时，旧文件在更新成功后再清理（失败只记日志，不影响保存）
+    const replacedPhotoId =
+      dto.photoFileId !== undefined && current.photoFileId !== dto.photoFileId
+        ? current.photoFileId
+        : null;
     if (dto.birthDate !== undefined) data.birthDate = new Date(dto.birthDate);
     if (dto.hireDate !== undefined) data.hireDate = new Date(dto.hireDate);
     if (dto.leaveDate !== undefined) data.leaveDate = new Date(dto.leaveDate);
@@ -340,6 +359,8 @@ export class EmployeeService {
     } else {
       await this.repo.update(id, { ...data, version: { increment: 1 } });
     }
+
+    if (replacedPhotoId) await this.photoService.removeFile(replacedPhotoId);
 
     await this.writeAudit(auth, 'update', id, { fields: Object.keys(data) });
     return this.detail(id, auth);
@@ -550,6 +571,7 @@ export class EmployeeService {
           currentTask: row.values.currentTask || undefined,
           currentStation: row.values.currentStation || undefined,
           currentShift: row.values.currentShift || undefined,
+          maritalStatus: row.values.maritalStatus || undefined,
           mobile: row.values.mobile || undefined,
           phone: row.values.phone || undefined,
           email: row.values.email || undefined,

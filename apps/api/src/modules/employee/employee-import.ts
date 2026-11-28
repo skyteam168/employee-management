@@ -3,6 +3,7 @@
  * 约定（rule.md §6）：日期列一律 YYYY-MM-DD；表头支持中文/越文/英文别名。
  */
 import ExcelJS from 'exceljs';
+import { normalizeDictCode } from '@em/shared';
 
 export interface ImportColumn {
   field: string;
@@ -23,7 +24,8 @@ export const IMPORT_COLUMNS: ImportColumn[] = [
   { field: 'nameEn', header: '英文姓名', aliases: ['Name (EN)'], width: 20, hint: '选填' },
   { field: 'gender', header: '性别', aliases: ['Giới tính', 'Gender'], width: 10, hint: '男 / 女（或 Nam / Nữ），留空为未知' },
   { field: 'birthDate', header: '出生日期', aliases: ['Ngày sinh', 'Birth date'], width: 13, hint: 'YYYY-MM-DD，如 1998-05-12' },
-  { field: 'nationality', header: '国籍', aliases: ['Quốc tịch', 'Nationality'], width: 12, hint: '默认越南' },
+  { field: 'nationality', header: '国籍', aliases: ['Quốc tịch', 'Nationality'], width: 12, hint: '选填，默认越南；可选 越南/中国/柬埔寨/老挝/缅甸/泰国/其他（也认 VN/CN/KH/LA/MM/TH/OTHER、Việt Nam 等写法）' },
+  { field: 'maritalStatus', header: '婚姻状况', aliases: ['Tình trạng hôn nhân', 'Marital status'], width: 14, hint: '选填：未婚 / 已婚 / 离异 / 丧偶 / 其他（也认 Single、Married、Đã kết hôn 等写法）' },
   { field: 'idCardNo', header: '身份证号', aliases: ['CCCD', 'CMND', 'ID card'], width: 20, hint: '选填，服务端加密存储；导出文件里的掩码号（含 *）会被忽略' },
   { field: 'workshop', header: '车间', aliases: ['Xưởng', 'Workshop'], width: 18, hint: '填组织中文名或越文名，需与组织架构一致' },
   { field: 'department', header: '部门', aliases: ['Bộ phận', 'Department'], width: 18, hint: '同上；车间/部门/班组至少填一个' },
@@ -40,7 +42,7 @@ export const IMPORT_COLUMNS: ImportColumn[] = [
   { field: 'permanentAddress', header: '常住地址', aliases: ['Địa chỉ thường trú'], width: 30, hint: '选填' },
   { field: 'currentTask', header: '目前做什么', aliases: ['Công việc hiện tại', 'Current task'], width: 24, hint: '选填' },
   { field: 'currentStation', header: '工位', aliases: ['Vị trí', 'Station'], width: 16, hint: '选填' },
-  { field: 'currentShift', header: '班次', aliases: ['Ca làm', 'Shift'], width: 12, hint: '选填，如 早班 / Ca sáng' },
+  { field: 'currentShift', header: '班次', aliases: ['Ca làm', 'Shift'], width: 12, hint: '选填，A / B / C / D / E 班（也认 Ca A、Shift A、A 班）' },
   { field: 'hobbies', header: '兴趣爱好', aliases: ['Sở thích', 'Hobbies'], width: 24, hint: '选填' },
   { field: 'habits', header: '习惯', aliases: ['Thói quen', 'Habits'], width: 24, hint: '选填' },
   { field: 'note', header: '备注', aliases: ['Ghi chú', 'Note'], width: 24, hint: '选填' },
@@ -92,6 +94,13 @@ export interface ParsedImportRow {
   values: Record<string, string>;
 }
 
+/** M6-28：这三个列落库前统一规范成字典 code（中/越/英文写法都认，认不出保留原文） */
+const DICT_COLUMN: Record<string, string> = {
+  nationality: 'nationality',
+  maritalStatus: 'marital_status',
+  currentShift: 'shift',
+};
+
 export interface ParsedImportSheet {
   rows: ParsedImportRow[];
   /** 缺少的必填表头（中文名） */
@@ -124,7 +133,8 @@ export function parseEmployeeSheet(sheet: ExcelJS.Worksheet): ParsedImportSheet 
     for (const [colNumber, field] of columnIndex) {
       const text = cellText(row.getCell(colNumber));
       if (text) hasValue = true;
-      values[field] = text;
+      const dictCode = DICT_COLUMN[field];
+      values[field] = dictCode ? (normalizeDictCode(dictCode, text) ?? '') : text;
     }
     if (!hasValue) continue;
     rows.push({ rowNumber, values });

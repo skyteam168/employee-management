@@ -1,6 +1,7 @@
 /**
  * 统一 HTTP 出口（rule.md §7.6）：
  * - 注入 Bearer token 与 traceId
+ * - 按请求体类型决定 Content-Type：FormData/Blob 交给浏览器，其余 JSON
  * - 拆包 { code, message, data, traceId }，code !== 0 抛 ApiError
  * - 401 自动用 refreshToken 续期一次，失败则清空令牌并跳登录
  * - 错误文案按错误码取三语（@em/shared ERRORS）
@@ -49,7 +50,6 @@ export interface RequestOptions extends AxiosRequestConfig {
 const service = axios.create({
   baseURL: BASE_URL,
   timeout: 20000,
-  headers: { 'Content-Type': 'application/json' },
 });
 
 let unauthorizedHandler: (() => void) | null = null;
@@ -78,10 +78,32 @@ function newTraceId(): string {
   return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/**
+ * 请求体是否由浏览器自己决定 Content-Type（M6-27）：
+ * FormData 必须让浏览器补 `multipart/form-data; boundary=...`，手写会把 boundary 漏掉；
+ * 更要紧的是不能在实例上写死 application/json——axios 1.x 见 json 头会把 FormData 序列化成 JSON，
+ * 后端 multer 拿不到 file，上传类接口直接 400。
+ */
+function isBrowserTypedBody(data: unknown): boolean {
+  if (typeof FormData !== 'undefined' && data instanceof FormData) return true;
+  if (typeof Blob !== 'undefined' && data instanceof Blob) return true;
+  if (typeof URLSearchParams !== 'undefined' && data instanceof URLSearchParams) return true;
+  if (typeof ArrayBuffer !== 'undefined' && (data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
+    return true;
+  }
+  return false;
+}
+
 service.interceptors.request.use((config) => {
   const token = getAccessToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   if (!config.headers['X-Trace-Id']) config.headers['X-Trace-Id'] = newTraceId();
+  if (isBrowserTypedBody(config.data)) {
+    // 删掉头，交给浏览器按 body 类型生成（含 multipart boundary）
+    config.headers.delete('Content-Type');
+  } else if (config.data != null && !config.headers.getContentType()) {
+    config.headers.setContentType('application/json');
+  }
   return config;
 });
 

@@ -24,6 +24,16 @@ export const employeeMessages = {
       editTitle: '编辑员工',
       viewTitle: '员工详情',
       photoHint: '照片上传将在 M1 附件模块开放，当前字段已预留',
+      photo: {
+        upload: '上传照片',
+        change: '更换照片',
+        remove: '删除',
+        tip: '支持 PNG / JPG / WEBP，单张不超过 5MB；点击头像可直接选择文件',
+        uploaded: '照片已上传，保存后生效',
+        removed: '照片已移除，保存后生效',
+        typeInvalid: '只支持 PNG / JPG / WEBP 格式',
+        sizeExceed: '照片不能超过 5MB',
+      },
       noSensitive: '无敏感字段查看权限',
       filter: {
         keyword: '关键字',
@@ -103,6 +113,7 @@ export const employeeMessages = {
         date: '选择日期',
         dept: '请选择组织',
         idCard: '请输入身份证号（加密存储）',
+        select: '请选择',
       },
       rule: {
         employeeNo: '请填写工号',
@@ -209,6 +220,16 @@ export const employeeMessages = {
       editTitle: 'Sửa nhân viên',
       viewTitle: 'Chi tiết nhân viên',
       photoHint: 'Tải ảnh sẽ mở ở mô-đun tệp đính kèm M1, trường đã được giữ chỗ',
+      photo: {
+        upload: 'Tải ảnh lên',
+        change: 'Đổi ảnh',
+        remove: 'Xóa',
+        tip: 'Hỗ trợ PNG / JPG / WEBP, tối đa 5MB; bấm vào ảnh đại diện để chọn tệp',
+        uploaded: 'Đã tải ảnh, lưu lại để áp dụng',
+        removed: 'Đã xóa ảnh, lưu lại để áp dụng',
+        typeInvalid: 'Chỉ hỗ trợ định dạng PNG / JPG / WEBP',
+        sizeExceed: 'Ảnh không được vượt quá 5MB',
+      },
       noSensitive: 'Không có quyền xem trường nhạy cảm',
       filter: {
         keyword: 'Từ khóa',
@@ -288,6 +309,7 @@ export const employeeMessages = {
         date: 'Chọn ngày',
         dept: 'Chọn tổ chức',
         idCard: 'Nhập số CCCD (mã hóa khi lưu)',
+        select: 'Vui lòng chọn',
       },
       rule: {
         employeeNo: 'Vui lòng nhập mã nhân viên',
@@ -399,6 +421,16 @@ export const employeeMessages = {
       editTitle: 'Edit employee',
       viewTitle: 'Employee detail',
       photoHint: 'Photo upload opens with the M1 attachment module; the field is reserved',
+      photo: {
+        upload: 'Upload photo',
+        change: 'Change photo',
+        remove: 'Remove',
+        tip: 'PNG / JPG / WEBP up to 5MB; click the avatar to pick a file',
+        uploaded: 'Photo uploaded, save to apply',
+        removed: 'Photo removed, save to apply',
+        typeInvalid: 'Only PNG / JPG / WEBP are supported',
+        sizeExceed: 'Photo must be 5MB or smaller',
+      },
       noSensitive: 'No permission to view sensitive fields',
       filter: {
         keyword: 'Keyword',
@@ -478,6 +510,7 @@ export const employeeMessages = {
         date: 'Pick a date',
         dept: 'Select organization',
         idCard: 'Enter ID number (stored encrypted)',
+        select: 'Select',
       },
       rule: {
         employeeNo: 'Employee no is required',

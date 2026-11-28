@@ -1051,6 +1051,18 @@ export interface ExamMediaUploadResult {
   size: number;
 }
 
+/**
+ * 员工照片上传结果（M6-27，POST /employees/photo）：
+ * fileId 回填到员工档案 photoFileId；展示走 GET /employees/:id/photo（需登录，前端取 blob）。
+ */
+export interface EmployeePhotoUploadResult {
+  fileId: string;
+  objectKey: string;
+  originalName: string;
+  mimeType: string | null;
+  size: number;
+}
+
 export interface ExamQuestionDetail extends ExamQuestionListItem {
   /** 题干配图 objectKey（M3-10） */
   imageKey?: string | null;

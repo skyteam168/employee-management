@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Dept, Employee, Prisma } from '@prisma/client';
+import { Dept, Employee, FileObject, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { normalizeVietnamese } from '../../common/utils/text.util';
 import type { ResolvedScope } from '../../core/context/auth-context';
@@ -187,6 +187,21 @@ export class EmployeeRepository {
       where: { id },
       data: { deletedAt: new Date(), version: { increment: 1 } },
     });
+  }
+
+  /** 照片落库：sys_file 一行（M6-27 员工照片） */
+  createFileObject(data: Prisma.FileObjectUncheckedCreateInput): Promise<FileObject> {
+    return this.prisma.fileObject.create({ data });
+  }
+
+  /** 按 id 取 sys_file（照片读取时校验 bizType 与归属） */
+  findFileObject(id: string): Promise<FileObject | null> {
+    return this.prisma.fileObject.findUnique({ where: { id } });
+  }
+
+  /** 删除 sys_file 行（替换/清空照片时清理旧文件，磁盘删除由调用方处理） */
+  deleteFileObject(id: string): Promise<void> {
+    return this.prisma.fileObject.delete({ where: { id } }).then(() => undefined);
   }
 
   /** 组织名称映射（跨域只读，用于列表展示冗余的车间/部门/班组名） */

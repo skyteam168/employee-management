@@ -2,6 +2,7 @@
 import type {
   EmployeeDetail,
   EmployeeImportResult,
+  EmployeePhotoUploadResult,
   EmploymentStatus,
   EmployeeType,
   Gender,
@@ -52,8 +53,8 @@ export interface EmployeePayload {
   hobbies?: string;
   habits?: string;
   note?: string;
-  /** 照片文件 id（M1 附件模块提供上传，当前仅预留） */
-  photoFileId?: string;
+  /** 照片文件 id（M6-27 上传接口返回；传 null 表示清空照片） */
+  photoFileId?: string | null;
   version?: number;
 }
 
@@ -95,6 +96,16 @@ export const employeeApi = {
     const form = new FormData();
     form.append('file', file);
     return http.post<EmployeeImportResult>('/employees/import', form, { timeout: 120000 });
+  },
+  /** M6-27：上传员工照片（PNG/JPG/WEBP，≤ 5MB），返回 fileId 回填 photoFileId */
+  uploadPhoto(file: File): Promise<EmployeePhotoUploadResult> {
+    const form = new FormData();
+    form.append('file', file);
+    return http.post<EmployeePhotoUploadResult>('/employees/photo', form, { timeout: 60000 });
+  },
+  /** M6-27：按员工 id 拉照片字节（img 带不了 Authorization，故用 blob；无照片时静默失败） */
+  photoBlob(id: string): Promise<Blob> {
+    return http.get<Blob>(`/employees/${id}/photo`, { responseType: 'blob', __silent: true });
   },
 };
 

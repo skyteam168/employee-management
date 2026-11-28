@@ -18,6 +18,7 @@ import type {
   EmployeeTalkItem,
 } from '@em/shared';
 import { employee360Api } from '@/api/employee360';
+import { useDictOptions } from '@/composables/useDictOptions';
 import { useAppStore } from '@/stores';
 
 const props = defineProps<{ modelValue: boolean; employee: EmployeeDetail | null }>();
@@ -25,6 +26,8 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>();
 
 const { t } = useI18n();
 const appStore = useAppStore();
+// M6-28：班次落库存 code（A~E），展示按界面语言本地化，历史值（如「白班」）原样显示
+const { labelOf: shiftLabel } = useDictOptions('shift');
 
 const visible = computed({
   get: () => props.modelValue,
@@ -253,7 +256,7 @@ watch(
               {{ view.profile.currentStation || '—' }}
             </el-descriptions-item>
             <el-descriptions-item :label="t('emp360.profile.currentShift')">
-              {{ view.profile.currentShift || '—' }}
+              {{ shiftLabel(view.profile.currentShift) || '—' }}
             </el-descriptions-item>
           </el-descriptions>
         </el-card>

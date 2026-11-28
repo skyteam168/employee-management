@@ -12,12 +12,18 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import type { EmployeeDetail, EmployeeImportResult, PageResult } from '@em/shared';
+import type {
+  EmployeeDetail,
+  EmployeeImportResult,
+  EmployeePhotoUploadResult,
+  PageResult,
+} from '@em/shared';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
 import { RequirePermissions } from '../../core/decorators/require-permissions.decorator';
 import type { RequestAuth } from '../../core/context/auth-context';
 import { PERM } from '../../core/permissions';
 import { EmployeeService } from '../../modules/employee/employee.service';
+import { EmployeePhotoService } from '../../modules/employee/employee-photo.service';
 import {
   CreateEmployeeDto,
   EmployeeQueryDto,
@@ -28,7 +34,10 @@ import {
 @ApiBearerAuth()
 @Controller('employees')
 export class EmployeeController {
-  constructor(private readonly employeeService: EmployeeService) {}
+  constructor(
+    private readonly employeeService: EmployeeService,
+    private readonly photoService: EmployeePhotoService,
+  ) {}
 
   @Get()
   @RequirePermissions(PERM.EMPLOYEE_READ)
@@ -93,6 +102,39 @@ export class EmployeeController {
     @CurrentUser() auth: RequestAuth,
   ): Promise<EmployeeImportResult> {
     return this.employeeService.importExcel(file, auth);
+  }
+
+  @Post('photo')
+  @RequirePermissions(PERM.EMPLOYEE_UPDATE)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+      required: ['file'],
+    },
+  })
+  @ApiOperation({ summary: '上传员工照片（M6-27，≤ 5MB，PNG/JPG/WEBP，返回 fileId 回填 photoFileId）' })
+  uploadPhoto(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<EmployeePhotoUploadResult> {
+    return this.photoService.upload(auth, file);
+  }
+
+  @Get(':id/photo')
+  @RequirePermissions(PERM.EMPLOYEE_READ)
+  @ApiOperation({ summary: '读取员工照片（与详情同一套数据范围校验，无照片返回 9002）' })
+  async photo(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() auth: RequestAuth,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { buffer, mimeType } = await this.photoService.read(auth, id);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(buffer);
   }
 
   @Get(':id')

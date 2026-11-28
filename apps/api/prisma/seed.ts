@@ -6,7 +6,7 @@
 import { PrismaClient, DeptType, EmployeeType, EmploymentStatus, Gender, ScopeType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
-import { PERMISSIONS, hasPermission } from '@em/shared';
+import { DICT_ENUM_SEEDS, PERMISSIONS, hasPermission } from '@em/shared';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -141,7 +141,7 @@ const EMPLOYEE_SEEDS: EmployeeSeed[] = [
   { employeeNo: 'NV0014', nameZh: '范文俊', nameVi: 'Phạm Văn Tuấn', gender: Gender.MALE, deptCode: 'TM020101', employeeType: EmployeeType.STAFF, positionName: '包装工', hireDate: '2024-11-25', phone: '0901234014', idCardMask: '001****2358', currentTask: '装箱标签' },
 ];
 
-const DICT_SEEDS: { code: string; nameZh: string; nameVi: string; items: [string, string, string][] }[] = [
+const DICT_SEEDS: { code: string; nameZh: string; nameVi: string; nameEn?: string; items: [string, string, string, string?][] }[] = [
   {
     code: 'employee_type', nameZh: '员工类型', nameVi: 'Loại nhân viên',
     items: [['STAFF', '员工', 'Nhân viên'], ['CADRE', '干部', 'Cán bộ']],
@@ -162,6 +162,14 @@ const DICT_SEEDS: { code: string; nameZh: string; nameVi: string; items: [string
     code: 'appraisal_level', nameZh: '考核等级', nameVi: 'Mức đánh giá',
     items: [['A', '优秀', 'Xuất sắc'], ['B', '良好', 'Tốt'], ['C', '合格', 'Đạt'], ['D', '待改进', 'Cần cải thiện']],
   },
+  // M6-28：国籍 / 婚姻状况 / 班次，数据源统一取 @em/shared，避免脚本与种子各写一份
+  ...DICT_ENUM_SEEDS.map((d) => ({
+    code: d.code,
+    nameZh: d.nameZh,
+    nameVi: d.nameVi,
+    nameEn: d.nameEn,
+    items: d.items.map((i) => [i.code, i.zh, i.vi, i.en] as [string, string, string, string]),
+  })),
 ];
 
 async function main() {
@@ -381,15 +389,15 @@ async function main() {
   for (const d of DICT_SEEDS) {
     const dict = await prisma.dict.upsert({
       where: { code: d.code },
-      update: { nameZh: d.nameZh, nameVi: d.nameVi },
-      create: { id: randomUUID(), code: d.code, nameZh: d.nameZh, nameVi: d.nameVi },
+      update: { nameZh: d.nameZh, nameVi: d.nameVi, nameEn: d.nameEn ?? null },
+      create: { id: randomUUID(), code: d.code, nameZh: d.nameZh, nameVi: d.nameVi, nameEn: d.nameEn ?? null },
     });
     for (let i = 0; i < d.items.length; i++) {
-      const [key, zh, vi] = d.items[i];
+      const [key, zh, vi, en] = d.items[i];
       await prisma.dictItem.upsert({
         where: { dictId_itemKey: { dictId: dict.id, itemKey: key } },
-        update: { labelZh: zh, labelVi: vi, sortOrder: i },
-        create: { id: randomUUID(), dictId: dict.id, itemKey: key, labelZh: zh, labelVi: vi, sortOrder: i },
+        update: { labelZh: zh, labelVi: vi, labelEn: en ?? null, sortOrder: i },
+        create: { id: randomUUID(), dictId: dict.id, itemKey: key, labelZh: zh, labelVi: vi, labelEn: en ?? null, sortOrder: i },
       });
     }
   }

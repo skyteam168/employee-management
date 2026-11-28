@@ -12,6 +12,7 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 /** 员工新增入参（M0-17）。日期统一 YYYY-MM-DD（rule.md §6）。 */
@@ -351,10 +352,11 @@ export class UpdateEmployeeDto {
   @IsString()
   note?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: '照片文件 id；传 null 表示清空照片（M6-27）', nullable: true })
   @IsOptional()
+  @ValidateIf((_, value) => value !== null)
   @IsUUID()
-  photoFileId?: string;
+  photoFileId?: string | null;
 
   @ApiPropertyOptional({ description: '乐观锁版本号，传入则校验，不一致返回 SYS_CONFLICT' })
   @IsOptional()

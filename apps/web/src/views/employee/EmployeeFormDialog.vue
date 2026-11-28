@@ -61,12 +61,28 @@
           </el-col>
           <el-col :span="8">
             <el-form-item :label="t('employee.field.nationality')" prop="nationality">
-              <el-input v-model="form.nationality" maxlength="60" />
+              <el-select
+                v-model="form.nationality"
+                class="w-full"
+                filterable
+                clearable
+                :placeholder="t('employee.placeholder.select')"
+              >
+                <el-option v-for="opt in nationalityOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
             <el-form-item :label="t('employee.field.maritalStatus')" prop="maritalStatus">
-              <el-input v-model="form.maritalStatus" maxlength="30" />
+              <el-select
+                v-model="form.maritalStatus"
+                class="w-full"
+                filterable
+                clearable
+                :placeholder="t('employee.placeholder.select')"
+              >
+                <el-option v-for="opt in maritalOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+              </el-select>
             </el-form-item>
           </el-col>
         </el-row>
@@ -176,7 +192,15 @@
           </el-col>
           <el-col :span="8">
             <el-form-item :label="t('employee.field.currentShift')" prop="currentShift">
-              <el-input v-model="form.currentShift" maxlength="60" />
+              <el-select
+                v-model="form.currentShift"
+                class="w-full"
+                filterable
+                clearable
+                :placeholder="t('employee.placeholder.select')"
+              >
+                <el-option v-for="opt in shiftOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col v-if="form.employmentStatus === 'RESIGNED'" :span="8">
@@ -217,20 +241,19 @@
 
         <el-divider content-position="left">{{ t('employee.section.other') }}</el-divider>
         <el-row :gutter="16">
-          <el-col :span="8">
+          <el-col :span="24">
             <el-form-item :label="t('employee.field.photo')">
-              <div class="photo-field">
-                <el-avatar :size="64" :src="photoUrl">
-                  {{ (form.nameVi || form.nameZh || '?').slice(0, 1) }}
-                </el-avatar>
-                <div class="photo-field__hint">
-                  <el-button size="small" disabled>{{ t('employee.field.photoUpload') }}</el-button>
-                  <span>{{ t('employee.photoHint') }}</span>
-                </div>
-              </div>
+              <EmployeePhotoUpload
+                v-model="form.photoFileId"
+                :employee-id="employeeId ?? null"
+                :readonly="readonly"
+                :fallback="form.nameVi || form.nameZh || '?'"
+              />
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
             <el-form-item :label="t('employee.field.hobbies')" prop="hobbies">
               <el-input v-model="form.hobbies" maxlength="255" />
             </el-form-item>
@@ -259,14 +282,17 @@
 <script setup lang="ts">
 /**
  * 员工新增/编辑/查看弹窗（rule.md §7.3：新建与编辑复用同一表单组件）。
- * 照片字段按 M0 约定只预留：photoFileId 随表单提交，上传入口等 M1 附件模块开放。
+ * 照片字段（M6-27）：`EmployeePhotoUpload` 负责上传与预览，只回抛 photoFileId，落库随表单保存。
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import type { DeptNode, EmployeeDetail, EmploymentStatus, EmployeeType } from '@em/shared';
+import { normalizeDictCode } from '@em/shared';
 import employeeApi, { type EmployeePayload } from '@/api/employee';
 import deptApi from '@/api/dept';
+import { useDictOptions } from '@/composables/useDictOptions';
+import EmployeePhotoUpload from './components/EmployeePhotoUpload.vue';
 import { useAppStore, useAuthStore } from '@/stores';
 
 const props = defineProps<{
@@ -290,6 +316,11 @@ const deptTree = ref<DeptNode[]>([]);
 
 const statusOptions: EmploymentStatus[] = ['PROBATION', 'ACTIVE', 'SUSPENDED', 'RESIGNED'];
 
+/** M6-28：国籍 / 婚姻状况 / 班次走后台字典，值存 code，标签按界面语言渲染 */
+const { options: nationalityOptions } = useDictOptions('nationality');
+const { options: maritalOptions } = useDictOptions('marital_status');
+const { options: shiftOptions } = useDictOptions('shift');
+
 const readonly = computed(() => props.mode === 'view');
 const isEdit = computed(() => !!props.employeeId);
 const title = computed(() =>
@@ -310,7 +341,6 @@ const canEditIdCard = computed(() => authStore.hasPermission('employee:sensitive
 const idCardPlaceholder = computed(() =>
   canEditIdCard.value ? t('employee.placeholder.idCard') : t('employee.noSensitive'),
 );
-const photoUrl = computed(() => '');
 
 function today(): string {
   const now = new Date();
@@ -389,6 +419,10 @@ async function loadDetail(id: string): Promise<void> {
       idCardNo: canEditIdCard.value ? (data.idCardNo ?? '') : '',
       deptId: data.deptId,
       version: data.version,
+      // M6-28：历史自由文本（`白班`、`已婚`、`越南`）先规范成字典 code 再回填，认不出的值原样保留
+      nationality: normalizeDictCode('nationality', data.nationality) ?? '',
+      maritalStatus: normalizeDictCode('marital_status', data.maritalStatus) ?? '',
+      currentShift: normalizeDictCode('shift', data.currentShift) ?? '',
     } as EmployeePayload;
   } catch {
     emit('update:modelValue', false);
@@ -413,7 +447,9 @@ watch(
 function clean(payload: EmployeePayload): EmployeePayload {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(payload)) {
-    if (value === '' || value === null || value === undefined) continue;
+    if (value === '' || value === undefined) continue;
+    // 照片：null 是「显式清空」，必须下发；空串只是尚未上传
+    if (value === null && key !== 'photoFileId') continue;
     if (key === 'idCardNo' && !canEditIdCard.value) continue;
     result[key] = value;
   }
@@ -458,21 +494,6 @@ async function submit(): Promise<void> {
 
 .w-full {
   width: 100%;
-}
-
-.photo-field {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.photo-field__hint {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--fk-text-muted, #909399);
-  line-height: 1.3;
 }
 
 :deep(.el-divider__text) {
