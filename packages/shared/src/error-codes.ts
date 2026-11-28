@@ -20,6 +20,9 @@ export const ERRORS = {
   AUTH_ACCOUNT_LOCKED: { code: 1004, httpStatus: 423, messageZh: '账号已锁定，请稍后再试', messageVi: 'Tài khoản bị khóa, vui lòng thử lại sau', messageEn: 'Account locked' },
   AUTH_FORBIDDEN: { code: 1005, httpStatus: 403, messageZh: '没有权限执行该操作', messageVi: 'Không có quyền thực hiện', messageEn: 'Forbidden' },
   AUTH_NO_DATA_SCOPE: { code: 1006, httpStatus: 403, messageZh: '没有可访问的数据范围', messageVi: 'Không có phạm vi dữ liệu', messageEn: 'No data scope granted' },
+  // M6-30-6：首次登录强制改密——未改密前除改密/登出/me 外一律拦下
+  AUTH_PASSWORD_CHANGE_REQUIRED: { code: 1007, httpStatus: 403, messageZh: '请先修改初始密码', messageVi: 'Vui lòng đổi mật khẩu ban đầu trước', messageEn: 'Password change required' },
+  AUTH_WEAK_PASSWORD: { code: 1008, httpStatus: 400, messageZh: '新密码过于简单或与账号信息重复，请换一个', messageVi: 'Mật khẩu mới quá đơn giản hoặc trùng thông tin tài khoản', messageEn: 'New password is too weak' },
 
   // 员工与组织
   EMP_NOT_FOUND: { code: 2001, httpStatus: 404, messageZh: '员工不存在', messageVi: 'Không tìm thấy nhân viên', messageEn: 'Employee not found' },

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 登录态与权限快照（rule.md §3：store 只放会话态，业务列表数据放页面里）。
  * 权限码来自 /auth/me，菜单来自 /meta/menus，前端不硬编码。
  */
@@ -13,6 +13,8 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref(getAccessToken());
   const refreshToken = ref(getRefreshToken());
   const user = ref<CurrentUser | null>(null);
+  /** M6-30-6：首次登录待改密。为 true 时全局路由守卫强制跳改密页 */
+  const pwdPending = ref(false);
   const menus = ref<PermissionDef[]>([]);
   /** 是否已用 /auth/me 完成过一次会话重建 */
   const loaded = ref(false);
@@ -41,7 +43,10 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken.value = result.accessToken;
     refreshToken.value = result.refreshToken;
     user.value = result.user;
+    // M6-30-6：登录/刷新都带回待改密标志，前端据此强制跳改密页
+    pwdPending.value = result.mustChangePassword ?? result.user.mustChangePassword ?? false;
   }
+
 
   async function login(username: string, password: string): Promise<CurrentUser> {
     const result = await authApi.login({ username, password });
@@ -63,8 +68,16 @@ export const useAuthStore = defineStore('auth', () => {
     if (!accessToken.value) throw new Error('NO_TOKEN');
     const me = await authApi.me();
     user.value = me;
+    pwdPending.value = me.mustChangePassword ?? false;
     await loadMenus();
     loaded.value = true;
+  }
+
+  /** M6-30-6：修改本人密码（成功后即解除待改密状态） */
+  async function changePassword(oldPwd: string, newPwd: string): Promise<void> {
+    await authApi.changePassword({ oldPassword: oldPwd, newPassword: newPwd });
+    pwdPending.value = false;
+    if (user.value) user.value = { ...user.value, mustChangePassword: false };
   }
 
   function reset(): void {
@@ -74,6 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null;
     menus.value = [];
     loaded.value = false;
+    pwdPending.value = false;
   }
 
   async function logout(): Promise<void> {
@@ -97,6 +111,8 @@ export const useAuthStore = defineStore('auth', () => {
     roles,
     dataScope,
     hasPermission,
+    pwdPending,
+    changePassword,
     login,
     loadMenus,
     bootstrap,

@@ -11,11 +11,11 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:reset": "prisma migrate reset --force",
-    "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed": "tsx prisma/seed-demo.ts",
     "mcp:stdio": "node dist/mcp/stdio.js"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed-demo.ts"
   },
   "dependencies": {
     "@em/shared": "workspace:*",

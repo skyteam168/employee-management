@@ -64,6 +64,7 @@ export class AccessService {
       permissions: [...permissions].sort(),
       dataScopes,
       scope,
+      mustChangePassword: user.mustChangePassword,
     };
 
     this.cache.set(userId, { expiresAt: Date.now() + CACHE_TTL_MS, value: principal });

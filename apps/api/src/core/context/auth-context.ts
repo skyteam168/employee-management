@@ -17,6 +17,8 @@ export interface AuthPrincipal {
   permissions: string[];
   dataScopes: DataScopeItem[];
   scope: ResolvedScope;
+  /** M6-30-6：首次登录待改密。为 true 时前端强制跳改密页，后端除改密/登出/me 外一律拒绝 */
+  mustChangePassword: boolean;
 }
 
 export interface RequestAuth extends AuthPrincipal {

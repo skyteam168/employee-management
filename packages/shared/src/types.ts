@@ -69,6 +69,8 @@ export interface CurrentUser {
   dataScopes: DataScopeItem[];
   /** 数据范围展开后的组织 id（后端计算，前端只用于展示提示） */
   scopedDeptIds?: string[];
+  /** M6-30-6：为 true 时前端必须强制进改密页（后端同样会拦接口） */
+  mustChangePassword?: boolean;
 }
 
 export interface LoginResult {

@@ -1,15 +1,51 @@
-/**
- * 种子数据（rule.md §4.5 / task.md M0-09）
+﻿/**
+ * 演示数据种子（M6-30-6 改名，原 prisma/seed.ts）
+ *
+ * ⚠ 本文件是**演示数据**播种器：14 名演示员工、8 个演示账号、Agent 演示客户端、
+ *   演示考核模板与字典。**禁止在正式库执行**。生产首次部署请用：
+ *     RUN_SEED=1 ./infra/deploy.sh   →  apps/api/scripts/init-admin.mjs（只建权限基线 + 管理员）
+ *
  * 幂等：按唯一键 upsert，可重复执行。
  * 演示账号口令不入库：从环境变量 SEED_<KEY>_PASSWORD 或 prisma/seed-credentials.local.json 读取（见 seed-credentials.example.json）。
  */
 import { PrismaClient, DeptType, EmployeeType, EmploymentStatus, Gender, ScopeType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { DICT_ENUM_SEEDS, PERMISSIONS, hasPermission } from '@em/shared';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+// ===== 生产防线（M6-30-6）：演示数据一律不准进正式库 =====
+// 不设 SEED_DEMO=1 直接拒绝执行。这样即便有人在生产机上误跑 `pnpm db:seed`
+// 或 `prisma migrate reset`（迁移后会触发 seed），也不会把假员工、假账号灌进去。
+if (process.env.SEED_DEMO !== '1') {
+  console.error(
+    [
+      '',
+      '✖ 拒绝执行：prisma/seed-demo.ts 是演示数据播种器，只允许在开发/演示环境使用。',
+      '',
+      '  · 本地演示环境确需播种：SEED_DEMO=1 pnpm --filter @em/api prisma:seed',
+      '  · 生产首次部署建管理员：RUN_SEED=1 ./infra/deploy.sh（走 scripts/init-admin.mjs）',
+      '  · 正式库去演示化：node scripts/prune-demo.mjs --dry-run（见 docs/部署与配置手册.md）',
+      '',
+    ].join('\n'),
+  );
+  process.exit(1);
+}
+
+
+/**
+ * M6-30-6：生成 ≥12 位随机口令（去掉易混字符 0/O/1/l/I），
+ * 保证同时含大写、小写和数字，作为未配置时的兜底初始口令。
+ */
+function randomPassword(length = 14): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = randomBytes(length);
+  let tail = '';
+  for (let i = 0; i < length; i += 1) tail += alphabet[bytes[i] % alphabet.length];
+  // 首尾固定为大写字母 + 数字，保证一定能通过「字母+数字」校验
+  return `K${tail}9`;
+}
 
 /**
  * 演示账号初始口令：口令本身不入库。
@@ -27,7 +63,13 @@ function seedPwd(key: string): string {
   } catch {
     // 文件不存在或解析失败，统一走下方报错
   }
-  throw new Error(`缺少演示口令 "${key}"：设置环境变量 ${envKey}，或在 apps/api/prisma/seed-credentials.local.json 中配置（该文件不入库）`);
+  // M6-30-6：两者都没配置时，不再用任何固定弱口令，改为生成随机口令并打印一次。
+  // 生产不会走到这里（seed-demo 已被 SEED_DEMO=1 硬闸拦住）。
+  const generated = randomPassword(14);
+  console.warn(
+    `[seed] 未配置 ${envKey}，已为「${key}」生成随机初始口令（只打印这一次）：${generated}`,
+  );
+  return generated;
 }
 
 const prisma = new PrismaClient();
@@ -330,11 +372,13 @@ async function main() {
         employeeId: employee?.id ?? null,
         // 种子账号密码以本文件为准，重跑 seed 即同步（否则历史密码残留，冒烟/文档账号不一致）
         password: await bcrypt.hash(u.password, 10),
+        mustChangePassword: true,
       },
       create: {
         id: randomUUID(),
         username: u.username,
         password: await bcrypt.hash(u.password, 10),
+        mustChangePassword: true,
         displayName: u.displayName,
         employeeId: employee?.id ?? null,
       },

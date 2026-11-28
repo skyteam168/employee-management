@@ -14,7 +14,24 @@
  * 重跑（先清掉该批次的候选快照）：$env:RESET=1; pnpm tsx prisma/seed-election.ts
  */
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+
+// ===== 生产防线（M6-30-6）：演示数据一律不准进正式库 =====
+// 不设 SEED_DEMO=1 直接拒绝执行，避免在生产机上误跑演示种子脚本。
+if (process.env.SEED_DEMO !== '1') {
+  console.error(
+    [
+      '',
+      '✖ 拒绝执行：prisma/seed-election.ts 是演示数据播种脚本，只允许在开发/演示环境使用。',
+      '',
+      '  · 本地演示环境确需播种：SEED_DEMO=1 pnpm tsx prisma/seed-election.ts',
+      '  · 生产首次部署建管理员：RUN_SEED=1 ./infra/deploy.sh（走 scripts/init-admin.mjs）',
+      '  · 正式库去演示化：node scripts/prune-demo.mjs --dry-run',
+      '',
+    ].join('\n'),
+  );
+  process.exit(1);
+}
 
 const prisma = new PrismaClient();
 
@@ -23,7 +40,7 @@ const CODE = 'EL-2026-0001';
 interface RuleSeed {
   type: 'SENIORITY' | 'APPRAISAL' | 'EXAM' | 'SKILL';
   enabled: boolean;
-  params: Record<string, unknown>;
+  params: Prisma.InputJsonObject;
 }
 
 /** 与 shared `defaultRules()` 口径一致：工龄 12 月 / 近 2 次 A·B / 均值 60% 通过率 80% / 岗位技能 */

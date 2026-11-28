@@ -62,6 +62,14 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    // M6-30-6：首次登录强制改密。独立外壳，不挂后台侧边栏，
+    // 避免进主布局时触发大量业务请求（此时后端只放行改密/登出/me）。
+    path: '/change-password',
+    name: 'ChangePassword',
+    component: () => import('@/views/auth/ChangePassword.vue'),
+    meta: { title: 'changePassword.title' },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/error/404.vue'),
@@ -138,6 +146,15 @@ router.beforeEach(async (to) => {
 
   // 刚登录完（loaded 已为 true）也要补注册菜单路由；幂等
   registerMenuRoutes(auth.menus);
+
+  // M6-30-6：待改密状态下，除改密页外一律拦回改密页
+  if (auth.pwdPending) {
+    return to.name === 'ChangePassword' ? true : { path: '/change-password', replace: true };
+  }
+  // 已改完密还停在改密页（或直接输地址）→ 回首页
+  if (to.name === 'ChangePassword') {
+    return { path: '/' };
+  }
 
   // 兜底：本次解析时菜单路由还没注册（首次进入/权限变更）-> 注册后重新导航一次
   if (to.name === 'NotFound') {

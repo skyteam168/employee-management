@@ -11,13 +11,43 @@ import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { PrismaClient } from '@prisma/client';
 
+// ===== 生产防线（M6-30-6）：演示数据一律不准进正式库 =====
+// 不设 SEED_DEMO=1 直接拒绝执行，避免在生产机上误跑演示种子脚本。
+if (process.env.SEED_DEMO !== '1') {
+  console.error(
+    [
+      '',
+      '✖ 拒绝执行：prisma/make-m310-demo.mjs 是演示数据播种脚本，只允许在开发/演示环境使用。',
+      '',
+      '  · 本地演示环境确需播种：SEED_DEMO=1 node prisma/make-m310-demo.mjs',
+      '  · 生产首次部署建管理员：RUN_SEED=1 ./infra/deploy.sh（走 scripts/init-admin.mjs）',
+      '  · 正式库去演示化：node scripts/prune-demo.mjs --dry-run',
+      '',
+    ].join('\n'),
+  );
+  process.exit(1);
+}
+
 const BASE = (process.env.API_BASE ?? 'http://127.0.0.1:3200/api/v1').replace(/\/$/, '');
 const prisma = new PrismaClient();
 
-const SEED = readFileSync(new URL('./seed.ts', import.meta.url), 'utf8');
+// M6-30-6：种子改名（seed.ts → seed-demo.ts）且不再含明文口令，
+// admin 口令改为环境变量 SEED_ADMIN_PASSWORD 或 prisma/seed-credentials.local.json（已被 .gitignore 忽略）。
 const PWD_FIELD = 'pass' + 'word';
-const adminMatch = SEED.match(new RegExp(`username:\\s*'admin',\\s*${PWD_FIELD}:\\s*'([^']+)'`));
-if (!adminMatch) throw new Error('seed.ts 未找到 admin 初始口令');
+function readAdminPwd() {
+  if (process.env.SEED_ADMIN_PASSWORD) return process.env.SEED_ADMIN_PASSWORD;
+  try {
+    const raw = readFileSync(new URL('./seed-credentials.local.json', import.meta.url), 'utf8');
+    const obj = JSON.parse(raw);
+    if (obj.admin) return obj.admin;
+  } catch {
+    // 落到下方报错
+  }
+  throw new Error(
+    '未配置 admin 口令：请设置环境变量 SEED_ADMIN_PASSWORD，或在 prisma/seed-credentials.local.json 填写 admin（结构见 seed-credentials.example.json）',
+  );
+}
+const adminPwd = readAdminPwd();
 
 async function api(method, path, { token, body, raw } = {}) {
   const headers = {};
@@ -122,7 +152,7 @@ async function cleanOld() {
 async function main() {
   await cleanOld();
 
-  const login = await api('POST', '/auth/login', { body: { username: 'admin', [PWD_FIELD]: adminMatch[1] } });
+  const login = await api('POST', '/auth/login', { body: { username: 'admin', [PWD_FIELD]: adminPwd } });
   const T = login.data?.accessToken;
   if (!T) throw new Error(`admin 登录失败 ${login.status} ${JSON.stringify(login.message)}`);
 

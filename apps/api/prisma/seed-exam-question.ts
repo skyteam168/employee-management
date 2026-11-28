@@ -6,6 +6,23 @@
  */
 import { PrismaClient } from '@prisma/client';
 
+// ===== 生产防线（M6-30-6）：演示数据一律不准进正式库 =====
+// 不设 SEED_DEMO=1 直接拒绝执行，避免在生产机上误跑演示种子脚本。
+if (process.env.SEED_DEMO !== '1') {
+  console.error(
+    [
+      '',
+      '✖ 拒绝执行：prisma/seed-exam-question.ts 是演示数据播种脚本，只允许在开发/演示环境使用。',
+      '',
+      '  · 本地演示环境确需播种：SEED_DEMO=1 pnpm tsx prisma/seed-exam-question.ts',
+      '  · 生产首次部署建管理员：RUN_SEED=1 ./infra/deploy.sh（走 scripts/init-admin.mjs）',
+      '  · 正式库去演示化：node scripts/prune-demo.mjs --dry-run',
+      '',
+    ].join('\n'),
+  );
+  process.exit(1);
+}
+
 const prisma = new PrismaClient();
 
 type SeedOption = { key: string; zh: string; vi: string; en?: string; correct?: boolean };

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+﻿import { Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { ERRORS, type CurrentUser, type LoginResult } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
@@ -11,6 +11,59 @@ import type { ChangePasswordDto, LoginDto } from './dto/auth.dto';
 
 const MAX_LOGIN_FAILS = 5;
 const LOCK_MINUTES = 15;
+
+/**
+ * M6-30-6：弱口令黑名单（不区分大小写）。
+ * 只收录「一看就不可能是现场自己设的」那批：默认口令、键盘序、连续数字、
+ * 与本系统相关的固定串。比较前统一转小写。
+ */
+const WEAK_PASSWORDS = new Set([
+  'admin123',
+  'admin1234',
+  'admin@123',
+  'administrator',
+  'password',
+  'password1',
+  'password12',
+  'password123',
+  'passw0rd',
+  'p@ssw0rd',
+  'qwerty123',
+  'qwertyuiop',
+  '12345678',
+  '123456789',
+  '1234567890',
+  '11111111',
+  '88888888',
+  'iloveyou',
+  'letmein1',
+  'welcome1',
+  'welcome123',
+  'changeme',
+  'test1234',
+  'hr123456',
+  'worker123',
+  'employee1',
+  'flyknit1',
+  'flyknit123',
+  'sz123456',
+]);
+
+/**
+ * M6-30-6：弱口令判定。
+ * 前置规则（≥8 位且含字母与数字）已由 ChangePasswordDto 校验，这里只查：
+ *   ① 命中黑名单；② 包含用户名；③ 包含姓名片段；④ 单一字符重复（如 aaaaaaaa）。
+ */
+function isWeakPassword(password: string, username: string, displayName: string): boolean {
+  const pwd = password.toLowerCase();
+  if (WEAK_PASSWORDS.has(pwd)) return true;
+  if (/^(.)\1+$/.test(password)) return true;
+  const uname = username.trim().toLowerCase();
+  if (uname.length >= 3 && pwd.includes(uname)) return true;
+  const name = displayName.trim().toLowerCase().replace(/\s+/g, '');
+  if (name.length >= 3 && pwd.includes(name)) return true;
+  return false;
+}
 
 /**
  * 认证用例（rule.md §4.1）。Controller/MCP 共用本层，禁止在适配器里写业务。
@@ -99,7 +152,7 @@ export class AuthService {
       accessToken,
       refreshToken,
       user: this.toCurrentUser(principal),
-      mustChangePassword: user.mustChangePassword,
+      mustChangePassword: principal.mustChangePassword,
     };
   }
 
@@ -121,7 +174,7 @@ export class AuthService {
       accessToken,
       refreshToken: newRefreshToken,
       user: this.toCurrentUser(principal),
-      mustChangePassword: user.mustChangePassword,
+      mustChangePassword: principal.mustChangePassword,
     };
   }
 
@@ -138,6 +191,10 @@ export class AuthService {
 
     if (await bcrypt.compare(dto.newPassword, user.password)) {
       throw new BizException(ERRORS.SYS_VALIDATION_FAILED, '新密码不能与原密码相同');
+    }
+
+    if (isWeakPassword(dto.newPassword, user.username, user.displayName)) {
+      throw new BizException(ERRORS.AUTH_WEAK_PASSWORD);
     }
 
     const hash = await bcrypt.hash(dto.newPassword, 10);
@@ -185,6 +242,7 @@ export class AuthService {
       permissions: principal.permissions,
       dataScopes: principal.dataScopes,
       scopedDeptIds: principal.scope.all ? undefined : principal.scope.deptIds,
+      mustChangePassword: principal.mustChangePassword,
     };
   }
 }

@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { ERRORS } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
-import { IS_PUBLIC_KEY, TRACE_ID_HEADER } from '../constants';
+import { IS_PUBLIC_KEY, PASSWORD_CHANGE_ALLOWED_KEY, TRACE_ID_HEADER } from '../constants';
 import { AccessService } from '../access/access.service';
 import type { RequestAuth } from '../context/auth-context';
 
@@ -56,6 +56,16 @@ export class JwtAuthGuard implements CanActivate {
 
     const principal = await this.accessService.resolve(payload.sub);
     if (!principal) throw new BizException(ERRORS.AUTH_ACCOUNT_DISABLED);
+
+    // M6-30-6：首次登录待改密时，除改密 / 登出 / me（带 @AllowPasswordChangePending）
+    // 外一律拦下。前端会跳改密页，这里保证直接调接口也绕不过。
+    if (principal.mustChangePassword) {
+      const changeAllowed = this.reflector.getAllAndOverride<boolean>(PASSWORD_CHANGE_ALLOWED_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
+      if (!changeAllowed) throw new BizException(ERRORS.AUTH_PASSWORD_CHANGE_REQUIRED);
+    }
 
     const traceHeader = request.headers[TRACE_ID_HEADER];
     request.auth = {

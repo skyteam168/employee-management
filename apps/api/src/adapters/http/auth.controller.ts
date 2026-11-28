@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { LoginResult } from '@em/shared';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
+import { AllowPasswordChangePending } from '../../core/decorators/allow-password-change-pending.decorator';
 import { Public } from '../../core/decorators/public.decorator';
 import type { RequestAuth } from '../../core/context/auth-context';
 import { AuthService } from '../../modules/auth/auth.service';
@@ -35,6 +36,7 @@ export class AuthController {
     return this.authService.refresh(dto.refreshToken);
   }
 
+  @AllowPasswordChangePending()
   @Post('logout')
   @ApiBearerAuth()
   @ApiOperation({ summary: '退出登录（记录审计）' })
@@ -42,6 +44,7 @@ export class AuthController {
     return this.authService.logout(auth);
   }
 
+  @AllowPasswordChangePending()
   @Get('me')
   @ApiBearerAuth()
   @ApiOperation({ summary: '当前登录用户、角色、权限码与数据范围' })
@@ -49,6 +52,7 @@ export class AuthController {
     return this.authService.me(auth);
   }
 
+  @AllowPasswordChangePending()
   @Post('change-password')
   @ApiBearerAuth()
   @ApiOperation({ summary: '修改本人密码' })
