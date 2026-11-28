@@ -4,7 +4,7 @@ import type { EmployeeService } from '../../modules/employee/employee.service';
 import { TalkService } from '../../modules/talk/talk.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, defineTool, zDate, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, zDate, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
 
 /** 保密级别（与 talk.dto.ts 的 SECRECY 一致） */
 const SECRECY = ['NORMAL', 'INTERNAL', 'CONFIDENTIAL'] as const;
@@ -36,6 +36,8 @@ export function createTalkMcpTools(
           keyword: SCHEMA.text('主题 / 员工工号姓名 模糊检索', 60),
           page: SCHEMA.page,
           pageSize: { ...SCHEMA.pageSize, maximum: 100, description: '每页条数（默认 20，上限 100）' },
+          fields: SCHEMA.fields,
+          view: SCHEMA.view,
         },
         additionalProperties: false,
       },
@@ -50,6 +52,8 @@ export function createTalkMcpTools(
           keyword: zKeyword(60),
           page: zPage,
           pageSize: zPageSize(100),
+          fields: zFields,
+          view: zView,
         })
         .refine((value) => !value.from || !value.to || value.from <= value.to, {
           message: 'from 不能晚于 to',
@@ -67,7 +71,30 @@ export function createTalkMcpTools(
           pageSize: args.pageSize,
         };
         const result = await deps.talk.list(auth, query);
-        return { payload: result, resultCount: result.items.length };
+        const { items, ...rest } = result;
+        const payload = compactResult(
+          rest as unknown as Record<string, unknown>,
+          items as unknown as Record<string, unknown>[],
+          {
+            rowsKey: 'items',
+            fields: args.fields,
+            view: args.view,
+            summaryFields: [
+              'id',
+              'employeeNo',
+              'employeeName',
+              'deptNameZh',
+              'talkAt',
+              'type',
+              'typeLabelZh',
+              'secrecy',
+              'topic',
+              'talkerName',
+              'attachmentCount',
+            ],
+          },
+        );
+        return { payload, resultCount: items.length };
       },
     },
     requestAuth,

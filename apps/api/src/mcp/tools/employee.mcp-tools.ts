@@ -8,7 +8,7 @@ import { SkillBoardService } from '../../modules/skill-board/skill-board.service
 import type { SkillBoardQueryDto } from '../../modules/skill-board/dto/skill-board.dto';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, compactResult, defineTool, zFields, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
 
 /**
  * employee 组只读工具（M5-02）：
@@ -44,6 +44,7 @@ export function createEmployeeMcpTools(
           page: SCHEMA.page,
           pageSize: SCHEMA.pageSize,
           fields: SCHEMA.fields,
+          view: SCHEMA.view,
         },
         additionalProperties: false,
       },
@@ -56,6 +57,7 @@ export function createEmployeeMcpTools(
         page: zPage,
         pageSize: zPageSize(200),
         fields: zFields,
+        view: zView,
       }),
       async call(args, _ctx, auth) {
         const query: EmployeeQueryDto = {
@@ -73,6 +75,19 @@ export function createEmployeeMcpTools(
         const payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
           rowsKey: 'items',
           fields: args.fields,
+          view: args.view,
+          // summary：工号 / 姓名 / 组织 / 岗位 / 在职状态，够 Agent 定位入，不够再用 detail
+          summaryFields: [
+            'id',
+            'employeeNo',
+            'displayName',
+            'deptName',
+            'workshopName',
+            'positionName',
+            'employeeType',
+            'employmentStatus',
+            'hireDate',
+          ],
         });
         return { payload, resultCount: items.length };
       },

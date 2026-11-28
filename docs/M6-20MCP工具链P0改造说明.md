@@ -1,9 +1,9 @@
 # M6-20 MCP 工具链 P0 改造说明
 
-- 完成时间：2026-11-27 18:10（17:52 登记，18:00 开工）
+- 完成时间：2026-11-27 18:10（17:52 登记，18:00 开工）；2026-11-28 08:36 补齐 P0 缺口并同步部署 8443
 - 依据：`D:\AIWORK\employee-manager MCP 问题清单与优化建议.md` 问题 1~4（领导实测复盘）
 - 口径确认：返回体可破坏性改（调用方只有自测，无外部兼容包袱）
-- 验收：`apps/api/scripts/mcp-probe.mjs` **93/93 PASS**（新增 8 条用例）
+- 验收：`apps/api/scripts/mcp-probe.mjs` **99/99 PASS**（两轮共新增 14 条用例）
 
 ---
 
@@ -93,11 +93,59 @@ node apps/api/scripts/m6-20-grant-election-tools.mjs agt_bedf0aa5343f
 
 脚本只追加 READ 授权，不改已有授权、不动客户端密钥、不碰业务数据；重复执行会跳过已存在项。
 
-## 六、未覆盖 / 转后续
+## 六、第二轮补充（2026-11-28 08:36）
+
+第一轮把四项主任务做完了，但对照 P0 原文还有三处缺口，本轮补齐：
+
+### 6.1 `view: summary | detail` 视图投影
+
+- `compactResult()` 新增 `view` 与 `summaryFields` 两个选项：`summary`（默认）只回结论字段，`detail` 回全部字段（仍受 `fields` 白名单与字节预算约束）。
+- 接入范围：`employee.search`、`appraisal.list`、`election.list`、`election.candidates`、`election.result`、`talk.list`。
+- 两个容易踩的细节：
+  - `election.result` 的 summary **保留** `dimensionScores`（五维分），只把逐人投票明细（`voteApprove/Reject/Abstain`）挤到 detail；
+  - `employee.search` 的 summary **保留** `id`——探针 A9（DEPT 收窄）要用行 `id` 续调 `employee.get_profile`，去掉 `id` 会让该用例 FAIL（已实测踩到并修正）。
+
+### 6.2 运维字段默认剔除
+
+- `tool.helper.ts` 新增 `OPS_FIELDS`（`version`、`createdAt`、`updatedAt`、`submittedAt`、`reviewedAt`、`appraiserName` 等）。
+- 规则：不传 `fields` 时按 `OPS_FIELDS` 剔除；显式在 `fields` 里点名则照回（不阻断调试）。
+
+### 6.3 错误体可指导（9102）
+
+- `mcp-gateway.ts` 的 `failure()` 增加 `extra?: Record<string, unknown>`，以合并方式并入 `error.data`，不影响原有 `errorCode/message`。
+- 未授权分支现在返回：
+
+```json
+{"errorCode":9102,"message":"...","data":{"missingScopes":["tool:<toolName>"],"applyUrl":"...","fallback":"..."}}
+```
+
+- 沿用既有 `AGENT_TOOL_FORBIDDEN`=9102，**不新增错误码**；`missingScopes` 只描述缺的授权项，不改鉴权逻辑。
+
+### 6.4 本轮验收
+
+| 项 | 结果 |
+|---|---|
+| `tsc -p tsconfig.build.json --noEmit` | 退出码 0 |
+| `pnpm --filter @em/api build` | 通过 |
+| `mcp-probe.mjs`（99 条） | **99/99 PASS** |
+| 新增用例 | `appraisal.list` summary 默认投影、`view=detail` 全字段、`fields` 显式点名运维字段仍回、`employee.search` summary 投影、9102 `missingScopes`（敏感工具）、9102 `missingScopes`（未授权客户端） |
+
+## 七、8443 同步部署（docker em-api / em-web）
+
+领导要求在 8443 上实测 MCP，执行步骤与结果：
+
+1. `docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.prod build api` —— 重建 `em-api:latest`（前端无改动，`em-web` 不重建）；
+2. `... up -d --no-build` —— 容器 `em-api` Healthy，`em-web` 保持 Running；
+3. 一致性校验：`docker exec em-api md5sum /app/apps/api/dist/mcp/tools/{employee,election}.mcp-tools.js tool.helper.js` 与宿主 `dist` 同文件 MD5 逐一相等；
+4. 链路实测：`GET https://127.0.0.1:8443/` → **200**；`POST /mcp`（无鉴权）→ **401**；`POST /mcp/oauth/token`（缺凭据）→ **400 + 9001**；`GET /mcp` → 405（stateless 仅收 POST，符合预期）。
+
+> 环境顺序注意：该套栈的 MySQL 也是容器（`em-mysql`，宿主 3308）。机器重启后要先等 Docker 引擎就绪、MySQL 容器起来，API 才能连库；本轮就踩到了这个顺序（先起 API → `P1001 Can't reach database server at 127.0.0.1:3308`）。
+
+## 八、未覆盖 / 转后续
 
 登记时的 P0 范围里还有几项没做，转入 M6-21 及后续批次：
 
 - `exam_task_list`、`appraisal_cycle_list` 两个列表入口（与 `election.list` 同法）；
-- `view: summary|detail` 视图参数（列表默认 summary、剔除 `version/updatedAt/submittedAt/reviewedAt/appraiserName` 等运维字段）；
-- cursor 分页；
-- 逐维度 `formula` + `detail[]` 换算说明（P0-3 只做到了「口径可见」，还没做到「每一步怎么算」）。
+- cursor 分页（现在只有 `page/pageSize` + 字节预算 `truncated`）；
+- 逐维度 `formula` + `detail[]` 换算说明（P0-3 只做到了「口径可见」，还没做到「每一步怎么算」）；
+- `applyUrl` 指向的页面：`view-registry.ts` 目前只有 `/system/users`、`/system/roles`、`/system/audit`，还没有 Agent 客户端授权页，指向需另行确认。

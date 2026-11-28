@@ -5,7 +5,7 @@ import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal
 import type { EmployeeService } from '../../modules/employee/employee.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, compactResult, defineTool, zDate, zFields, zKeyword, zPage, zPageSize, zUuid } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, zDate, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
 
 /** 考核记录状态（与 appraisal-record.dto.ts 的 RECORD_STATUS 一致） */
 const RECORD_STATUS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'APPEALING'] as const;
@@ -38,6 +38,7 @@ export function createAppraisalMcpTools(
           page: SCHEMA.page,
           pageSize: { ...SCHEMA.pageSize, maximum: 100, description: '每页条数（默认 20，上限 100）' },
           fields: SCHEMA.fields,
+          view: SCHEMA.view,
         },
         additionalProperties: false,
       },
@@ -53,6 +54,7 @@ export function createAppraisalMcpTools(
           page: zPage,
           pageSize: zPageSize(100),
           fields: zFields,
+          view: zView,
         })
         .refine((value) => !value.from || !value.to || value.from <= value.to, {
           message: 'from 不能晚于 to',
@@ -75,6 +77,21 @@ export function createAppraisalMcpTools(
         const payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
           rowsKey: 'items',
           fields: args.fields,
+          view: args.view,
+          // summary：记录号 / 人 / 期间 / 得分 / 等级 / 状态，足够回答「谁几分几级」
+          summaryFields: [
+            'code',
+            'employeeNo',
+            'employeeName',
+            'deptNameZh',
+            'templateNameZh',
+            'periodStart',
+            'periodEnd',
+            'totalScore',
+            'maxScore',
+            'gradeLevel',
+            'status',
+          ],
         });
         return { payload, resultCount: items.length };
       },

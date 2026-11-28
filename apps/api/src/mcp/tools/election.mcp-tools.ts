@@ -15,6 +15,7 @@ import {
   zPage,
   zPageSize,
   zUuid,
+  zView,
 } from './tool.helper';
 
 /** 资格筛选（与 election.dto.ts 的 ELECTION_ELIGIBLE_FILTERS 一致） */
@@ -56,6 +57,7 @@ export function createElectionMcpTools(
           page: SCHEMA.page,
           pageSize: { ...SCHEMA.pageSize, maximum: 100, description: '每页条数（默认 20，上限 100）' },
           fields: SCHEMA.fields,
+          view: SCHEMA.view,
         },
         additionalProperties: false,
       },
@@ -66,6 +68,7 @@ export function createElectionMcpTools(
         page: zPage,
         pageSize: zPageSize(100),
         fields: zFields,
+        view: zView,
       }),
       async call(args) {
         const query: ElectionListQueryDto = {
@@ -82,7 +85,20 @@ export function createElectionMcpTools(
             hint: '候选池用 election.candidates、最终分与维度分用 election.result；两者都支持传 electionCode（EL-YYYY-NNNN）或 electionId',
           },
           asRows(rows),
-          { fields: args.fields },
+          {
+            fields: args.fields,
+            view: args.view,
+            summaryFields: [
+              'id',
+              'code',
+              'nameZh',
+              'status',
+              'periodStart',
+              'periodEnd',
+              'candidateCount',
+              'eligibleCount',
+            ],
+          },
         );
         return { payload, resultCount: rows.length };
       },
@@ -109,6 +125,7 @@ export function createElectionMcpTools(
           page: SCHEMA.page,
           pageSize: { ...SCHEMA.pageSize, maximum: 200, description: '每页条数（默认 20，上限 200）' },
           fields: SCHEMA.fields,
+          view: SCHEMA.view,
         },
         additionalProperties: false,
       },
@@ -121,6 +138,7 @@ export function createElectionMcpTools(
         page: zPage,
         pageSize: zPageSize(200),
         fields: zFields,
+        view: zView,
       }),
       async call(args, _ctx, auth) {
         const electionId = await resolveElectionId(deps.elections, args.electionCode, args.electionId);
@@ -161,7 +179,24 @@ export function createElectionMcpTools(
               '本工具返回资格筛查快照（四类指标与淘汰原因）；最终分 / 排名 / 当选 / 五维得分请用 election.result',
           },
           asRows(page.rows),
-          { fields: args.fields },
+          {
+            fields: args.fields,
+            view: args.view,
+            // summary：人 / 组织 / 资格结论 / 关键指标，构成「谁进了池、谁被淘汰、差在哪」
+            summaryFields: [
+              'employeeNo',
+              'displayName',
+              'deptNameZh',
+              'teamNameZh',
+              'eligible',
+              'failReasons',
+              'skillLevel',
+              'requiredSkillLevel',
+              'examScoreRate',
+              'appraisalScoreRate',
+              'seniorityMonths',
+            ],
+          },
         );
         return { payload, resultCount: page.rows.length };
       },
@@ -178,6 +213,7 @@ export function createElectionMcpTools(
           electionId: SCHEMA.uuid('评选批次 id（与 electionCode 二选一；都不传取最新一届）'),
           electionCode: SCHEMA.text(`评选批次业务编号，${CODE_HINT}（与 electionId 二选一，优先生效）`, 32),
           fields: SCHEMA.fields,
+          view: SCHEMA.view,
         },
         additionalProperties: false,
       },
@@ -185,6 +221,7 @@ export function createElectionMcpTools(
         electionId: zUuid.optional(),
         electionCode: zKeyword(32),
         fields: zFields,
+        view: zView,
       }),
       async call(args, _ctx, auth) {
         const electionId = await resolveElectionId(deps.elections, args.electionCode, args.electionId);
@@ -198,7 +235,24 @@ export function createElectionMcpTools(
               'dimensionScores 为五维 0–100 分（appraisal 考核 / exam 考试 / skill 技能 / seniority 工龄 / vote 评议），config.weights 为各维权重；未结算的批次 rows 为空',
           },
           asRows(rows),
-          { fields: args.fields },
+          {
+            fields: args.fields,
+            view: args.view,
+            // summary：结论优先（最终分 / 排名 / 当选 / 五维得分）；投票明细进 detail
+            summaryFields: [
+              'employeeNo',
+              'name',
+              'deptName',
+              'teamName',
+              'dimensionScores',
+              'objectiveScore',
+              'voteApproveRate',
+              'finalScore',
+              'rank',
+              'elected',
+              'termLimitSkipped',
+            ],
+          },
         );
         return { payload, resultCount: rows.length };
       },

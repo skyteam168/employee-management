@@ -463,6 +463,47 @@ async function businessSuite(tempSecret) {
     `keys=${fieldKeys.join(',')}`,
   );
 
+  // ---- M6-20 P0-3：view 投影 + 运维字段剔除 ----
+  const appraisalsSummary = await callTool(auth, 'appraisal.list', { page: 1, pageSize: 2 });
+  const sumRow = appraisalsSummary.payload?.items?.[0] ?? {};
+  const sumKeys = Object.keys(sumRow);
+  check(
+    'appraisal.list 默认 summary：只回核心字段且含关键指标',
+    appraisalsSummary.ok &&
+      appraisalsSummary.payload?.view === 'summary' &&
+      sumKeys.includes('employeeNo') &&
+      sumKeys.includes('totalScore') &&
+      !sumKeys.includes('version') &&
+      !sumKeys.includes('updatedAt'),
+    `view=${appraisalsSummary.payload?.view} keys=${sumKeys.join(',')}`,
+  );
+  const appraisalsDetail = await callTool(auth, 'appraisal.list', { page: 1, pageSize: 1, view: 'detail' });
+  const detailKeys = Object.keys(appraisalsDetail.payload?.items?.[0] ?? {});
+  check(
+    'appraisal.list view=detail：全量业务字段，运维字段仍剔除',
+    appraisalsDetail.ok &&
+      appraisalsDetail.payload?.view === 'detail' &&
+      detailKeys.length > sumKeys.length &&
+      !detailKeys.includes('version') &&
+      !detailKeys.includes('updatedAt'),
+    `detailKeys=${detailKeys.length} summaryKeys=${sumKeys.length}`,
+  );
+  const opsPick = await callTool(auth, 'appraisal.list', { page: 1, pageSize: 1, fields: 'employeeNo,version' });
+  const opsKeys = Object.keys(opsPick.payload?.items?.[0] ?? {});
+  check(
+    'fields 显式点名运维字段时仍返回（尊重明确请求）',
+    opsPick.ok && opsKeys.includes('version') && !opsKeys.includes('updatedAt'),
+    `keys=${opsKeys.join(',')}`,
+  );
+  const employeesSummary = await callTool(auth, 'employee.search', { page: 1, pageSize: 2 });
+  check(
+    'employee.search 默认 summary：不含 version / updatedAt',
+    employeesSummary.ok &&
+      employeesSummary.payload?.view === 'summary' &&
+      (employeesSummary.payload?.items ?? []).every((row) => !('version' in row) && !('updatedAt' in row)),
+    `view=${employeesSummary.payload?.view} keys=${Object.keys(employeesSummary.payload?.items?.[0] ?? {}).join(',')}`,
+  );
+
   // ---- 参数校验统一 9001 ----
   const oversized = await callTool(auth, 'employee.search', { pageSize: 9999 });
   check('employee.search pageSize 越界 → isError + 9001', oversized.ok === false && oversized.code === 9001, `code=${oversized.code}`);
@@ -479,6 +520,14 @@ async function businessSuite(tempSecret) {
   try {
     const denied = await callTool(auth, 'talk.list', {});
     check('talk.list 未开放敏感字段 → isError + 9102', denied.ok === false && denied.code === 9102, `code=${denied.code}`);
+    check(
+      '9102 错误体带 missingScopes / applyUrl / fallback',
+      Array.isArray(denied.payload?.missingScopes) &&
+        denied.payload.missingScopes.includes('talk.list.sensitive') &&
+        denied.payload.applyUrl === '/system/agents' &&
+        Array.isArray(denied.payload.fallback),
+      `scopes=${JSON.stringify(denied.payload?.missingScopes)} applyUrl=${denied.payload?.applyUrl} fallback=${JSON.stringify(denied.payload?.fallback)}`,
+    );
   } finally {
     await prisma.agentToolGrant.update({ where: { id: talkGrant.id }, data: { allowSensitive: true } });
   }
@@ -517,6 +566,11 @@ async function unauthorizedClientSuite() {
     }
   })();
   check('未授权客户端调用 → isError + 9102', call.json?.result?.isError === true && payload.code === 9102, `code=${payload.code}`);
+  check(
+    '未授权客户端 9102 带 missingScopes（可指导申请授权）',
+    Array.isArray(payload.missingScopes) && payload.missingScopes.includes('tool:system.ping') && payload.applyUrl === '/system/agents',
+    `scopes=${JSON.stringify(payload.missingScopes)} applyUrl=${payload.applyUrl}`,
+  );
 }
 
 async function stdioSuite(tempSecret) {

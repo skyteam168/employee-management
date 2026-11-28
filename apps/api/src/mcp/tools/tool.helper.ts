@@ -81,7 +81,14 @@ export const SCHEMA = {
     type: 'string',
     maxLength: 400,
     description:
-      '要返回的字段白名单（逗号分隔，如「employeeNo,displayName,deptNameZh」）；不传则返回全部非空字段',
+      '要返回的字段白名单（逗号分隔，如「employeeNo,displayName,deptNameZh」）；不传则按 view 返回',
+  },
+  view: {
+    type: 'string',
+    enum: ['summary', 'detail'],
+    default: 'summary',
+    description:
+      '返回视图：summary（默认）只回行级核心字段；detail 回全部业务字段（运维字段依然剔除）。fields 显式指定时以 fields 为准',
   },
   date: (description: string) => ({
     type: 'string',
@@ -112,6 +119,35 @@ export const zKeyword = (maxLength = 120) =>
 /** 字段白名单（M6-20 P0-4）：Agent 可只取需要的字段，避免返回体过大 */
 export const zFields = z.string().max(400).optional();
 
+/** 返回视图（M6-20 P0-3）：列表类默认 summary，显式 detail 才回全量 */
+export const VIEWS = ['summary', 'detail'] as const;
+export type McpView = (typeof VIEWS)[number];
+export const zView = z.enum(VIEWS).optional();
+
+/**
+ * 运维字段（M6-20 P0-3）：version / updatedAt / 审批痕迹等对「业务结论」无用，
+ * 默认剔除——既减小返回体，也避免 Agent 把接口的更新时间当成业务口径。
+ * `fields` 显式点名时仍返回，尊重调用方的明确请求。
+ */
+export const OPS_FIELDS = new Set<string>([
+  'version',
+  'updatedAt',
+  'createdBy',
+  'updatedBy',
+  'deletedAt',
+  'tenantId',
+  'isDeleted',
+  'sortOrder',
+  'submittedAt',
+  'reviewedAt',
+  'reviewerName',
+  'appraiserName',
+  'appealedAt',
+  'screenedAt',
+  'publishedAt',
+  'lastUsedAt',
+]);
+
 /**
  * M6-20 P0-4：返回体裁剪。
  * 证据：`appraisal.list` 15 条 = 14.2KB、`employee.search` 14 人 = 6.4KB、`election.candidates`
@@ -124,17 +160,22 @@ export const RESULT_BUDGET_BYTES = Number(process.env.MCP_RESULT_BUDGET_BYTES ??
 export interface CompactOptions {
   /** 行数组在返回体里的键名，默认 rows（员工检索 / 考核列表是 items） */
   rowsKey?: string;
-  /** 字段白名单（逗号分隔） */
+  /** 字段白名单（逗号分隔），优先级高于 view */
   fields?: string;
   /** 字节预算，默认 RESULT_BUDGET_BYTES */
   maxBytes?: number;
+  /** 返回视图；不传时按是否给了 summaryFields 推断（给了即 summary） */
+  view?: McpView;
+  /** summary 视图保留的字段；不传则只保留标量字段（去掉嵌套对象 / 数组） */
+  summaryFields?: string[];
 }
 
 function pruneRow<T extends Record<string, unknown>>(
   row: T,
   whitelist?: string[],
 ): Record<string, unknown> {
-  const keys = whitelist ?? Object.keys(row);
+  // 未给白名单时按 OPS_FIELDS 剔除运维字段（version / updatedAt / 审批痕迹等）
+  const keys = whitelist ?? Object.keys(row).filter((key) => !OPS_FIELDS.has(key));
   const out: Record<string, unknown> = {};
   for (const key of keys) {
     const value = row[key];
@@ -142,6 +183,16 @@ function pruneRow<T extends Record<string, unknown>>(
     out[key] = value;
   }
   return out;
+}
+
+/** summary 视图的兜底字段集：只要标量，嵌套对象 / 数组留给 detail */
+function scalarFields(row: Record<string, unknown> | undefined): string[] | undefined {
+  if (!row) return undefined;
+  return Object.keys(row).filter(
+    (key) =>
+      !OPS_FIELDS.has(key) &&
+      (row[key] === null || row[key] === undefined || typeof row[key] !== 'object'),
+  );
 }
 
 /** 把分页结果裁到字节预算内；`bytes` 是返回体估算体积，便于 Agent 自行判断是否再分页 */
@@ -152,12 +203,15 @@ export function compactResult<T extends Record<string, unknown>>(
 ): Record<string, unknown> {
   const rowsKey = opts.rowsKey ?? 'rows';
   const maxBytes = opts.maxBytes ?? RESULT_BUDGET_BYTES;
+  const view: McpView = opts.view ?? (opts.summaryFields ? 'summary' : 'detail');
   const whitelist = opts.fields
     ? opts.fields
         .split(',')
         .map((field) => field.trim())
         .filter(Boolean)
-    : undefined;
+    : view === 'summary'
+      ? (opts.summaryFields ?? scalarFields(rows[0] as Record<string, unknown> | undefined))
+      : undefined;
   const pruned = rows.map((row) => pruneRow(row, whitelist));
   const kept: Record<string, unknown>[] = [];
   let bytes = Buffer.byteLength(JSON.stringify(base), 'utf8');
@@ -168,11 +222,19 @@ export function compactResult<T extends Record<string, unknown>>(
     bytes += size;
   }
   const omitted = pruned.length - kept.length;
-  const payload: Record<string, unknown> = { ...base, returned: kept.length, [rowsKey]: kept, bytes };
+  const payload: Record<string, unknown> = {
+    ...base,
+    view,
+    returned: kept.length,
+    [rowsKey]: kept,
+    bytes,
+  };
   if (omitted > 0) {
     payload.truncated = true;
     payload.omittedRows = omitted;
     payload.hint = `返回体按 ${maxBytes} 字节预算裁剪，本次省略 ${omitted} 行；可用 fields 精简字段、page/pageSize 翻页，或用 keyword / 时间范围收窄后再取`;
+  } else if (view === 'summary' && !opts.fields) {
+    payload.hint = 'summary 视图只回核心字段；要全量请传 view=detail，或按需用 fields 指定字段';
   }
   return payload;
 }

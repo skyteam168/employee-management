@@ -157,7 +157,13 @@ export class McpGateway {
 
     const grant = principal.grants.get(handler.name);
     if (!grant) {
-      return finish(this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `tool not granted: ${handler.name}`));
+      return finish(
+        this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `tool not granted: ${handler.name}`, {
+          missingScopes: [`tool:${handler.name}`],
+          applyUrl: AGENT_GRANT_URL,
+          fallback: this.fallbackTools(handler, principal),
+        }),
+      );
     }
 
     // ③ 主体身份：停用 / 删除一律 9101（M5-05 把这一步从 handler 内部提前到网关）
@@ -182,7 +188,10 @@ export class McpGateway {
     const missing = (handler.requiredPermissions ?? []).filter((code) => !hasPermission(auth.permissions, code));
     if (missing.length > 0) {
       return await finish(
-        this.failure(ERRORS.AUTH_FORBIDDEN, `missing permission: ${missing.join(',')} (${handler.name})`),
+        this.failure(ERRORS.AUTH_FORBIDDEN, `missing permission: ${missing.join(',')} (${handler.name})`, {
+          missingPermissions: missing,
+          applyUrl: ROLE_PERMISSION_URL,
+        }),
       );
     }
 
@@ -220,7 +229,13 @@ export class McpGateway {
     }
 
     if (handler.def.sensitive && !grant.allowSensitive) {
-      return await finish(this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`));
+      return await finish(
+        this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`, {
+          missingScopes: [`${handler.name}.sensitive`],
+          applyUrl: AGENT_GRANT_URL,
+          fallback: this.fallbackTools(handler, principal, true),
+        }),
+      );
     }
 
     const callCtx: McpCallContext = {
@@ -299,6 +314,7 @@ export class McpGateway {
   private failure(
     def: { code: number; messageZh: string; messageVi: string; messageEn: string },
     detail: string,
+    extra?: Record<string, unknown>,
   ): McpToolOutcome {
     return {
       ok: false,
@@ -311,8 +327,32 @@ export class McpGateway {
         messageVi: def.messageVi,
         messageEn: def.messageEn,
         detail,
+        ...(extra ?? {}),
       },
     };
+  }
+
+  /**
+   * M6-20 P0-3：9102 时给出「同一分组里已经能用的工具」。
+   * Agent 可以立刻降级取数（如档案详情被拒 → 先用 employee.search），而不是把问题抛回给人。
+   */
+  private fallbackTools(
+    handler: McpToolHandler,
+    principal: McpPrincipal,
+    nonSensitiveOnly = false,
+  ): string[] {
+    const candidates: string[] = [];
+    for (const item of this.registry.list()) {
+      if (item.name === handler.name) continue;
+      if (item.def.group !== handler.def.group) continue;
+      if (item.def.mode !== 'READ') continue;
+      const granted = principal.grants.get(item.name);
+      if (!granted) continue;
+      if (nonSensitiveOnly && item.def.sensitive) continue;
+      if (item.def.sensitive && !granted.allowSensitive) continue;
+      candidates.push(item.name);
+    }
+    return candidates.slice(0, 3);
   }
 
   /** 工具级错误走 isError，而不是 JSON-RPC error：Agent 侧才能读到结构化错误码 */
@@ -331,6 +371,10 @@ export class McpGateway {
     return result;
   }
 }
+/** M6-20 P0-3：错误体里的「去哪里申请」，与前端路由保持一致 */
+const AGENT_GRANT_URL = '/system/agents';
+const ROLE_PERMISSION_URL = '/system/roles';
+
 /**
  * M5-05：9103 响应里的「下一步该怎么做」（口径①：人工确认在 Agent 宿主完成）。
  * 文案随请求语言走，避免 Agent 把人话翻错。
