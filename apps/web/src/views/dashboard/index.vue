@@ -204,12 +204,25 @@ onMounted(() => {
 }
 
 .hero {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 22px 26px;
-  background: linear-gradient(96deg, #ffffff 0%, #f3f6ff 100%);
+  overflow: hidden;
+  /* M6-26：渐变与柔光全部走主题变量（由 stores/theme.ts 按主色 + 明暗派生） */
+  background: radial-gradient(70% 150% at 100% 0%, var(--fk-hero-glow) 0%, transparent 68%),
+    linear-gradient(96deg, var(--fk-hero-from) 0%, var(--fk-hero-to) 100%);
+}
+
+/* 左侧主色高光条：换主色 / 切暗色都跟着走 */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, var(--fk-blue) 0%, var(--fk-blue-deep) 100%);
 }
 
 .hero h2 {
@@ -223,6 +236,13 @@ onMounted(() => {
   margin: 0;
   font-size: 12px;
   color: var(--fk-text-muted);
+}
+
+/* 版本徽标：暗色下绿色 plain 标签对比偏低，改为跟随主题描边 + 主色字 */
+.hero :deep(.el-tag) {
+  border-color: var(--fk-border);
+  background: var(--fk-surface);
+  color: var(--fk-blue);
 }
 
 .stats {

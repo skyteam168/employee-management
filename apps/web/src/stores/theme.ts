@@ -59,6 +59,13 @@ function toHex(channel: number): string {
     .padStart(2, '0');
 }
 
+/** hex 转 rgba 字符串（用于柔光这类需要透明度的场景） */
+function toRgba(hex: string, alpha: number): string {
+  const [r, g, b] = toRgb(hex);
+  const a = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
 /** 把 base 按 weight（0~1）混入目标色，weight 为目标色占比 */
 function mix(base: string, target: string, weight: number): string {
   const a = toRgb(base);
@@ -115,6 +122,17 @@ export function applyTheme(mode: ThemeMode, primary: string): ResolvedTheme {
   style.setProperty('--fk-primary-soft', dark ? mix(base, DARK_MIX, 0.82) : mix(base, '#ffffff', 0.92));
   style.setProperty('--fk-sidebar-from', dark ? mix(base, '#000000', 0.55) : base);
   style.setProperty('--fk-sidebar-to', dark ? mix(base, '#000000', 0.72) : mix(base, '#000000', 0.28));
+
+  // 首页欢迎区（M6-26）：浅色向白淡染、暗色向深底淡染，主色 / 明暗一变即时跟随
+  if (dark) {
+    style.setProperty('--fk-hero-from', mix(accent, '#1c2534', 0.86));
+    style.setProperty('--fk-hero-to', mix(accent, '#141c2a', 0.94));
+    style.setProperty('--fk-hero-glow', toRgba(accent, 0.2));
+  } else {
+    style.setProperty('--fk-hero-from', mix(base, '#ffffff', 0.955));
+    style.setProperty('--fk-hero-to', mix(base, '#ffffff', 0.9));
+    style.setProperty('--fk-hero-glow', toRgba(base, 0.14));
+  }
 
   return resolved;
 }

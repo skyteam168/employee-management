@@ -3,6 +3,7 @@
   --fk-blue-deep: #042c66;
   --fk-red: #e65246;
   --fk-text: #333333;
+  --fk-text-strong: #1f2d3d;
   --fk-text-muted: #6b7280;
   --fk-bg: #f0f2f8;
   --fk-bg-soft: #f7f8fc;
@@ -22,6 +23,10 @@
   --fk-header-bg: rgba(255, 255, 255, 0.92);
   --fk-scroll-thumb: rgba(11, 32, 74, 0.18);
   --fk-on-primary: #ffffff;
+  /* 首页欢迎区（M6-26）：渐变 / 柔光，运行时由 stores/theme.ts 按主色派生覆盖 */
+  --fk-hero-from: #ffffff;
+  --fk-hero-to: #eef2fb;
+  --fk-hero-glow: rgba(6, 63, 142, 0.14);
 
   color: var(--fk-text);
   font-family: 'Microsoft YaHei', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
@@ -52,6 +57,7 @@ html.dark {
   --el-border-color-light: #2a3446;
   --el-border-color-lighter: #26304280;
   --fk-text: #e6ebf5;
+  --fk-text-strong: #f2f5fb;
   --fk-text-muted: #93a1b7;
   --fk-bg: #0e1420;
   --fk-bg-soft: #151d2b;
@@ -61,6 +67,10 @@ html.dark {
   --fk-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
   --fk-header-bg: rgba(21, 29, 43, 0.9);
   --fk-scroll-thumb: rgba(200, 214, 240, 0.22);
+  /* 欢迎区暗色默认值（theme.ts 会按主色覆盖） */
+  --fk-hero-from: #1c2534;
+  --fk-hero-to: #141c2a;
+  --fk-hero-glow: rgba(255, 255, 255, 0.06);
 }
 
 body {
