@@ -35,6 +35,37 @@ docker compose version >/dev/null 2>&1 || fail "未找到 docker compose 插件"
 [ -f "${HERE}/certs/server.key" ] || fail "缺少 infra/certs/server.key"
 grep -q '〔' "${HERE}/.env.prod" && fail "infra/.env.prod 里还有未填写的〔占位符〕"
 
+# ---------- 0.1 密钥强度预检（M6-30-4） ----------
+# 目的：开发默认密钥 / 长度不足的密钥一旦随发布上线，等于没有加密与验签。
+env_get() { grep -E "^$1=" "${HERE}/.env.prod" | head -n1 | cut -d= -f2- | tr -d '\r' || true; }
+check_secret() {
+  local key="$1" val="$2" pattern="$3"
+  [ -n "$val" ] || fail "infra/.env.prod 缺少 ${key}（用 infra/gen-secrets.sh 生成）"
+  case "$val" in
+    *em-dev*|*change-me*|*changeme*|*CHANGE_ME*)
+      fail "${key} 仍是开发默认值，先执行 infra/gen-secrets.sh --force 轮换" ;;
+  esac
+  [[ "$val" =~ $pattern ]] || fail "${key} 格式不合要求（期望 ${pattern}），用 infra/gen-secrets.sh 重新生成"
+}
+check_secret JWT_SECRET           "$(env_get JWT_SECRET)"           '^[0-9a-fA-F]{64}$'
+check_secret JWT_REFRESH_SECRET   "$(env_get JWT_REFRESH_SECRET)"   '^[0-9a-fA-F]{64}$'
+check_secret FIELD_ENCRYPT_KEY    "$(env_get FIELD_ENCRYPT_KEY)"    '^[0-9a-fA-F]{64}$'
+check_secret WEBHOOK_SECRET_KEY   "$(env_get WEBHOOK_SECRET_KEY)"   '^[0-9a-fA-F]{64}$'
+log "密钥预检通过（4 项均为 64 位十六进制且非开发默认值）"
+
+# CORS 白名单：同源部署可留空（默认拒绝跨域），填了就必须是 http(s):// 开头的地址
+CORS_ORIGINS_VAL="$(env_get CORS_ORIGINS)"
+if [ -n "$CORS_ORIGINS_VAL" ]; then
+  IFS=',' read -ra ORIGINS <<< "$CORS_ORIGINS_VAL"
+  for o in "${ORIGINS[@]}"; do
+    o_trim="$(printf '%s' "$o" | tr -d '[:space:]')"
+    case "$o_trim" in
+      http://*|https://*) : ;;
+      *) fail "CORS_ORIGINS 里的「${o_trim}」不是 http(s):// 开头的完整来源（协议+主机+可选端口）" ;;
+    esac
+  done
+fi
+
 cd "$ROOT"
 CURRENT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 log "当前版本 ${CURRENT_SHA}"

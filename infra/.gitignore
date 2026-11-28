@@ -1,5 +1,8 @@
 # 生产配置与证书：含口令与私钥，绝不入库
 .env.prod
+# 密钥轮换时 gen-secrets 生成的旧配置备份（同样含明文密钥）
+.env.prod.bak.*
+.env.secrets*
 certs/
 .deploy-state
 
