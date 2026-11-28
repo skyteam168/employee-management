@@ -353,8 +353,8 @@ onMounted(load);
 }
 
 .mine-card {
-  background: #fff;
-  border: 1px solid #e4e7ed;
+  background: var(--fk-surface);
+  border: 1px solid var(--el-border-color-light);
   border-radius: 10px;
   padding: 14px 16px;
 }

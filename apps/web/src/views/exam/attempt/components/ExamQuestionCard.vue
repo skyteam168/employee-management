@@ -176,7 +176,7 @@ function setFill(index: number, text: string): void {
 
 <style scoped>
 .q-card {
-  background: #fff;
+  background: var(--fk-surface);
   border: 1px solid #e4e7ed;
   border-radius: 10px;
   padding: 14px 16px 16px;

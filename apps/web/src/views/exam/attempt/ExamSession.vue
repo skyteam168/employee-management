@@ -520,8 +520,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  background: #fff;
-  border: 1px solid #e4e7ed;
+  background: var(--fk-surface);
+  border: 1px solid var(--el-border-color-light);
   border-radius: 10px;
 }
 
@@ -610,7 +610,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 @media (max-width: 1023px) {
@@ -628,8 +628,8 @@ onBeforeUnmount(() => {
     gap: 8px;
     padding: 8px 10px;
     margin-top: 12px;
-    background: #fff;
-    border-top: 1px solid #e4e7ed;
+    background: var(--fk-surface);
+    border-top: 1px solid var(--el-border-color-light);
   }
 
   .attempt-flow :deep(.q-card) {

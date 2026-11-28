@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import ElementPlus, { ElMessage } from 'element-plus';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 import 'element-plus/dist/index.css';
+import 'element-plus/theme-chalk/dark/css-vars.css';
 import App from './App.vue';
 import router, { resetMenuRoutes } from './router';
 import pinia from './stores';
@@ -9,7 +10,11 @@ import i18n, { translate } from './locales';
 import { setUnauthorizedHandler } from './api/http';
 import permissionDirective from './directives/permission';
 import { useAuthStore } from './stores/auth';
+import { initTheme } from './stores/theme';
 import './styles/index.css';
+
+// 主题（明/暗 + 主色）必须先于挂载落地，否则首屏会闪一下浅色
+initTheme();
 
 const app = createApp(App);
 

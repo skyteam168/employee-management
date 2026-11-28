@@ -329,7 +329,7 @@ onMounted(() => {
   padding: 14px 16px;
   border: 1px solid var(--fk-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--fk-surface);
   color: var(--fk-text);
   font-size: 13px;
   text-align: left;

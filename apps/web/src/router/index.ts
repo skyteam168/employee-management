@@ -162,6 +162,8 @@ router.beforeEach(async (to) => {
 /** 根据当前路由与语言刷新页面标题（切语言时也调用） */
 export function applyDocumentTitle(to: RouteLocationNormalized): void {
   const appName = i18n.global.t('common.appName');
+  // 标题后缀用品牌简称，避免「人员管理系统 · Flyknit 人员管理系统」这类重复
+  const appBrand = i18n.global.te('common.appShortName') ? i18n.global.t('common.appShortName') : appName;
   const locale = i18n.global.locale.value;
   let title = '';
   const key = to.meta.title;
@@ -172,7 +174,7 @@ export function applyDocumentTitle(to: RouteLocationNormalized): void {
     else if (locale === 'en-US') title = to.meta.menuNameEn || to.meta.menuNameZh;
     else title = to.meta.menuNameZh;
   }
-  document.title = title ? `${title} · ${appName}` : appName;
+  document.title = title ? `${title} · ${appBrand}` : appName;
 }
 
 router.afterEach((to) => {

@@ -989,9 +989,9 @@ onMounted(() => {
 
 .kpi-card {
   padding: 12px 16px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
-  background: #fff;
+  background: var(--fk-surface);
 }
 
 .kpi-card__label {

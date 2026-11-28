@@ -15,6 +15,14 @@
   --fk-sidebar-width: 232px;
   --fk-sidebar-width-collapsed: 64px;
 
+  /* 主题派生变量默认值，运行时由 stores/theme.ts 按主色内联覆盖 */
+  --fk-primary-soft: #eef2fb;
+  --fk-sidebar-from: var(--fk-blue);
+  --fk-sidebar-to: var(--fk-blue-deep);
+  --fk-header-bg: rgba(255, 255, 255, 0.92);
+  --fk-scroll-thumb: rgba(11, 32, 74, 0.18);
+  --fk-on-primary: #ffffff;
+
   color: var(--fk-text);
   font-family: 'Microsoft YaHei', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   font-size: 14px;
@@ -32,8 +40,32 @@ body,
   margin: 0;
 }
 
+/* ===== 暗色主题（M6-25）：Element Plus dark css-vars 负责组件，这里负责框架与品牌层 ===== */
+html.dark {
+  /* Element Plus 暗色底色调成带蓝的深灰，避免与品牌卡片脱节 */
+  --el-bg-color: #18202f;
+  --el-bg-color-overlay: #1b2434;
+  --el-fill-color-blank: #1f2937;
+  --el-fill-color-light: #202b3d;
+  --el-fill-color-lighter: #1d2636;
+  --el-border-color: #334055;
+  --el-border-color-light: #2a3446;
+  --el-border-color-lighter: #26304280;
+  --fk-text: #e6ebf5;
+  --fk-text-muted: #93a1b7;
+  --fk-bg: #0e1420;
+  --fk-bg-soft: #151d2b;
+  --fk-surface: #18202f;
+  --fk-border: #2a3446;
+  --fk-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --fk-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --fk-header-bg: rgba(21, 29, 43, 0.9);
+  --fk-scroll-thumb: rgba(200, 214, 240, 0.22);
+}
+
 body {
   background: var(--fk-bg);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 a {
@@ -69,7 +101,7 @@ a {
   height: 100vh;
   flex-shrink: 0;
   color: #fff;
-  background: linear-gradient(180deg, var(--fk-blue) 0%, var(--fk-blue-deep) 100%);
+  background: linear-gradient(180deg, var(--fk-sidebar-from) 0%, var(--fk-sidebar-to) 100%);
   transition: width 0.2s ease;
   z-index: 20;
 }
@@ -193,7 +225,7 @@ a {
   gap: 12px;
   height: var(--fk-header-height);
   padding: 0 20px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--fk-header-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--fk-border);
 }
@@ -333,7 +365,7 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(11, 32, 74, 0.18);
+  background: var(--fk-scroll-thumb);
   border-radius: 8px;
 }
 

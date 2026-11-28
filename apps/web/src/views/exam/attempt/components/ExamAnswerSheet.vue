@@ -58,7 +58,7 @@ function cellClass(item: AnswerSheetItem): string[] {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   margin-bottom: 8px;
 }
 
@@ -75,9 +75,9 @@ function cellClass(item: AnswerSheetItem): string[] {
 .sheet__cell {
   height: 36px;
   border-radius: 6px;
-  border: 1px solid #dcdfe6;
-  background: #fff;
-  color: #606266;
+  border: 1px solid var(--el-border-color);
+  background: var(--fk-surface);
+  color: var(--el-text-color-regular);
   font-size: 13px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -124,8 +124,8 @@ function cellClass(item: AnswerSheetItem): string[] {
   height: 10px;
   border-radius: 3px;
   display: inline-block;
-  border: 1px solid #dcdfe6;
-  background: #fff;
+  border: 1px solid var(--el-border-color);
+  background: var(--fk-surface);
 }
 
 .legend--answered {

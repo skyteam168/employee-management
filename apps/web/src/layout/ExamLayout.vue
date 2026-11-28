@@ -92,8 +92,8 @@ async function handleLogout(): Promise<void> {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 18px;
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+  background: var(--fk-surface);
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
 .exam-shell__brand {
