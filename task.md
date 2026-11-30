@@ -12,7 +12,7 @@
 > 状态图例：⬜ 待开始 ｜ 🔄 进行中 ｜ ✅ 已完成 ｜ ⛔ 阻塞 ｜ ⏸ 暂停 ｜ 🚫 已取消
 > 关联：`rule.md`（架构与规范）、`docs/`（详设）
 
-最近更新：2026-11-30 07:58 ｜ 维护：FlyknitBuddy
+最近更新：2026-11-30 08:05 ｜ 维护：FlyknitBuddy
 
 ---
 
@@ -261,6 +261,7 @@
 
 | 时间 | 事项 | 结果 |
 |---|---|---|
+| 11-30 08:05 | 推送｜main 推送 GitHub（领导准备部署） | ✅ `git push origin main` 成功，`85befaf..9b7bf5e` 已上 `origin/main`（`skyteam168/employee-management`），`git status -sb` 显示本地与远端一致、无待推提交。**同步向领导说明上线前仍存缺口（台账口径，不代领导决定）**：①`M6-30-5` 停用/离职账号即时失效未做 —— `apps/api/src/core/access/access.repository.ts` 查询仍只有 `{ id, deletedAt: null }` 不过滤 `status`，停用后旧 access 令牌最长 8h、refresh 30d 仍可调接口；②`M6-21~M6-23`（MCP 工具链 P1/P2 改造、系统侧数据治理）待排期，不影响主流程但影响 MCP 输出可信度；③`M6-24` 遗留：83 个历史提交内仍有旧演示口令字面量（未重写历史）；④目标工厂服务器上的「从零部署 → 建管理员 → 导入真实名单 → 真实业务跑通」整链演练未做，≥100 人真实名单导入未演练；⑤dev 库是否现在去演示化待领导定。 |
 | 11-30 07:58 | 收工｜M6-32 缝纫一车间开 WORKSHOP_CLERK 账号 + 真机验收 | ✅ 完成并提交。**复验**：`_work/m6-32-verify.mjs` 重跑 **18/18 PASS**，修复前 FAIL 的「按二车间过滤不越权」由 `rows=11` 转 `rows=0`。**界面验收（5173 真实登录，口令领导本人输入）**：菜单只剩「首页 / 员工档案查看 / 证书到期提醒 / 组织架构」，顶部显示角色「车间登记员」、数据范围「本部门及下级」、权限码 8；员工列表 11 条全为一车间、身份证列掩码；直接访问 `#/system/users` 落到「无权访问」页。**清理**：`clerk_ws01` + `NV9101` + 两次断言新建的 `NV928529`/`NV922274` 硬删除，员工 15→14、账号 10→9 回原状（`sys_audit_log` 留痕保留）。**文档**：`docs/权限矩阵.md` §5 补「本级无员工需先建」+「系统无『缝纫一车间』」、新增 §5.1 实测记录与过滤缺陷说明、变更记录一行。**环境**：Docker Desktop 未随开机启动导致 `em-mysql`/`em-web` 起不来，已启动；API 用 `node dist/main.js` 跑 :3200，web 用 `pnpm dev:web` 跑 :5173。 |
 | 11-30 07:44 | 继续开工｜M6-32 缝纫一车间开 WORKSHOP_CLERK 账号 + 真机验收 | 接上次断点：①确认 `employee.repository.ts` 越权过滤修复已在 `dist`（15:51 编译）；②Docker 引擎未启动（`em-mysql` 3308 / `em-web` 8080 均未跑）→ 启 Docker Desktop 后 em-mysql/em-api/em-web 三容器 health；③起本地 API :3200 + vite :5173（proxy→3200）复验。 |
 | 11-28 15:40 | 开工｜M6-32 缝纫一车间（一车间 WS01）开 WORKSHOP_CLERK 账号 + 真机验收 | 领导要求：按 `docs/权限矩阵.md` §5 用浏览器走一遍，真实登录验新增员工与跨部门访问。**开工核查（只读）**：①`WORKSHOP_CLERK` 已落地：8 权限（`employee:profile:read/create/update/import/export`、`employee:certificate:read/update`、`system:dept:read`）+ 1 条 `DEPT` 范围（`scopeId=null`，按账号员工部门动态解析）；②部门树只有 `WS01 一车间 / WS02 二车间`，**无「缝纫一车间」**（缝制部 `DP0102` 在一车间下），本次按 `WS01 一车间` 执行；③**一车间本级（L2）零员工**，现有 8 名员工全在 L4 班组（裁剪A/B班、缝制A班），按 §5「前置：该车间有本级员工可关联」需先建 1 名本级员工；④现有 9 个账号，admin 已登录（今日 15:11），API `:3200` health 200、web `:5173` 在线、`em-mysql:3308` 在线。**口径**：口令框由领导在浏览器内输入（我不代填）；测试数据测完清理回原状。 |
