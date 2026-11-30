@@ -94,7 +94,7 @@ export class McpGateway {
         name: params?.name ?? '',
         arguments: (params?.arguments ?? {}) as Record<string, unknown>,
       });
-      return this.toCallToolResult(outcome);
+      return this.toCallToolResult(outcome, ctx.traceId);
     });
 
     return server;
@@ -361,21 +361,39 @@ export class McpGateway {
     return candidates.slice(0, 3);
   }
 
-  /** 工具级错误走 isError，而不是 JSON-RPC error：Agent 侧才能读到结构化错误码 */
-  private toCallToolResult(outcome: McpToolOutcome) {
+  /**
+   * 工具级错误走 isError，而不是 JSON-RPC error：Agent 侧才能读到结构化错误码。
+   *
+   * M6-22（⑬ traceId）：每个响应都回传本次调用的 traceId，与 `mcp_call_log.traceId` 同值——
+   * Agent 报「某次结果不对」时，服务端能直接定位到那条日志。
+   * - payload 为普通对象：与 payload 顶层平铺合并（原有字段一个不动）；
+   * - payload 为数组 / 标量 / 空：包成 `{ data, traceId }`；
+   * - 错误响应也带，排查失败调用同样用得上。
+   */
+  private toCallToolResult(outcome: McpToolOutcome, traceId: string) {
+    const payload = withTraceId(outcome.payload, traceId);
     const result: {
       content: Array<{ type: 'text'; text: string }>;
       structuredContent?: Record<string, unknown>;
       isError?: boolean;
     } = {
-      content: [{ type: 'text', text: JSON.stringify(outcome.payload) }],
+      content: [{ type: 'text', text: JSON.stringify(payload) }],
     };
-    if (outcome.ok && outcome.payload && typeof outcome.payload === 'object' && !Array.isArray(outcome.payload)) {
-      result.structuredContent = outcome.payload as Record<string, unknown>;
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      result.structuredContent = payload as Record<string, unknown>;
     }
     if (!outcome.ok) result.isError = true;
     return result;
   }
+}
+
+/** M6-22（⑬）：把 traceId 贴到响应上，对象平铺、其余包一层 */
+function withTraceId(payload: unknown, traceId: string): unknown {
+  if (!traceId) return payload;
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    return { ...(payload as Record<string, unknown>), traceId };
+  }
+  return { data: payload ?? null, traceId };
 }
 /** M6-20 P0-3：错误体里的「去哪里申请」，与前端路由保持一致 */
 const AGENT_GRANT_URL = '/system/agents';

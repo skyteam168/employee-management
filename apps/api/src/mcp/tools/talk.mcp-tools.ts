@@ -4,7 +4,8 @@ import type { EmployeeService } from '../../modules/employee/employee.service';
 import { TalkService } from '../../modules/talk/talk.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, compactResult, defineTool, zDate, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, emptyResultContext, zDate, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
+import type { McpScopeSummaryService } from '../mcp-scope-summary.service';
 
 /** 保密级别（与 talk.dto.ts 的 SECRECY 一致） */
 const SECRECY = ['NORMAL', 'INTERNAL', 'CONFIDENTIAL'] as const;
@@ -14,7 +15,7 @@ const SECRECY = ['NORMAL', 'INTERNAL', 'CONFIDENTIAL'] as const;
  * 谈话内容涉及隐私（def.sensitive = true），未授权 allowSensitive 的客户端在网关层就被 9102 拦下。
  */
 export function createTalkMcpTools(
-  deps: { talk: TalkService; employees: EmployeeService },
+  deps: { talk: TalkService; employees: EmployeeService; scopeSummary: McpScopeSummaryService },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
   const list = defineTool(
@@ -58,7 +59,7 @@ export function createTalkMcpTools(
         .refine((value) => !value.from || !value.to || value.from <= value.to, {
           message: 'from 不能晚于 to',
         }),
-      async call(args, _ctx, auth) {
+      async call(args, ctx, auth) {
         const query: TalkQueryDto = {
           employeeId: args.employeeId,
           deptId: args.deptId,
@@ -72,7 +73,7 @@ export function createTalkMcpTools(
         };
         const result = await deps.talk.list(auth, query);
         const { items, ...rest } = result;
-        const payload = compactResult(
+        let payload = compactResult(
           rest as unknown as Record<string, unknown>,
           items as unknown as Record<string, unknown>[],
           {
@@ -94,6 +95,12 @@ export function createTalkMcpTools(
             ],
           },
         );
+        // M6-22（⑪）：0 命中时补数据范围
+        if (result.total === 0) {
+          payload = emptyResultContext(payload, await deps.scopeSummary.summarize(auth.scope), ctx.locale, {
+            subject: '谈话记录',
+          });
+        }
         return { payload, resultCount: items.length };
       },
     },

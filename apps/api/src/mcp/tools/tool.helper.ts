@@ -3,6 +3,7 @@ import { ERRORS, findMcpTool } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { RequestAuth } from '../../core/context/auth-context';
 import type { McpCallContext, McpConfirmSummary, McpToolHandler, McpToolResult } from '../mcp.types';
+import type { McpDataScopeSummary } from '../mcp-scope-summary.service';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
 
 /**
@@ -237,4 +238,60 @@ export function compactResult<T extends Record<string, unknown>>(
     payload.hint = 'summary 视图只回核心字段；要全量请传 view=detail，或按需用 fields 指定字段';
   }
   return payload;
+}
+
+/** MCP 响应文案语言（取自请求 Accept-Language，`ctx.locale`） */
+export type McpLocale = 'zh' | 'vi' | 'en';
+
+/** 归一化语言：Accept-Language 可能是 zh-CN / vi-VN / en-US 或空 */
+export function resolveMcpLocale(locale: string | undefined): McpLocale {
+  const value = (locale ?? '').toLowerCase();
+  if (value.startsWith('vi')) return 'vi';
+  if (value.startsWith('en')) return 'en';
+  return 'zh';
+}
+
+/** 三语文案择一（M6-22）：hint 必须按调用方语言回，否则 Agent 把中文提示原样转给用户 */
+export function pickMessage(
+  locale: string | undefined,
+  zh: string,
+  vi: string,
+  en: string,
+): string {
+  const lang = resolveMcpLocale(locale);
+  if (lang === 'vi') return vi;
+  if (lang === 'en') return en;
+  return zh;
+}
+
+/**
+ * M6-22（⑪ 0 命中上下文）：`total: 0` 时补 `dataScope` + `hint`，区分
+ * 「系统里真没有」与「有但超出你的数据范围」——否则 Agent 只会反复换关键词。
+ *
+ * 只覆盖领导确认的 6 个列表/检索类工具（Q2）；汇总类工具 0 命中含义不同，不加。
+ */
+export function emptyResultContext(
+  payload: Record<string, unknown>,
+  dataScope: McpDataScopeSummary,
+  locale: string | undefined,
+  opts: { subject?: string; codeExample?: string } = {},
+): Record<string, unknown> {
+  const subject = opts.subject ?? pickMessage(locale, '记录', 'bản ghi', 'records');
+  const codeExample = opts.codeExample ?? 'NV0001';
+  const workshops =
+    dataScope.visibleWorkshops.length > 0
+      ? dataScope.visibleWorkshops.join(pickMessage(locale, '、', ', ', ', ')) +
+        (dataScope.workshopsTruncated ? pickMessage(locale, ' 等', ' v.v.', ' etc.') : '')
+      : pickMessage(locale, '（无可查看的车间）', '(không có xưởng nào)', '(no workshop in scope)');
+
+  return {
+    ...payload,
+    dataScope,
+    hint: pickMessage(
+      locale,
+      `本次没有查到${subject}。两种可能：①系统里确实没有，注意编号格式示例 ${codeExample}；②有，但不在你的数据范围内——你当前可见 ${dataScope.visibleEmployees} 人、车间：${workshops}。可先调 meta.enum 确认枚举取值，或换筛选条件重试`,
+      `Không tìm thấy ${subject}. Hai khả năng: (1) thực sự không có — ví dụ mã đúng dạng ${codeExample}; (2) có nhưng ngoài phạm vi dữ liệu của bạn — hiện thấy ${dataScope.visibleEmployees} người, xưởng: ${workshops}. Có thể gọi meta.enum để xem giá trị hợp lệ rồi thử lại`,
+      `No ${subject} found. Either (1) it truly does not exist — note the code format, e.g. ${codeExample}; or (2) it exists but is outside your data scope — you can see ${dataScope.visibleEmployees} employees, workshops: ${workshops}. Call meta.enum for valid values, then retry with different filters`,
+    ),
+  };
 }

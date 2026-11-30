@@ -10,7 +10,8 @@ import type { SkillBoardQueryDto } from '../../modules/skill-board/dto/skill-boa
 import type { McpToolHandler } from '../mcp.types';
 import { AGENT_SENSITIVE_FIELDS } from '../mcp-field-policy.service';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, compactResult, defineTool, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, emptyResultContext, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
+import type { McpScopeSummaryService } from '../mcp-scope-summary.service';
 
 /**
  * employee 组只读工具（M5-02）：
@@ -22,6 +23,8 @@ export function createEmployeeMcpTools(
     employees: EmployeeService;
     skillBoard: SkillBoardService;
     skills: EmployeeSkillService;
+    /** M6-22：0 命中时补数据范围 */
+    scopeSummary: McpScopeSummaryService;
   },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
@@ -62,7 +65,7 @@ export function createEmployeeMcpTools(
         fields: zFields,
         view: zView,
       }),
-      async call(args, _ctx, auth) {
+      async call(args, ctx, auth) {
         const query: EmployeeQueryDto = {
           keyword: args.keyword,
           deptId: args.deptId,
@@ -75,7 +78,7 @@ export function createEmployeeMcpTools(
         const result = await deps.employees.list(query, auth);
         // M6-20 P0-4：按字节预算裁剪，避免 14 人的返回体就被平台截断
         const { items, ...rest } = result;
-        const payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
+        let payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
           rowsKey: 'items',
           fields: args.fields,
           view: args.view,
@@ -92,6 +95,13 @@ export function createEmployeeMcpTools(
             'hireDate',
           ],
         });
+        // M6-22（⑪）：total 为 0 时补数据范围，区分「无此人」与「超出范围」
+        if (result.total === 0) {
+          payload = emptyResultContext(payload, await deps.scopeSummary.summarize(auth.scope), ctx.locale, {
+            subject: '员工',
+            codeExample: 'NV0001',
+          });
+        }
         return { payload, resultCount: items.length };
       },
     },

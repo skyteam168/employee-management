@@ -6,7 +6,8 @@ import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal
 import type { EmployeeService } from '../../modules/employee/employee.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, compactResult, defineTool, zDate, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
+import { SCHEMA, compactResult, defineTool, emptyResultContext, zDate, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
+import type { McpScopeSummaryService } from '../mcp-scope-summary.service';
 
 /** 考核记录状态（与 appraisal-record.dto.ts 的 RECORD_STATUS 一致） */
 const RECORD_STATUS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'APPEALING'] as const;
@@ -16,7 +17,12 @@ const RECORD_STATUS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'APPEALING'
  * 只返回列表项（不含逐指标明细），与员工侧 GET /appraisal-records 完全同源。
  */
 export function createAppraisalMcpTools(
-  deps: { records: AppraisalRecordService; employees: EmployeeService; templates: AppraisalTemplateService },
+  deps: {
+    records: AppraisalRecordService;
+    employees: EmployeeService;
+    templates: AppraisalTemplateService;
+    scopeSummary: McpScopeSummaryService;
+  },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
   const list = defineTool(
@@ -60,7 +66,7 @@ export function createAppraisalMcpTools(
         .refine((value) => !value.from || !value.to || value.from <= value.to, {
           message: 'from 不能晚于 to',
         }),
-      async call(args, _ctx, auth) {
+      async call(args, ctx, auth) {
         const query: AppraisalRecordQueryDto = {
           keyword: args.keyword,
           status: args.status,
@@ -75,7 +81,7 @@ export function createAppraisalMcpTools(
         const result = await deps.records.list(auth, query);
         // M6-20 P0-4：15 条 = 14.2KB 会被平台截断，统一按字节预算裁剪
         const { items, ...rest } = result;
-        const payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
+        let payload = compactResult(rest as unknown as Record<string, unknown>, items as unknown as Record<string, unknown>[], {
           rowsKey: 'items',
           fields: args.fields,
           view: args.view,
@@ -94,6 +100,13 @@ export function createAppraisalMcpTools(
             'status',
           ],
         });
+        // M6-22（⑪）：0 命中时补数据范围
+        if (result.total === 0) {
+          payload = emptyResultContext(payload, await deps.scopeSummary.summarize(auth.scope), ctx.locale, {
+            subject: '考核记录',
+            codeExample: 'AR202611-0001',
+          });
+        }
         return { payload, resultCount: items.length };
       },
     },

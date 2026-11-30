@@ -10,6 +10,8 @@ import { ExamAnalyticsService } from '../modules/exam-analytics/exam-analytics.s
 import { ElectionService } from '../modules/election/election.service';
 import { ElectionVoteService } from '../modules/election/election-vote.service';
 import { McpRequestAuthService } from './mcp-request-auth.service';
+import { McpScopeSummaryService } from './mcp-scope-summary.service';
+import { PrismaService } from '../common/prisma/prisma.service';
 import type { McpToolHandler } from './mcp.types';
 import { createMcpTools } from './tools';
 
@@ -37,9 +39,24 @@ export class McpToolRegistry {
     elections: ElectionService,
     votes: ElectionVoteService,
     requestAuth: McpRequestAuthService,
+    scopeSummary: McpScopeSummaryService,
+    prisma: PrismaService,
   ) {
     const list = createMcpTools(
-      { employees, employeeSkills, skillBoard, talk, records, templates, results, analytics, elections, votes },
+      {
+        employees,
+        employeeSkills,
+        skillBoard,
+        talk,
+        records,
+        templates,
+        results,
+        analytics,
+        elections,
+        votes,
+        scopeSummary,
+        prisma,
+      },
       requestAuth,
     );
     this.handlers = new Map(list.map((handler) => [handler.name, handler]));

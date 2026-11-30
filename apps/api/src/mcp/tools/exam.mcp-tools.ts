@@ -5,7 +5,8 @@ import { ExamAnalyticsService } from '../../modules/exam-analytics/exam-analytic
 import { ExamResultService } from '../../modules/exam-result/exam-result.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
-import { SCHEMA, defineTool, zDate, zUuid } from './tool.helper';
+import { SCHEMA, defineTool, emptyResultContext, zDate, zUuid } from './tool.helper';
+import type { McpScopeSummaryService } from '../mcp-scope-summary.service';
 
 /** 趋势粒度（与 exam-result.dto.ts 的 RESULT_GRANULARITIES 一致） */
 const GRANULARITY = ['day', 'week'] as const;
@@ -22,7 +23,11 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
  * - `exam.kp_summary`：知识点掌握汇总（P1-⑧），口径复用 M4-02 热力图，明确「本系统无工序维度」。
  */
 export function createExamMcpTools(
-  deps: { results: ExamResultService; analytics: ExamAnalyticsService },
+  deps: {
+    results: ExamResultService;
+    analytics: ExamAnalyticsService;
+    scopeSummary: McpScopeSummaryService;
+  },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
   const resultSummary = defineTool(
@@ -111,7 +116,16 @@ export function createExamMcpTools(
               ? '本区间 0 条成绩：按 coverage 已说明应考/实考/已发布均为 0，可放宽时间范围或换筛选条件'
               : undefined,
         };
-        return { payload, resultCount: summary.byTask.length };
+        // M6-22（⑪）：应考与已发布都为 0 时补数据范围，区分「本区间真没考」与「超出范围」
+        const empty = participantCount === 0 && publishedCount === 0;
+        return {
+          payload: empty
+            ? emptyResultContext(payload, await deps.scopeSummary.summarize(auth.scope), _ctx.locale, {
+                subject: '考试成绩',
+              })
+            : payload,
+          resultCount: summary.byTask.length,
+        };
       },
     },
     requestAuth,

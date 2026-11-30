@@ -17,6 +17,7 @@ import { McpGateway } from './mcp-gateway';
 import { McpRateLimitService } from './mcp-rate-limit.service';
 import { McpRequestAuthService } from './mcp-request-auth.service';
 import { McpScopeNarrowService } from './mcp-scope-narrow.service';
+import { McpScopeSummaryService } from './mcp-scope-summary.service';
 import { McpTokenService } from './mcp-token.service';
 import { McpToolRegistry } from './mcp-tool.registry';
 
@@ -52,6 +53,7 @@ import { McpToolRegistry } from './mcp-tool.registry';
     McpCallLogService,
     McpFieldPolicyService,
     McpConfirmTokenService,
+    McpScopeSummaryService,
     McpGateway,
   ],
   exports: [McpGateway, McpAuthService, McpTokenService, McpRateLimitService, McpToolRegistry],

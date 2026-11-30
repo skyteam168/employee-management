@@ -7,10 +7,12 @@ import type { EmployeeSkillService } from '../../modules/employee-skill/employee
 import type { ElectionVoteService } from '../../modules/election/election-vote.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
+import type { McpScopeSummaryService } from '../mcp-scope-summary.service';
 import {
   SCHEMA,
   compactResult,
   defineTool,
+  emptyResultContext,
   zFields,
   zKeyword,
   zPage,
@@ -38,7 +40,12 @@ const asRows = (rows: unknown) => rows as unknown as Record<string, unknown>[];
  * 三个工具的行数据统一走 `compactResult` 裁剪（P0-4），超预算时回 `truncated / omittedRows / hint`。
  */
 export function createElectionMcpTools(
-  deps: { elections: ElectionService; votes: ElectionVoteService; employeeSkills: EmployeeSkillService },
+  deps: {
+    elections: ElectionService;
+    votes: ElectionVoteService;
+    employeeSkills: EmployeeSkillService;
+    scopeSummary: McpScopeSummaryService;
+  },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
   const list = defineTool(
@@ -71,7 +78,7 @@ export function createElectionMcpTools(
         fields: zFields,
         view: zView,
       }),
-      async call(args) {
+      async call(args, ctx, auth) {
         const query: ElectionListQueryDto = {
           keyword: args.keyword,
           status: args.status,
@@ -80,7 +87,7 @@ export function createElectionMcpTools(
           pageSize: args.pageSize,
         };
         const { rows, ...rest } = await deps.elections.list(query);
-        const payload = compactResult(
+        let payload = compactResult(
           {
             ...rest,
             hint: '候选池用 election.candidates、最终分与维度分用 election.result；两者都支持传 electionCode（EL-YYYY-NNNN）或 electionId',
@@ -101,6 +108,13 @@ export function createElectionMcpTools(
             ],
           },
         );
+        // M6-22（⑪）：0 命中时补数据范围
+        if (Number(rest.total ?? 0) === 0) {
+          payload = emptyResultContext(payload, await deps.scopeSummary.summarize(auth.scope), ctx.locale, {
+            subject: '评选批次',
+            codeExample: 'EL-2026-0001',
+          });
+        }
         return { payload, resultCount: rows.length };
       },
     },
@@ -234,7 +248,15 @@ export function createElectionMcpTools(
             ],
           },
         );
-        return { payload, resultCount: page.rows.length };
+        // M6-22（⑪）：0 命中时补数据范围，区分「真没人」与「超出范围」
+        const withScope =
+          page.total === 0
+            ? emptyResultContext(payload, await deps.scopeSummary.summarize(auth.scope), _ctx.locale, {
+                subject: '候选人',
+                codeExample: 'NV0001',
+              })
+            : payload;
+        return { payload: withScope, resultCount: page.rows.length };
       },
     },
     requestAuth,

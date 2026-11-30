@@ -41,9 +41,9 @@ export const MCP_TOOLS: McpToolDef[] = [
     nameZh: '员工检索',
     nameVi: 'Tìm nhân viên',
     nameEn: 'Search employees',
-    descZh: '按工号 / 姓名 / 部门 / 状态检索员工，返回基础档案字段',
-    descVi: 'Tìm nhân viên theo mã, tên, bộ phận, trạng thái; trả về hồ sơ cơ bản',
-    descEn: 'Search employees by employee no, name, department or status; basic profile fields',
+    descZh: '按工号 / 姓名 / 部门 / 状态检索员工，返回基础档案字段；枚举取值见 `meta.enum`（employmentStatus / employeeType）',
+    descVi: 'Tìm nhân viên theo mã, tên, bộ phận, trạng thái; trả về hồ sơ cơ bản; giá trị liệt kê xem `meta.enum`',
+    descEn: 'Search employees by employee no, name, department or status; basic profile fields; enum values via `meta.enum`',
   },
   {
     name: 'employee.get_profile',
@@ -113,9 +113,9 @@ export const MCP_TOOLS: McpToolDef[] = [
     nameZh: '考核结果列表',
     nameVi: 'Danh sách kết quả đánh giá',
     nameEn: 'List appraisals',
-    descZh: '按周期 / 车间查询考核结果与等级分布',
-    descVi: 'Tra cứu kết quả đánh giá theo kỳ, xưởng và phân bố mức',
-    descEn: 'Query appraisal results and grade distribution by period/workshop',
+    descZh: '按周期 / 车间查询考核结果与等级分布；status 与 gradeLevel 取值见 `meta.enum`',
+    descVi: 'Tra cứu kết quả đánh giá theo kỳ, xưởng và phân bố mức; giá trị status/gradeLevel xem `meta.enum`',
+    descEn: 'Query appraisal results and grade distribution by period/workshop; status & gradeLevel via `meta.enum`',
   },
   {
     name: 'appraisal.distribution',
@@ -227,6 +227,22 @@ export const MCP_TOOLS: McpToolDef[] = [
     descZh: '写入一条考核草稿，需 confirm_token 二次确认；提交审批仍由人工在系统内完成',
     descVi: 'Tạo bản nháp đánh giá, cần confirm_token; việc trình duyệt vẫn do người dùng làm trên hệ thống',
     descEn: 'Create an appraisal draft with confirm_token; submission for approval stays manual',
+  },
+  {
+    name: 'meta.enum',
+    group: 'meta',
+    mode: 'READ',
+    sensitive: false,
+    requiresConfirmation: false,
+    nameZh: '枚举清单',
+    nameVi: 'Danh mục giá trị liệt kê',
+    nameEn: 'Enum catalog',
+    descZh:
+      '查询各枚举的完整取值（employmentStatus / employeeType / appraisalStatus / electionStatus / examTaskStatus / failReason / gradeLevel），并返回当前数据范围（可见人数与车间），便于判断 0 命中是「无数据」还是「超出数据范围」',
+    descVi:
+      'Tra cứu đầy đủ giá trị các bảng liệt kê (employmentStatus / employeeType / appraisalStatus / electionStatus / examTaskStatus / failReason / gradeLevel) và phạm vi dữ liệu hiện tại (số nhân viên, xưởng được thấy)',
+    descEn:
+      'List all enum values (employmentStatus / employeeType / appraisalStatus / electionStatus / examTaskStatus / failReason / gradeLevel) plus the caller data scope (visible employees/workshops), so 0 hits can be told apart from out-of-scope',
   },
   {
     name: 'system.ping',

@@ -10,12 +10,15 @@ import type { ElectionService } from '../../modules/election/election.service';
 import type { ElectionVoteService } from '../../modules/election/election-vote.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
+import type { McpScopeSummaryService } from '../mcp-scope-summary.service';
+import type { PrismaService } from '../../common/prisma/prisma.service';
 import { createEmployeeMcpTools } from './employee.mcp-tools';
 import { createTalkMcpTools } from './talk.mcp-tools';
 import { createAppraisalMcpTools } from './appraisal.mcp-tools';
 import { createExamMcpTools } from './exam.mcp-tools';
 import { createElectionMcpTools } from './election.mcp-tools';
 import { createSystemMcpTools } from './system.mcp-tool';
+import { createMetaMcpTools } from './meta.mcp-tool';
 
 /**
  * MCP 工具装配（M5-02）。
@@ -33,24 +36,29 @@ export interface McpToolDeps {
   analytics: ExamAnalyticsService;
   elections: ElectionService;
   votes: ElectionVoteService;
+  /** M6-22：0 命中时的数据范围摘要 */
+  scopeSummary: McpScopeSummaryService;
+  /** M6-22：meta.enum 读考核模板等级表 */
+  prisma: PrismaService;
 }
 
 export function createMcpTools(deps: McpToolDeps, requestAuth: McpRequestAuthService): McpToolHandler[] {
   return [
     ...createSystemMcpTools(),
     ...createEmployeeMcpTools(
-      { employees: deps.employees, skillBoard: deps.skillBoard, skills: deps.employeeSkills },
+      { employees: deps.employees, skillBoard: deps.skillBoard, skills: deps.employeeSkills, scopeSummary: deps.scopeSummary },
       requestAuth,
     ),
-    ...createTalkMcpTools({ talk: deps.talk, employees: deps.employees }, requestAuth),
+    ...createTalkMcpTools({ talk: deps.talk, employees: deps.employees, scopeSummary: deps.scopeSummary }, requestAuth),
     ...createAppraisalMcpTools(
-      { records: deps.records, employees: deps.employees, templates: deps.templates },
+      { records: deps.records, employees: deps.employees, templates: deps.templates, scopeSummary: deps.scopeSummary },
       requestAuth,
     ),
-    ...createExamMcpTools({ results: deps.results, analytics: deps.analytics }, requestAuth),
+    ...createExamMcpTools({ results: deps.results, analytics: deps.analytics, scopeSummary: deps.scopeSummary }, requestAuth),
     ...createElectionMcpTools(
-      { elections: deps.elections, votes: deps.votes, employeeSkills: deps.employeeSkills },
+      { elections: deps.elections, votes: deps.votes, employeeSkills: deps.employeeSkills, scopeSummary: deps.scopeSummary },
       requestAuth,
     ),
+    ...createMetaMcpTools({ prisma: deps.prisma, scopeSummary: deps.scopeSummary }, requestAuth),
   ];
 }
