@@ -95,8 +95,10 @@ export class UserService {
       employeeId: dto.employeeId,
       status: dto.status,
     });
+    // M6-30-5：管理员把账号停用（status 置非 1）时递增令牌版本，
+    // 该账号已签发的 access / refresh 令牌立即失效；重新启用后需重新登录（旧令牌不回魂）。
+    if (dto.status !== undefined && dto.status !== 1) await this.repo.bumpTokenVersion(id);
     this.accessService.invalidate(id);
-    await this.audit(auth, 'update', id, dto as unknown as Record<string, unknown>);
     return updated;
   }
 
@@ -105,6 +107,8 @@ export class UserService {
     if (!user) throw new BizException(ERRORS.SYS_NOT_FOUND, 'user not found');
     const hash = await bcrypt.hash(dto.newPassword, 10);
     await this.repo.updatePassword(id, hash);
+    // M6-30-5：管理员重置口令后，该账号原有的登录一律失效，必须用新口令重新登录
+    await this.repo.bumpTokenVersion(id);
     this.accessService.invalidate(id);
     await this.audit(auth, 'reset-password', id, { username: user.username });
     return { reset: true };

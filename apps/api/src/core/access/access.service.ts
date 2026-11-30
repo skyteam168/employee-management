@@ -70,6 +70,7 @@ export class AccessService {
       username: user.username,
       displayName: user.displayName,
       employeeId: user.employeeId,
+      tokenVersion: user.tokenVersion,
       roles,
       permissions: [...permissions].sort(),
       dataScopes,

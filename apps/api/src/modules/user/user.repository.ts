@@ -114,7 +114,15 @@ export class UserRepository {
   softDelete(id: string) {
     return this.prisma.user.update({
       where: { id },
-      data: { deletedAt: new Date(), status: 0 },
+      data: { deletedAt: new Date(), status: 0, tokenVersion: { increment: 1 } },
+    });
+  }
+
+  /** M6-30-5：递增令牌版本，使该账号已签发的 access / refresh 令牌立即失效 */
+  bumpTokenVersion(id: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { tokenVersion: { increment: 1 } },
     });
   }
 }

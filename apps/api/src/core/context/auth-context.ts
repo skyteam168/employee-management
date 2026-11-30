@@ -13,6 +13,8 @@ export interface AuthPrincipal {
   username: string;
   displayName: string;
   employeeId: string | null;
+  /** M6-30-5：当前账号的令牌版本，守卫拿它与 access 令牌里的 `tv` 比对（不一致即 401） */
+  tokenVersion: number;
   roles: RoleSummary[];
   permissions: string[];
   dataScopes: DataScopeItem[];

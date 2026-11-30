@@ -1,4 +1,4 @@
-﻿import { Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { ERRORS, type CurrentUser, type LoginResult } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
@@ -142,8 +142,8 @@ export class AuthService {
     if (!principal) throw new BizException(ERRORS.AUTH_ACCOUNT_DISABLED);
 
     const [accessToken, refreshToken] = await Promise.all([
-      this.tokenService.signAccessToken(user.id, user.username),
-      this.tokenService.signRefreshToken(user.id, user.username),
+      this.tokenService.signAccessToken(user.id, user.username, user.tokenVersion),
+      this.tokenService.signRefreshToken(user.id, user.username, user.tokenVersion),
     ]);
 
     await this.auditService.write({ ...base, userId: user.id, success: true });
@@ -160,14 +160,18 @@ export class AuthService {
     const payload = await this.tokenService.verifyRefreshToken(refreshToken);
     const user = await this.repo.findById(payload.sub);
     if (!user) throw new BizException(ERRORS.AUTH_TOKEN_INVALID);
+    // M6-30-5：refresh 令牌同样带令牌版本。登出 / 停用 / 重置口令 / 离职都会递增版本，
+    // 旧 refresh 到这里直接 401（先比版本再判状态，让「停用」与 access 令牌表现一致；
+    // 只有绕过接口直接改库、版本没递增时才落到下面的 403）。
+    if ((payload.tv ?? 0) !== user.tokenVersion) throw new BizException(ERRORS.AUTH_TOKEN_INVALID);
     if (user.status !== 1) throw new BizException(ERRORS.AUTH_ACCOUNT_DISABLED);
 
     const principal = await this.accessService.resolve(user.id);
     if (!principal) throw new BizException(ERRORS.AUTH_TOKEN_INVALID);
 
     const [accessToken, newRefreshToken] = await Promise.all([
-      this.tokenService.signAccessToken(user.id, user.username),
-      this.tokenService.signRefreshToken(user.id, user.username),
+      this.tokenService.signAccessToken(user.id, user.username, user.tokenVersion),
+      this.tokenService.signRefreshToken(user.id, user.username, user.tokenVersion),
     ]);
 
     return {
@@ -216,7 +220,11 @@ export class AuthService {
   }
 
   async logout(auth: RequestAuth): Promise<{ loggedOut: true }> {
-    // 无状态 JWT：前端丢弃令牌即可；此处仅留审计痕迹，便于安全排查
+    // M6-30-5：登出即吊销 —— tokenVersion+1，此前签发的 access / refresh 令牌立刻失效
+    // （守卫与 refresh 都比对 tv）；清掉 60s 权限缓存，下一次请求立即拦。
+    // 注意：这是「全端退出」语义，同一账号在其它设备上的登录也会一并失效。
+    await this.repo.bumpTokenVersion(auth.userId);
+    this.accessService.invalidate(auth.userId);
     await this.auditService.write({
       module: 'auth',
       action: 'logout',

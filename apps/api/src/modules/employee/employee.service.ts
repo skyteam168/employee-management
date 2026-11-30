@@ -17,6 +17,7 @@ import { BizException } from '../../common/exceptions/biz.exception';
 import { encryptField, decryptField } from '../../common/utils/crypto.util';
 import { maskIdCard, normalizeVietnamese } from '../../common/utils/text.util';
 import { AuditService } from '../../core/audit/audit.service';
+import { AccessService } from '../../core/access/access.service';
 import { DataScopeService } from '../../core/data-scope/data-scope.service';
 import { FieldMaskService } from '../../core/field-mask/field-mask.service';
 import { PERM } from '../../core/permissions';
@@ -124,6 +125,7 @@ export class EmployeeService {
     private readonly fieldMask: FieldMaskService,
     private readonly auditService: AuditService,
     private readonly photoService: EmployeePhotoService,
+    private readonly accessService: AccessService,
   ) {}
 
   async list(query: EmployeeQueryDto, auth: RequestAuth): Promise<PageResult<EmployeeDetail>> {
@@ -358,6 +360,14 @@ export class EmployeeService {
       if (affected === 0) throw new BizException(ERRORS.SYS_CONFLICT, 'employee changed by others');
     } else {
       await this.repo.update(id, { ...data, version: { increment: 1 } });
+    }
+
+    // M6-30-5：员工转为离职时，repository 已在同一事务里把关联账号置 status=0 并递增令牌版本；
+    // 这里清掉该账号 60s 的权限缓存，让下一条请求立即解析不到身份（返回 401）。
+    if (data.employmentStatus === 'RESIGNED') {
+      for (const userId of await this.repo.findUserIdsByEmployeeId(id)) {
+        this.accessService.invalidate(userId);
+      }
     }
 
     if (replacedPhotoId) await this.photoService.removeFile(replacedPhotoId);

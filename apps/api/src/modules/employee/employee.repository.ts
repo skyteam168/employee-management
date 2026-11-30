@@ -109,6 +109,15 @@ export class EmployeeRepository {
     return this.prisma.employee.create({ data });
   }
 
+  /** M6-30-5：员工关联的登录账号 ID（离职后清权限缓存、回收账号用） */
+  async findUserIdsByEmployeeId(employeeId: string): Promise<string[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { employeeId, deletedAt: null },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
   update(id: string, data: Prisma.EmployeeUncheckedUpdateInput): Promise<Employee> {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.statusOf(tx, id);
@@ -155,6 +164,12 @@ export class EmployeeRepository {
     nextStatus: Prisma.EmployeeUncheckedUpdateInput['employmentStatus'],
   ): Promise<void> {
     if (nextStatus !== 'RESIGNED' || before === 'RESIGNED') return;
+    // M6-30-5：离职即冻结登录账号（status=0）并递增令牌版本，已签发的 access / refresh 令牌立刻失效；
+    // 重新入职需管理员在用户管理里重新启用账号（status=1），旧令牌不会回魂。
+    await tx.user.updateMany({
+      where: { employeeId: id, deletedAt: null },
+      data: { status: 0, tokenVersion: { increment: 1 } },
+    });
     const employee = await tx.employee.findUnique({
       where: { id },
       select: {

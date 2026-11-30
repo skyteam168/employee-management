@@ -36,6 +36,14 @@ export class AuthRepository {
     });
   }
 
+  /** M6-30-5：递增令牌版本，使该账号已签发的 access / refresh 令牌立即失效 */
+  bumpTokenVersion(id: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { tokenVersion: { increment: 1 } },
+    });
+  }
+
   updatePassword(id: string, passwordHash: string) {
     return this.prisma.user.update({ where: { id }, data: { password: passwordHash, mustChangePassword: false } });
   }

@@ -129,6 +129,8 @@ model User {
   email              String? @db.VarChar(150)
   mobile             String? @db.VarChar(30)
   status             Int     @default(1)
+  /// 令牌版本（M6-30-5）：登出 / 管理员停用 / 重置口令 / 员工离职时 +1，此前签发的 access、refresh 令牌立即失效
+  tokenVersion       Int     @default(0)
   /// 首次登录必须改密（M3-05 批量建号时置 true）
   mustChangePassword Boolean @default(false)
 

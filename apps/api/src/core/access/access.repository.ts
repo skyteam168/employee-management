@@ -8,9 +8,13 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 export class AccessRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * M6-30-5：除软删除外还必须 `status: 1`。停用（含员工离职联动置 0）的账号在这里就解析不出身份，
+   * 后续业务接口一律 401，不再依赖 access token 的 8h 有效期。
+   */
   findUserWithAccess(userId: string) {
     return this.prisma.user.findFirst({
-      where: { id: userId, deletedAt: null },
+      where: { id: userId, deletedAt: null, status: 1 },
       include: {
         employee: { select: { id: true, displayName: true, nameZh: true, nameVi: true, deptId: true } },
         userRoles: {

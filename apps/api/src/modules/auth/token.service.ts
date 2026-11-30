@@ -8,6 +8,8 @@ export interface TokenPayload {
   sub: string;
   username: string;
   type: 'access' | 'refresh';
+  /** M6-30-5：令牌版本。登出 / 停用 / 重置口令 / 离职时 sys_user.tokenVersion+1，带旧版本的令牌即失效 */
+  tv?: number;
 }
 
 /**
@@ -34,16 +36,16 @@ export class TokenService {
     return (value ?? fallback) as unknown as number;
   }
 
-  signAccessToken(userId: string, username: string): Promise<string> {
-    const payload: TokenPayload = { sub: userId, username, type: 'access' };
+  signAccessToken(userId: string, username: string, tokenVersion: number): Promise<string> {
+    const payload: TokenPayload = { sub: userId, username, type: 'access', tv: tokenVersion };
     return this.jwtService.signAsync(payload, {
       secret: this.accessSecret(),
       expiresIn: this.ttl(this.config.get<string>('JWT_EXPIRES_IN'), '8h'),
     });
   }
 
-  signRefreshToken(userId: string, username: string): Promise<string> {
-    const payload: TokenPayload = { sub: userId, username, type: 'refresh' };
+  signRefreshToken(userId: string, username: string, tokenVersion: number): Promise<string> {
+    const payload: TokenPayload = { sub: userId, username, type: 'refresh', tv: tokenVersion };
     return this.jwtService.signAsync(payload, {
       secret: this.refreshSecret(),
       expiresIn: this.ttl(this.config.get<string>('JWT_REFRESH_EXPIRES_IN'), '30d'),
