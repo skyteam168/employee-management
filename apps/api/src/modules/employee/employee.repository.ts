@@ -36,7 +36,9 @@ export class EmployeeRepository {
       and.push(or.length > 0 ? { OR: or } : { id: { in: [] } });
     }
 
-    if (filter.deptIdIn && filter.deptIdIn.length > 0) and.push({ deptId: { in: filter.deptIdIn } });
+    // M6-32：传了 deptId 但子树为空（部门不在本账号可见组织内）时必须返回 0 条，
+    // 早前用 length > 0 判断会把越权过滤静默忽略，变成返回本部门全量。
+    if (filter.deptIdIn !== undefined) and.push({ deptId: { in: filter.deptIdIn } });
     if (filter.workshopId) and.push({ workshopId: filter.workshopId });
     if (filter.employmentStatus) and.push({ employmentStatus: filter.employmentStatus });
     if (filter.employeeType) and.push({ employeeType: filter.employeeType });
