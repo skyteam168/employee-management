@@ -1,9 +1,11 @@
 import type { EmployeeService } from '../../modules/employee/employee.service';
+import type { EmployeeSkillService } from '../../modules/employee-skill/employee-skill.service';
 import type { SkillBoardService } from '../../modules/skill-board/skill-board.service';
 import type { TalkService } from '../../modules/talk/talk.service';
 import type { AppraisalRecordService } from '../../modules/appraisal/appraisal-record.service';
 import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal-template.service';
 import type { ExamResultService } from '../../modules/exam-result/exam-result.service';
+import type { ExamAnalyticsService } from '../../modules/exam-analytics/exam-analytics.service';
 import type { ElectionService } from '../../modules/election/election.service';
 import type { ElectionVoteService } from '../../modules/election/election-vote.service';
 import type { McpToolHandler } from '../mcp.types';
@@ -22,11 +24,13 @@ import { createSystemMcpTools } from './system.mcp-tool';
  */
 export interface McpToolDeps {
   employees: EmployeeService;
+  employeeSkills: EmployeeSkillService;
   skillBoard: SkillBoardService;
   talk: TalkService;
   records: AppraisalRecordService;
   templates: AppraisalTemplateService;
   results: ExamResultService;
+  analytics: ExamAnalyticsService;
   elections: ElectionService;
   votes: ElectionVoteService;
 }
@@ -34,13 +38,19 @@ export interface McpToolDeps {
 export function createMcpTools(deps: McpToolDeps, requestAuth: McpRequestAuthService): McpToolHandler[] {
   return [
     ...createSystemMcpTools(),
-    ...createEmployeeMcpTools({ employees: deps.employees, skillBoard: deps.skillBoard }, requestAuth),
+    ...createEmployeeMcpTools(
+      { employees: deps.employees, skillBoard: deps.skillBoard, skills: deps.employeeSkills },
+      requestAuth,
+    ),
     ...createTalkMcpTools({ talk: deps.talk, employees: deps.employees }, requestAuth),
     ...createAppraisalMcpTools(
       { records: deps.records, employees: deps.employees, templates: deps.templates },
       requestAuth,
     ),
-    ...createExamMcpTools({ results: deps.results }, requestAuth),
-    ...createElectionMcpTools({ elections: deps.elections, votes: deps.votes }, requestAuth),
+    ...createExamMcpTools({ results: deps.results, analytics: deps.analytics }, requestAuth),
+    ...createElectionMcpTools(
+      { elections: deps.elections, votes: deps.votes, employeeSkills: deps.employeeSkills },
+      requestAuth,
+    ),
   ];
 }

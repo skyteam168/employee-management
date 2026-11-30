@@ -2,10 +2,12 @@ import { Module } from '@nestjs/common';
 import { AccessModule } from '../core/access/access.module';
 import { AgentClientModule } from '../modules/agent-client/agent-client.module';
 import { EmployeeModule } from '../modules/employee/employee.module';
+import { EmployeeSkillModule } from '../modules/employee-skill/employee-skill.module';
 import { SkillBoardModule } from '../modules/skill-board/skill-board.module';
 import { TalkModule } from '../modules/talk/talk.module';
 import { AppraisalModule } from '../modules/appraisal/appraisal.module';
 import { ExamResultModule } from '../modules/exam-result/exam-result.module';
+import { ExamAnalyticsModule } from '../modules/exam-analytics/exam-analytics.module';
 import { ElectionModule } from '../modules/election/election.module';
 import { McpAuthService } from './mcp-auth.service';
 import { McpCallLogService } from './mcp-call-log.service';
@@ -32,10 +34,12 @@ import { McpToolRegistry } from './mcp-tool.registry';
     AccessModule,
     AgentClientModule,
     EmployeeModule,
+    EmployeeSkillModule,
     SkillBoardModule,
     TalkModule,
     AppraisalModule,
     ExamResultModule,
+    ExamAnalyticsModule,
     ElectionModule,
   ],
   providers: [

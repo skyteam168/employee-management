@@ -6,6 +6,10 @@ import { BizException } from '../../common/exceptions/biz.exception';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { ResolvedScope } from '../../core/context/auth-context';
 import { OutboxEnqueuer } from '../../core/outbox/outbox-enqueuer.service';
+import type {
+  AppraisalDistributionEmployee,
+  AppraisalDistributionRow,
+} from './appraisal-distribution.util';
 
 /** 员工最小投影：列表只要工号姓名部门，不带敏感字段 */
 const employeeSelect = {
@@ -41,6 +45,8 @@ export interface AppraisalListFilter {
   statusIn?: AppraisalRecordStatus[];
   employeeId?: string;
   deptId?: string;
+  /** M6-21：部门子树（path 前缀），分布统计用；与 deptId 互斥优先 */
+  deptPathPrefix?: string;
   templateId?: string;
   from?: Date;
   to?: Date;
@@ -135,6 +141,7 @@ export class AppraisalRecordRepository {
 
     if (filter.employeeId) and.push({ employeeId: filter.employeeId });
     if (filter.deptId) and.push({ employee: { deptId: filter.deptId } });
+    if (filter.deptPathPrefix) and.push({ employee: { dept: { path: { startsWith: filter.deptPathPrefix } } } });
     if (filter.templateId) and.push({ templateId: filter.templateId });
     if (filter.status) {
       and.push({ status: filter.status as NonNullable<Prisma.AppraisalRecordWhereInput['status']> });
@@ -256,6 +263,90 @@ export class AppraisalRecordRepository {
       where: { id, deletedAt: null },
       include: recordDetailInclude,
     });
+  }
+
+  /** M6-21：考核分布用的行投影（不分页；只要统计字段，不带逐指标明细） */
+  async findDistributionRows(filter: AppraisalListFilter): Promise<AppraisalDistributionRow[]> {
+    const rows = await this.prisma.appraisalRecord.findMany({
+      where: this.buildWhere(filter),
+      select: {
+        id: true,
+        code: true,
+        employeeId: true,
+        gradeLevel: true,
+        gradeNameZh: true,
+        periodStart: true,
+        periodEnd: true,
+        totalScore: true,
+        maxScore: true,
+        status: true,
+        reviewedAt: true,
+        createdAt: true,
+        employee: {
+          select: {
+            employeeNo: true,
+            displayName: true,
+            deptId: true,
+            departmentId: true,
+            teamId: true,
+          },
+        },
+      },
+      orderBy: [{ periodStart: 'desc' }, { reviewedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      employeeId: row.employeeId,
+      employeeNo: row.employee.employeeNo,
+      displayName: row.employee.displayName,
+      deptId: row.employee.deptId,
+      departmentId: row.employee.departmentId,
+      teamId: row.employee.teamId,
+      gradeLevel: row.gradeLevel,
+      gradeNameZh: row.gradeNameZh,
+      periodStart: row.periodStart.toISOString(),
+      periodEnd: row.periodEnd.toISOString(),
+      totalScore: Number(row.totalScore),
+      maxScore: Number(row.maxScore),
+      status: row.status,
+      effectiveAt: (row.reviewedAt ?? row.createdAt).toISOString(),
+    }));
+  }
+
+  /** M6-21：coverage 分母——数据范围内在职（PROBATION / ACTIVE）员工 */
+  findScopeEmployees(scope: ResolvedScope, deptPathPrefix?: string): Promise<AppraisalDistributionEmployee[]> {
+    const or: Prisma.EmployeeWhereInput[] = [];
+    if (scope.deptIds.length > 0) or.push({ deptId: { in: scope.deptIds } });
+    if (scope.selfEmployeeId) or.push({ id: scope.selfEmployeeId });
+    return this.prisma.employee.findMany({
+      where: {
+        deletedAt: null,
+        employmentStatus: { in: ['PROBATION', 'ACTIVE'] },
+        ...(deptPathPrefix ? { dept: { path: { startsWith: deptPathPrefix } } } : {}),
+        ...(scope.all ? {} : or.length > 0 ? { OR: or } : { id: { in: [] } }),
+      },
+      select: { id: true, deptId: true, departmentId: true, teamId: true },
+    });
+  }
+
+  /** 部门 / 班组 id → 名称（分布分组标签） */
+  async findDeptLabels(ids: string[]): Promise<Record<string, string>> {
+    if (ids.length === 0) return {};
+    const rows = await this.prisma.dept.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, nameZh: true },
+    });
+    return Object.fromEntries(rows.map((row) => [row.id, row.nameZh]));
+  }
+
+  /** 部门路径（deptId 按子树语义筛选时用） */
+  async findDeptPath(deptId: string): Promise<string | null> {
+    const dept = await this.prisma.dept.findFirst({
+      where: { id: deptId, deletedAt: null },
+      select: { path: true },
+    });
+    return dept?.path ?? null;
   }
 
   findEmployee(id: string) {

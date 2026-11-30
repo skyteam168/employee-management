@@ -25,6 +25,11 @@ import type {
   UpdateAppraisalRecordDto,
 } from './dto/appraisal-record.dto';
 import {
+  buildAppraisalDistribution,
+  type AppraisalDistributionGroupBy,
+  type AppraisalDistributionResult,
+} from './appraisal-distribution.util';
+import {
   AppraisalRecordRepository,
   type AppraisalListFilter,
   type AppraisalRecordDetailRow,
@@ -66,6 +71,55 @@ export class AppraisalRecordService {
     const pageSize = query.pageSize ?? 20;
     const { items, total } = await this.repo.page(this.toFilter(auth, query), page, pageSize);
     return { items: items.map((row) => this.toListItem(row)), total, page, pageSize };
+  }
+
+  /**
+   * M6-21 P1-⑥⑦⑭：考核分布统计（MCP `appraisal.distribution` 用）。
+   * - deptId 按「部门子树」语义（path 前缀），与考试统计一致；
+   * - 同员工同期间多条生效记录只取最新一条，其余进 dataQuality.duplicates；
+   * - coverage 分母 = 同筛选条件下的在职员工。
+   */
+  async distribution(
+    auth: RequestAuth,
+    query: AppraisalRecordQueryDto,
+    options: { groupBy: AppraisalDistributionGroupBy; effectiveStatuses?: AppraisalRecordStatus[] },
+  ): Promise<AppraisalDistributionResult> {
+    const filter = this.toFilter(auth, query);
+    let deptPathPrefix: string | undefined;
+    if (query.deptId) {
+      const path = await this.repo.findDeptPath(query.deptId);
+      if (!path) throw new BizException(ERRORS.ORG_NOT_FOUND, `dept ${query.deptId}`);
+      deptPathPrefix = path;
+      filter.deptPathPrefix = path;
+      filter.deptId = undefined;
+    }
+    const effectiveStatuses = options.effectiveStatuses ?? (['APPROVED', 'APPEALING'] as AppraisalRecordStatus[]);
+    const [rows, employees] = await Promise.all([
+      this.repo.findDistributionRows(filter),
+      this.repo.findScopeEmployees(auth.scope, deptPathPrefix),
+    ]);
+
+    const labelIds = new Set<string>();
+    const collect = (row: { deptId: string | null; departmentId: string | null; teamId: string | null }) => {
+      if (options.groupBy === 'dept') {
+        const id = row.departmentId ?? row.deptId;
+        if (id) labelIds.add(id);
+      } else if (options.groupBy === 'team' && row.teamId) {
+        labelIds.add(row.teamId);
+      }
+    };
+    rows.forEach(collect);
+    employees.forEach(collect);
+
+    const groupLabels = await this.repo.findDeptLabels([...labelIds]);
+    return buildAppraisalDistribution({
+      rows,
+      employees,
+      groupBy: options.groupBy,
+      effectiveStatuses,
+      groupLabels,
+      gradeOrder: ['A', 'B', 'C', 'D'],
+    });
   }
 
   async summary(auth: RequestAuth, query: AppraisalRecordQueryDto): Promise<AppraisalRecordSummary> {

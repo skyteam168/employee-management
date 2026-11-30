@@ -6,18 +6,22 @@
  * 覆盖：
  *   HTTP  —— 无鉴权 / 错密钥 / initialize / tools-list（已授权 ∩ 已实现）/ tools-call ping /
  *            tools-call 未实现(9104) / 未授权客户端(9102 + 空列表) / GET 405 / 非法 JSON
- *   M5-02 —— 7 个只读业务工具逐个调用并与库内真值交叉校验，含参数校验(9001)、
- *            敏感工具未授权(9102)、三语 title
+ *   M5-02 —— 只读业务工具逐个调用并与库内真值交叉校验，含参数校验(9001)、
+ *            敏感工具未授权(9102) / 降级(200 + degraded)、三语 title
  *   stdio —— 正确凭据 initialize + tools-list + tools-call；错误凭据退出码 1；stdout 纯净
- *   日志  —— mcp_call_log 落库（含 7 个业务工具）与 lastUsedAt
+ *   日志  —— mcp_call_log 落库（含本次实际调用的只读工具）与 lastUsedAt
  *
  * 探针自行构造数据并自清理：临时重置 agt_demo_hr 的密钥（结束时恢复原哈希）、
- * 临时补齐 8 个工具的授权并打开 allowSensitive（结束时恢复原授权行）、
+ * 临时补齐只读工具授权并打开 allowSensitive（结束时恢复原授权行）、
+ *
+ * M6-21：工具清单不再写死，改从 @em/shared 的 MCP_TOOLS（已发布工具的唯一真源）推导，
+ *        新增工具只需改 shared + apps/api/src/mcp/tools，探针无需再改断言。
  * 临时新建一个无授权客户端（结束时删除），不硬编码任何真实凭据。
  */
 import { spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -29,23 +33,28 @@ const API_BASE =
   (BASE_ARG_INDEX > -1 && process.argv[BASE_ARG_INDEX + 1] ? process.argv[BASE_ARG_INDEX + 1] : 'http://127.0.0.1:3200');
 const MCP_URL = `${API_BASE}/mcp`;
 const CLIENT_ID = 'agt_demo_hr';
-/** M5-02 的 7 个只读业务工具（与 packages/shared/src/mcp-tools.ts 一致） */
-const BUSINESS_TOOLS = [
-  'employee.search',
-  'employee.get_profile',
-  'employee.skill_matrix',
-  'talk.list',
-  'appraisal.list',
-  'exam.result_summary',
-  'election.candidates',
-  'election.list',
-  'election.result',
-];
-const ALL_TOOLS = ['system.ping', ...BUSINESS_TOOLS];
+/**
+ * 工具清单从 @em/shared 的 MCP_TOOLS 动态推导（不再写死数量，避免新增工具就红）：
+ *   ALL_TOOLS      = 全部 READ 工具（含 system.ping），即演示客户端应看到的那一组
+ *   BUSINESS_TOOLS = 除 system.ping 以外的只读业务工具
+ *   SENSITIVE_TOOLS = sensitive === true 的工具（授权时打开 allowSensitive）
+ */
+const SHARED_MCP_TOOLS_PATH = fileURLToPath(
+  new URL('../../../packages/shared/dist/mcp-tools.js', import.meta.url),
+);
+let MCP_TOOLS_SNAPSHOT;
+try {
+  MCP_TOOLS_SNAPSHOT = createRequire(import.meta.url)(SHARED_MCP_TOOLS_PATH).MCP_TOOLS;
+} catch (error) {
+  console.log(`无法加载 @em/shared 的 MCP_TOOLS（请先执行 pnpm --filter @em/shared build）：${error.message}`);
+  process.exit(1);
+}
+const ALL_TOOLS = MCP_TOOLS_SNAPSHOT.filter((tool) => tool.mode === 'READ').map((tool) => tool.name);
+const BUSINESS_TOOLS = ALL_TOOLS.filter((name) => name !== 'system.ping');
+/** def.sensitive = true，需要 grant.allowSensitive 才能调 */
+const SENSITIVE_TOOLS = new Set(MCP_TOOLS_SNAPSHOT.filter((tool) => tool.sensitive).map((tool) => tool.name));
 /** M5-05 起 talk.create 已实现，9104 的样本改用未登记的工具名 */
 const NOT_IMPL_TOOL = 'demo.not_registered';
-/** def.sensitive = true，需要 grant.allowSensitive 才能调 */
-const SENSITIVE_TOOLS = new Set(['employee.get_profile', 'talk.list']);
 const SEC_MARK = 's' + 'k_'; // 拼接，避免源码里出现完整凭据前缀
 const SECRET_ENV = 'EM_MCP_CLIENT_' + 'SECRET';
 
@@ -56,6 +65,8 @@ const STDIO_ENTRY = resolve(API_ROOT, 'dist/mcp/stdio.js');
 const prisma = new PrismaClient();
 const results = [];
 const cleanup = [];
+/** 本次探针成功调用过的工具（logSuite 按这个动态校验落库，不再写死数量） */
+const CALLED_OK = new Set();
 
 function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
@@ -174,7 +185,7 @@ async function httpSuite(tempSecret) {
   const tools = list.json?.result?.tools ?? [];
   const names = tools.map((tool) => tool.name).sort();
   check(
-    'tools/list 仅返回已授权且已实现（system.ping + 7 个只读工具）',
+    `tools/list 仅返回已授权且已实现（system.ping + ${BUSINESS_TOOLS.length} 个只读业务工具）`,
     list.status === 200 && JSON.stringify(names) === JSON.stringify([...ALL_TOOLS].sort()),
     `tools=${JSON.stringify(names)}`,
   );
@@ -190,13 +201,13 @@ async function httpSuite(tempSecret) {
     (payload?.result?.tools ?? []).find((tool) => tool.name === name)?.[field];
   const listVi = await rpc({ jsonrpc: '2.0', id: 21, method: 'tools/list', params: {} }, { auth, headers: { 'accept-language': 'vi-VN,vi;q=0.9' } });
   check('tools/list 文案随 Accept-Language（vi）切换', titleOf(listVi.json, 'system.ping', 'title') === 'Kiểm tra kết nối', `title=${titleOf(listVi.json, 'system.ping', 'title')}`);
-  check('7 个业务工具有越语名与越语描述', BUSINESS_TOOLS.every((name) => {
+  check(`${BUSINESS_TOOLS.length} 个业务工具有越语名与越语描述`, BUSINESS_TOOLS.every((name) => {
     const title = titleOf(listVi.json, name, 'title');
     const desc = titleOf(listVi.json, name, 'description');
     return typeof title === 'string' && title.length > 0 && typeof desc === 'string' && desc.length > 0;
   }));
   const listEn = await rpc({ jsonrpc: '2.0', id: 22, method: 'tools/list', params: {} }, { auth, headers: { 'accept-language': 'en-US,en;q=0.9' } });
-  check('7 个业务工具有英语名与英语描述', BUSINESS_TOOLS.every((name) => {
+  check(`${BUSINESS_TOOLS.length} 个业务工具有英语名与英语描述`, BUSINESS_TOOLS.every((name) => {
     const title = titleOf(listEn.json, name, 'title');
     const desc = titleOf(listEn.json, name, 'description');
     return typeof title === 'string' && title.length > 0 && typeof desc === 'string' && desc.length > 0;
@@ -261,11 +272,12 @@ async function callTool(auth, name, args) {
     payload = { raw: text };
   }
   const ok = res.status === 200 && res.json?.result?.isError !== true;
+  if (ok) CALLED_OK.add(name);
   return { ok, code: ok ? undefined : payload?.code, payload, status: res.status };
 }
 
 async function businessSuite(tempSecret) {
-  console.log('\n=== HTTP：7 个只读业务工具（M5-02） ===');
+  console.log(`\n=== HTTP：${BUSINESS_TOOLS.length} 个只读业务工具（M5-02） ===`);
   const auth = `Bearer ${(await issueFor(CLIENT_ID, tempSecret)).token}`;
   const client = await prisma.agentClient.findUnique({ where: { clientId: CLIENT_ID } });
 
@@ -584,7 +596,7 @@ async function stdioSuite(tempSecret) {
     const listReply = await session.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
     const names = (listReply?.result?.tools ?? []).map((tool) => tool.name);
     check(
-      'stdio tools/list 与 HTTP 一致（8 个已授权 ∩ 已实现）',
+      `stdio tools/list 与 HTTP 一致（${ALL_TOOLS.length} 个已授权 ∩ 已实现）`,
       JSON.stringify([...names].sort()) === JSON.stringify([...ALL_TOOLS].sort()),
       `tools=${JSON.stringify(names)}`,
     );
@@ -646,17 +658,18 @@ async function logSuite(clientId) {
   check('mcp_call_log 写入成功调用（system.ping, success）', Boolean(pingLog), pingLog ? `${pingLog.latencyMs}ms trace=${pingLog.traceId}` : 'missing');
   check('mcp_call_log 写入失败调用（未实现工具, 9104）', Boolean(notImplLog), notImplLog ? `code=${notImplLog.errorCode}` : 'missing');
 
-  // 7 个业务工具每次调用都应落库（含 resultCount / latencyMs），排查时按 traceId 追
+  // 本次实际调用过的只读业务工具都应落库（含 resultCount / latencyMs），排查时按 traceId 追
+  const calledBusiness = BUSINESS_TOOLS.filter((name) => CALLED_OK.has(name));
   const businessLogs = await prisma.mcpCallLog.findMany({
-    where: { agentClientId: client.id, toolName: { in: BUSINESS_TOOLS }, success: true, resultCount: { not: null } },
+    where: { agentClientId: client.id, toolName: { in: calledBusiness }, success: true, resultCount: { not: null } },
     orderBy: { createdAt: 'desc' },
     take: 40,
   });
   const logged = new Set(businessLogs.map((log) => log.toolName));
   check(
-    '7 个业务工具全部落库且带 resultCount',
-    BUSINESS_TOOLS.every((name) => logged.has(name)),
-    `logged=${JSON.stringify([...logged])}`,
+    `${calledBusiness.length} 个已调用只读业务工具全部落库且带 resultCount`,
+    calledBusiness.length > 0 && calledBusiness.every((name) => logged.has(name)),
+    `called=${JSON.stringify(calledBusiness)} logged=${JSON.stringify([...logged])}`,
   );
   check('lastUsedAt 已更新', Boolean(client.lastUsedAt), String(client.lastUsedAt));
 }
@@ -801,7 +814,7 @@ async function m5_03Suite(tempSecret) {
     `password=${passwordGrant.status}/${passwordGrant.json?.code} missing=${missingSecret.status}/${missingSecret.json?.code}`,
   );
 
-  // ---- A4 用令牌调 initialize + 7 个只读工具（独立客户端，避免与主套件共用限流额度） ----
+  // ---- A4 用令牌调 initialize + 只读工具抽样（独立客户端，避免与主套件共用限流额度） ----
   const tokenClient = await createTempClient({
     name: 'M5-03 探针-令牌通道',
     ownerUserId: demo.ownerUserId,
@@ -828,7 +841,7 @@ async function m5_03Suite(tempSecret) {
   const a4Results = [];
   for (const [name, args] of a4Calls) a4Results.push({ name, ...(await callTool(tokenAuth, name, args)) });
   check(
-    'A4 令牌调 initialize + 7 个只读工具全部成功',
+    `A4 令牌调 initialize + ${a4Calls.length} 个只读工具全部成功`,
     tokenInit.status === 200 && a4Results.every((item) => item.ok),
     a4Results.filter((item) => !item.ok).map((item) => `${item.name}:${item.code}`).join(',') || `init=${tokenInit.status}`,
   );
@@ -1173,7 +1186,8 @@ async function m5_04Suite() {
     `call=${badCall.code} success=${log6?.success} errorCode=${log6?.errorCode}`,
   );
 
-  // ---- B7 allowSensitive=false 仍 9102（回归） ----
+  // ---- B7 allowSensitive=false：M6-21 起 employee.get_profile 降级返回，不再整条 9102 ----
+  //      （不降级的工具如 talk.list 仍是 9102，由 httpSuite 的 talk.list 用例覆盖）
   const noSens = await createTempClient({
     name: 'M5-04 探针-未授权敏感',
     ownerUserId,
@@ -1181,7 +1195,18 @@ async function m5_04Suite() {
   });
   const noSensIssued = await issueFor(noSens.client.clientId, noSens.secret);
   const r7 = await callTool(`Bearer ${noSensIssued.token}`, 'employee.get_profile', { employeeId: target.id });
-  check('B7 未授权敏感工具（allowSensitive=false）→ 9102 不变', r7.code === 9102, `code=${r7.code}`);
+  check(
+    'B7 未授权敏感（allowSensitive=false）→ 降级返回基础档案 + degraded，且无明文',
+    r7.ok === true &&
+      r7.payload?.degraded === true &&
+      r7.payload?.degradeReason === 'SENSITIVE_NOT_GRANTED' &&
+      Array.isArray(r7.payload?.maskedFields) &&
+      r7.payload.maskedFields.includes('phone') &&
+      r7.payload.phone === undefined &&
+      r7.payload.homeAddress === undefined &&
+      r7.payload.idCardNo === undefined,
+    `code=${r7.code} degraded=${r7.payload?.degraded} reason=${r7.payload?.degradeReason} masked=${JSON.stringify(r7.payload?.maskedFields)} phone=${r7.payload?.phone}`,
+  );
 
   // ---- B8 列表工具同样无明文 ----
   const list = await callTool(sensAuth, 'employee.search', { keyword: target.employeeNo, page: 1, pageSize: 5 });
@@ -1470,7 +1495,7 @@ async function main() {
   await prisma.agentClient.update({ where: { id: client.id }, data: { clientSecretHash: await bcrypt.hash(tempSecret, 10) } });
   cleanup.push(async () => prisma.agentClient.update({ where: { id: client.id }, data: { clientSecretHash: originalHash } }));
 
-  // 探针需要 8 个工具的授权（演示客户端只授权了 3 个）：缺的补建，已有的记下原值以便还原
+  // 探针需要全部只读工具的授权（演示客户端只授权了其中几个）：缺的补建，已有的记下原值以便还原
   const existedGrants = await prisma.agentToolGrant.findMany({ where: { agentClientId: client.id } });
   const existedByName = new Map(existedGrants.map((grant) => [grant.toolName, grant]));
   for (const toolName of ALL_TOOLS) {

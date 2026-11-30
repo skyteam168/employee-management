@@ -4,9 +4,11 @@ import { ERRORS } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { EmployeeQueryDto } from '../../modules/employee/dto/employee.dto';
 import { EmployeeService } from '../../modules/employee/employee.service';
+import { EmployeeSkillService } from '../../modules/employee-skill/employee-skill.service';
 import { SkillBoardService } from '../../modules/skill-board/skill-board.service';
 import type { SkillBoardQueryDto } from '../../modules/skill-board/dto/skill-board.dto';
 import type { McpToolHandler } from '../mcp.types';
+import { AGENT_SENSITIVE_FIELDS } from '../mcp-field-policy.service';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
 import { SCHEMA, compactResult, defineTool, zFields, zKeyword, zPage, zPageSize, zUuid, zView } from './tool.helper';
 
@@ -19,6 +21,7 @@ export function createEmployeeMcpTools(
   deps: {
     employees: EmployeeService;
     skillBoard: SkillBoardService;
+    skills: EmployeeSkillService;
   },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
@@ -114,7 +117,7 @@ export function createEmployeeMcpTools(
         .refine((value) => Boolean(value.employeeId || value.employeeNo), {
           message: 'employeeId 与 employeeNo 至少传一个',
         }),
-      async call(args, _ctx, auth) {
+      async call(args, ctx, auth) {
         let employeeId = args.employeeId;
         if (!employeeId) {
           // 工号不是主键：先用检索定位（检索本身受数据范围约束），命中唯一才继续
@@ -125,6 +128,29 @@ export function createEmployeeMcpTools(
           employeeId = hit.id;
         }
         const detail = await deps.employees.detail(employeeId, auth);
+        if (ctx.sensitiveDegraded) {
+          // M6-21（⑥ 权限降级）：无敏感授权时不整条拒绝，只出基础档案，
+          // 敏感键（含 idCardNoMask 掩码列）一律剔除并在 maskedFields 里登记
+          const raw = detail as unknown as Record<string, unknown>;
+          const basic: Record<string, unknown> = { ...raw };
+          delete basic.idCardNoMask;
+          const maskedFields = AGENT_SENSITIVE_FIELDS.filter((field) =>
+            Object.prototype.hasOwnProperty.call(raw, field),
+          );
+          for (const field of AGENT_SENSITIVE_FIELDS) delete basic[field];
+          return {
+            payload: {
+              ...basic,
+              degraded: true,
+              degradeReason: 'SENSITIVE_NOT_GRANTED',
+              maskedFields: maskedFields.length ? maskedFields : [...AGENT_SENSITIVE_FIELDS],
+              degradeHint:
+                '本次未获得敏感字段授权，只返回基础档案；如需敏感字段掩码值请在 Agent 授权页开启该工具并勾选敏感授权',
+            },
+            resultCount: 1,
+            maskedFields: maskedFields.length ? maskedFields : [...AGENT_SENSITIVE_FIELDS],
+          };
+        }
         return { payload: detail, resultCount: 1 };
       },
     },
@@ -161,5 +187,77 @@ export function createEmployeeMcpTools(
     requestAuth,
   );
 
-  return [search, getProfile, skillMatrix];
+  const skillDetail = defineTool(
+    {
+      name: 'employee.skill_detail',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          employeeId: SCHEMA.uuid('员工 id（与 employeeNo 二选一，优先使用）'),
+          employeeNo: SCHEMA.text('工号，如 F2026001（与 employeeId 二选一）', 40),
+        },
+        additionalProperties: false,
+      },
+      schema: z
+        .object({ employeeId: zUuid.optional(), employeeNo: zKeyword(40) })
+        .refine((value) => Boolean(value.employeeId || value.employeeNo), {
+          message: 'employeeId 与 employeeNo 至少传一个',
+        }),
+      async call(args, _ctx, auth) {
+        let employeeId = args.employeeId;
+        if (!employeeId) {
+          const found = await deps.employees.list({ keyword: args.employeeNo, page: 1, pageSize: 20 }, auth);
+          const wanted = (args.employeeNo ?? '').toLowerCase();
+          const hit = found.items.find((item) => item.employeeNo.toLowerCase() === wanted);
+          if (!hit) throw new BizException(ERRORS.SYS_NOT_FOUND, `employeeNo=${args.employeeNo}`);
+          employeeId = hit.id;
+        }
+        const rows = await deps.skills.listSkills(employeeId, auth);
+        // M6-21（⑤ 技能多值化）：用分技能数组替代单一等级，每项带岗位应达等级与是否达标
+        const skills = rows.map((row) => ({
+          skillId: row.skillId,
+          code: row.skillCode,
+          nameZh: row.skillNameZh,
+          nameVi: row.skillNameVi,
+          level: row.level,
+          requiredLevel: row.requiredLevel ?? null,
+          met: row.requiredLevel == null ? null : row.level >= row.requiredLevel,
+          gap: row.requiredLevel == null ? false : row.level < row.requiredLevel,
+        }));
+        const required = skills.filter((item) => item.requiredLevel !== null);
+        // 余量最小项：level - requiredLevel 最小，与评选「技能维度按最弱技能取分」的口径一致
+        const weakest = required.length
+          ? required.reduce((min, item) =>
+              item.level - (item.requiredLevel as number) < min.level - (min.requiredLevel as number) ? item : min,
+            )
+          : null;
+        return {
+          payload: {
+            employeeId,
+            skills,
+            weakestSkill: weakest
+              ? {
+                  code: weakest.code,
+                  nameZh: weakest.nameZh,
+                  level: weakest.level,
+                  requiredLevel: weakest.requiredLevel,
+                  margin: weakest.level - (weakest.requiredLevel as number),
+                }
+              : null,
+            summary: {
+              assessedCount: skills.length,
+              requiredCount: required.length,
+              metCount: skills.filter((item) => item.met === true).length,
+              unmetCount: skills.filter((item) => item.met === false).length,
+            },
+            note: '技能维度按岗位要求逐项比较 level 与 requiredLevel：达标项数 / 要求项数 × 维度满分；weakestSkill 给余量最小项',
+          },
+          resultCount: skills.length,
+        };
+      },
+    },
+    requestAuth,
+  );
+
+  return [search, getProfile, skillMatrix, skillDetail];
 }

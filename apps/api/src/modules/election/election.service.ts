@@ -251,9 +251,13 @@ export class ElectionService {
       ),
     ]);
 
-    // 考核：按员工分组，取最近 N 次（已按 periodEnd 倒序）
+    // 考核：按员工分组，同步去重（同员工同考核期间只取最新一条，已按 periodEnd 倒序）
     const appraisalByEmployee = new Map<string, AppraisalSample[]>();
+    const seenAppraisalPeriod = new Set<string>();
     for (const row of appraisalRows) {
+      const periodKey = `${row.employeeId}:${row.periodStart.toISOString().slice(0, 10)}`;
+      if (seenAppraisalPeriod.has(periodKey)) continue;
+      seenAppraisalPeriod.add(periodKey);
       const list = appraisalByEmployee.get(row.employeeId) ?? [];
       if (list.length >= 6) continue;
       const total = Number(row.totalScore);

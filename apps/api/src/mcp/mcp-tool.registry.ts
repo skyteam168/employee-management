@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { EmployeeService } from '../modules/employee/employee.service';
+import { EmployeeSkillService } from '../modules/employee-skill/employee-skill.service';
 import { SkillBoardService } from '../modules/skill-board/skill-board.service';
 import { TalkService } from '../modules/talk/talk.service';
 import { AppraisalRecordService } from '../modules/appraisal/appraisal-record.service';
 import { AppraisalTemplateService } from '../modules/appraisal/appraisal-template.service';
 import { ExamResultService } from '../modules/exam-result/exam-result.service';
+import { ExamAnalyticsService } from '../modules/exam-analytics/exam-analytics.service';
 import { ElectionService } from '../modules/election/election.service';
 import { ElectionVoteService } from '../modules/election/election-vote.service';
 import { McpRequestAuthService } from './mcp-request-auth.service';
@@ -25,17 +27,19 @@ export class McpToolRegistry {
 
   constructor(
     employees: EmployeeService,
+    employeeSkills: EmployeeSkillService,
     skillBoard: SkillBoardService,
     talk: TalkService,
     records: AppraisalRecordService,
     templates: AppraisalTemplateService,
     results: ExamResultService,
+    analytics: ExamAnalyticsService,
     elections: ElectionService,
     votes: ElectionVoteService,
     requestAuth: McpRequestAuthService,
   ) {
     const list = createMcpTools(
-      { employees, skillBoard, talk, records, templates, results, elections, votes },
+      { employees, employeeSkills, skillBoard, talk, records, templates, results, analytics, elections, votes },
       requestAuth,
     );
     this.handlers = new Map(list.map((handler) => [handler.name, handler]));

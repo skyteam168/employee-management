@@ -15,6 +15,12 @@ export interface McpToolDef {
   mode: McpToolMode;
   /** 是否会读到脱敏字段（身份证、手机、住址等） */
   sensitive: boolean;
+  /**
+   * M6-21：无敏感授权时是否降级返回，而不是整条 9102 拒绝。
+   * 仅对「Agent 侧本来就强制掩码」的工具开启（如 employee.get_profile），
+   * 降级后返回基础档案 + maskedFields + degraded 标记。
+   */
+  degradeOnSensitiveDenied?: boolean;
   /** 写操作默认要求 confirm_token 两步确认（M5-05） */
   requiresConfirmation: boolean;
   nameZh: string;
@@ -44,13 +50,17 @@ export const MCP_TOOLS: McpToolDef[] = [
     group: 'employee',
     mode: 'READ',
     sensitive: true,
+    degradeOnSensitiveDenied: true,
     requiresConfirmation: false,
     nameZh: '员工档案详情',
     nameVi: 'Chi tiết hồ sơ',
     nameEn: 'Get employee profile',
-    descZh: '读取单个员工档案，敏感字段按授权决定是否脱敏',
-    descVi: 'Đọc hồ sơ một nhân viên; trường nhạy cảm ẩn theo quyền',
-    descEn: 'Read one employee profile; sensitive fields masked unless granted',
+    descZh:
+      '读取单个员工档案；无敏感授权时降级返回基础档案 + maskedFields（不整条拒绝），敏感字段一律掩码',
+    descVi:
+      'Đọc hồ sơ một nhân viên; nếu chưa được cấp quyền nhạy cảm thì trả hồ sơ cơ bản + maskedFields (không từ chối toàn bộ)',
+    descEn:
+      'Read one employee profile; without sensitive grant returns basic profile + maskedFields instead of rejecting',
   },
   {
     name: 'employee.skill_matrix',
@@ -61,9 +71,25 @@ export const MCP_TOOLS: McpToolDef[] = [
     nameZh: '技能矩阵',
     nameVi: 'Ma trận kỹ năng',
     nameEn: 'Skill matrix',
-    descZh: '按车间 / 班组 / 技能汇总持证人数与等级分布',
+    descZh: '按车间 / 班组 / 技能汇总持证人数与等级分布（人数口径，不含个人明细）',
     descVi: 'Tổng hợp số người có kỹ năng và phân bố cấp độ theo xưởng, tổ',
     descEn: 'Aggregate skill holders and level distribution by workshop/team',
+  },
+  {
+    name: 'employee.skill_detail',
+    group: 'employee',
+    mode: 'READ',
+    sensitive: false,
+    requiresConfirmation: false,
+    nameZh: '员工技能明细',
+    nameVi: 'Chi tiết kỹ năng nhân viên',
+    nameEn: 'Employee skill detail',
+    descZh:
+      '读取单个员工逐项技能：等级 / 岗位应达等级 / 是否达标 / 缺口，多技能多等级，可据此复算技能维度得分',
+    descVi:
+      'Đọc từng kỹ năng của một nhân viên: cấp độ, cấp yêu cầu, đạt hay không, thiếu bao nhiêu',
+    descEn:
+      'Per-skill levels of one employee with required level and met flag; enough to recompute the skill score',
   },
   {
     name: 'talk.list',
@@ -92,6 +118,22 @@ export const MCP_TOOLS: McpToolDef[] = [
     descEn: 'Query appraisal results and grade distribution by period/workshop',
   },
   {
+    name: 'appraisal.distribution',
+    group: 'appraisal',
+    mode: 'READ',
+    sensitive: false,
+    requiresConfirmation: false,
+    nameZh: '考核分布统计',
+    nameVi: 'Phân bố kết quả đánh giá',
+    nameEn: 'Appraisal distribution',
+    descZh:
+      '按车间 / 班组 / 等级 / 月份聚合考核条数与 A~D 分布，同时给出重复记录（同人同期）与覆盖率（应为/已评/缺失）',
+    descVi:
+      'Tổng hợp số bản ghi và phân bố mức A~D theo xưỡng, tổ, mức, tháng; kèm bản ghi trùng và độ phủ',
+    descEn:
+      'Aggregate appraisal counts and A~D distribution by dept/team/grade/month, with duplicates and coverage',
+  },
+  {
     name: 'exam.result_summary',
     group: 'exam',
     mode: 'READ',
@@ -100,9 +142,26 @@ export const MCP_TOOLS: McpToolDef[] = [
     nameZh: '考试成绩汇总',
     nameVi: 'Tổng hợp điểm thi',
     nameEn: 'Exam result summary',
-    descZh: '按考试任务 / 车间 / 班组汇总平均分、及格率与知识点掌握率',
-    descVi: 'Tổng hợp điểm trung bình, tỷ lệ đạt và mức nắm kiến thức theo bài thi, xưởng, tổ',
-    descEn: 'Aggregate average score, pass rate and knowledge mastery by exam task/workshop/team',
+    descZh:
+      '按考试任务 / 车间 / 班组汇总平均分、最高最低学生分、及格率与覆盖率；带 fullScore 与 highestStudentScore 等无歧义字段名（本系统题目只挂知识点，无工序维度）',
+    descVi:
+      'Tổng hợp điểm trung bình, điểm cao/thấp nhất, tỷ lệ đạt và độ phủ theo bài thi/xưởng/tổ',
+    descEn:
+      'Aggregate average/highest/lowest student score, pass rate and coverage by exam task/workshop/team',
+  },
+  {
+    name: 'exam.kp_summary',
+    group: 'exam',
+    mode: 'READ',
+    sensitive: false,
+    requiresConfirmation: false,
+    nameZh: '知识点掌握汇总',
+    nameVi: 'Tổng hợp điểm kiến thức',
+    nameEn: 'Knowledge point summary',
+    descZh:
+      '按知识点汇总平均得分率、及格率与掌握率（题目只挂知识点，本系统无工序维度）',
+    descVi: 'Tổng hợp tỷ lệ điểm, tỷ lệ đạt và mức nắm theo từng điểm kiến thức',
+    descEn: 'Aggregate score rate, pass rate and mastery per knowledge point',
   },
   {
     name: 'election.candidates',

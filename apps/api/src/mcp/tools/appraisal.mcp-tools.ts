@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CreateAppraisalRecordDto, AppraisalRecordQueryDto } from '../../modules/appraisal/dto/appraisal-record.dto';
+import { APPRAISAL_GROUP_BY } from '../../modules/appraisal/appraisal-distribution.util';
 import { AppraisalRecordService } from '../../modules/appraisal/appraisal-record.service';
 import type { AppraisalTemplateService } from '../../modules/appraisal/appraisal-template.service';
 import type { EmployeeService } from '../../modules/employee/employee.service';
@@ -206,5 +207,67 @@ export function createAppraisalMcpTools(
     requestAuth,
   );
 
-  return [list, createDraft];
+  const distribution = defineTool(
+    {
+      name: 'appraisal.distribution',
+      requiredPermissions: ['appraisal:record:read'],
+      inputSchema: {
+        type: 'object',
+        properties: {
+          groupBy: {
+            type: 'string',
+            enum: ['dept', 'team', 'grade', 'month'],
+            description:
+              '分组维度：dept 部门（三级部门优先，未设取任职部门）/ team 班组 / grade 考核等级 / month 考核期起始月',
+          },
+          includeDistribution: {
+            type: 'boolean',
+            description: '是否返回 A/B/C/D 人数分布与分组明细（默认 true；只要总数时传 false 更省体量）',
+          },
+          deptId: SCHEMA.uuid('部门 / 车间 / 班组 id（子树语义，含下级组织）'),
+          employeeId: SCHEMA.uuid('只看某个员工'),
+          templateId: SCHEMA.uuid('限定考核模板'),
+          from: SCHEMA.date('考核期间起（periodStart，含）'),
+          to: SCHEMA.date('考核期间止（periodStart，含）'),
+        },
+        additionalProperties: false,
+      },
+      schema: z
+        .object({
+          groupBy: z.enum(APPRAISAL_GROUP_BY).optional(),
+          includeDistribution: z.boolean().optional(),
+          deptId: zUuid.optional(),
+          employeeId: zUuid.optional(),
+          templateId: zUuid.optional(),
+          from: zDate.optional(),
+          to: zDate.optional(),
+        })
+        .refine((value) => !value.from || !value.to || value.from <= value.to, {
+          message: 'from 不能晚于 to',
+        }),
+      async call(args, _ctx, auth) {
+        const query: AppraisalRecordQueryDto = {
+          employeeId: args.employeeId,
+          deptId: args.deptId,
+          templateId: args.templateId,
+          from: args.from,
+          to: args.to,
+          page: 1,
+          pageSize: 20,
+        };
+        const result = await deps.records.distribution(auth, query, {
+          groupBy: args.groupBy ?? 'dept',
+        });
+        const payload: Record<string, unknown> = { ...result };
+        if (args.includeDistribution === false) {
+          delete payload.groups;
+          payload.hint = 'includeDistribution=false：未返回分组明细，需要时重传 true';
+        }
+        return { payload, resultCount: payload.groups ? result.groups.length : 0 };
+      },
+    },
+    requestAuth,
+  );
+
+  return [list, createDraft, distribution];
 }

@@ -387,7 +387,7 @@ export class ElectionRepository {
         deletedAt: null,
       },
       orderBy: [{ employeeId: 'asc' }, { periodEnd: 'desc' }],
-      select: { employeeId: true, gradeLevel: true, totalScore: true, maxScore: true },
+      select: { employeeId: true, periodStart: true, gradeLevel: true, totalScore: true, maxScore: true },
     });
   }
 

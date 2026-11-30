@@ -228,20 +228,26 @@ export class McpGateway {
       requestSummary.confirmResult = 'consumed';
     }
 
+    // M6-21（⑥）：声明了 degradeOnSensitiveDenied 的工具不整条拒绝，改为降级返回
+    let sensitiveDegraded = false;
     if (handler.def.sensitive && !grant.allowSensitive) {
-      return await finish(
-        this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`, {
-          missingScopes: [`${handler.name}.sensitive`],
-          applyUrl: AGENT_GRANT_URL,
-          fallback: this.fallbackTools(handler, principal, true),
-        }),
-      );
+      if (!handler.def.degradeOnSensitiveDenied) {
+        return await finish(
+          this.failure(ERRORS.AGENT_TOOL_FORBIDDEN, `sensitive fields not granted: ${handler.name}`, {
+            missingScopes: [`${handler.name}.sensitive`],
+            applyUrl: AGENT_GRANT_URL,
+            fallback: this.fallbackTools(handler, principal, true),
+          }),
+        );
+      }
+      sensitiveDegraded = true;
     }
 
     const callCtx: McpCallContext = {
       ...baseCtx,
       auth,
       confirmTokenId,
+      ...(sensitiveDegraded ? { sensitiveDegraded: true } : {}),
     };
 
     try {

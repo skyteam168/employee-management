@@ -3,6 +3,7 @@ import { ERRORS } from '@em/shared';
 import { BizException } from '../../common/exceptions/biz.exception';
 import type { CandidateQueryDto, ElectionListQueryDto } from '../../modules/election/dto/election.dto';
 import { ElectionService } from '../../modules/election/election.service';
+import type { EmployeeSkillService } from '../../modules/employee-skill/employee-skill.service';
 import type { ElectionVoteService } from '../../modules/election/election-vote.service';
 import type { McpToolHandler } from '../mcp.types';
 import type { McpRequestAuthService } from '../mcp-request-auth.service';
@@ -37,7 +38,7 @@ const asRows = (rows: unknown) => rows as unknown as Record<string, unknown>[];
  * 三个工具的行数据统一走 `compactResult` 裁剪（P0-4），超预算时回 `truncated / omittedRows / hint`。
  */
 export function createElectionMcpTools(
-  deps: { elections: ElectionService; votes: ElectionVoteService },
+  deps: { elections: ElectionService; votes: ElectionVoteService; employeeSkills: EmployeeSkillService },
   requestAuth: McpRequestAuthService,
 ): McpToolHandler[] {
   const list = defineTool(
@@ -167,6 +168,38 @@ export function createElectionMcpTools(
               screenedAt: detail.screenedAt,
             }
           : { id: electionId };
+        // M6-21 P1-⑤⑦：技能多值化（skills[] 取代单一 skillLevel 歧义）+ 考核期数按实际计入期数注明
+        const rows = await Promise.all(
+          page.rows.map(async (row) => {
+            const items = await deps.employeeSkills.listSkills(row.employeeId, auth).catch(() => []);
+            const skills = items.map((item) => {
+              const requiredLevel = item.requiredLevel ?? null;
+              return {
+                code: item.skillCode,
+                nameZh: item.skillNameZh,
+                level: item.level,
+                requiredLevel,
+                met: requiredLevel === null ? null : item.level >= requiredLevel,
+              };
+            });
+            const withRequirement = skills.filter(
+              (item): item is typeof item & { requiredLevel: number } => item.requiredLevel !== null,
+            );
+            const weakestSkill =
+              withRequirement.length === 0
+                ? null
+                : withRequirement.reduce((weak, item) =>
+                    item.level - item.requiredLevel < weak.level - weak.requiredLevel ? item : weak,
+                  );
+            return {
+              ...row,
+              skills,
+              weakestSkill,
+              appraisalPeriodCount: row.appraisalGrades.length,
+              appraisalPeriodLabel: `按 ${row.appraisalGrades.length} 期（快照内实际计入的考核期数）`,
+            };
+          }),
+        );
         const payload = compactResult(
           {
             electionId,
@@ -176,9 +209,9 @@ export function createElectionMcpTools(
             page: page.page,
             pageSize: page.pageSize,
             hint:
-              '本工具返回资格筛查快照（四类指标与淘汰原因）；最终分 / 排名 / 当选 / 五维得分请用 election.result',
+              '本工具返回资格筛查快照（四类指标与淘汰原因）；最终分 / 排名 / 当选 / 五维得分请用 election.result。技能为多值 skills[]，skillLevel 仅作向后兼容',
           },
-          asRows(page.rows),
+          asRows(rows),
           {
             fields: args.fields,
             view: args.view,
@@ -190,10 +223,13 @@ export function createElectionMcpTools(
               'teamNameZh',
               'eligible',
               'failReasons',
+              'skills',
+              'weakestSkill',
               'skillLevel',
               'requiredSkillLevel',
               'examScoreRate',
               'appraisalScoreRate',
+              'appraisalPeriodLabel',
               'seniorityMonths',
             ],
           },

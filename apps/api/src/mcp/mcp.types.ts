@@ -37,6 +37,11 @@ export interface McpCallContext {
   locale: string;
   /** 本次调用的数据范围档位（M5-04 落库用） */
   scopeMode?: AgentScopeMode;
+  /**
+   * M6-21（⑥ 权限降级）：调用方未获得敏感字段授权，但工具声明了 degradeOnSensitiveDenied，
+   * 网关不拒绝而是置为 true 继续执行；工具据此只返回基础档案 + maskedFields。
+   */
+  sensitiveDegraded?: boolean;
   /** M5-05：网关已解析好的主体身份，handler 直接用，避免重复 resolve */
   auth?: RequestAuth;
   /** M5-05：本次调用消费的确认令牌 id（无令牌时为空） */
