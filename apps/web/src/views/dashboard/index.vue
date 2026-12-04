@@ -8,7 +8,6 @@ import { employeeSkillApi } from '@/api/employeeSkill';
 import { examTaskApi } from '@/api/examTask';
 import { talkApi } from '@/api/talk';
 import { menuLabel, resolveMenuIcon } from '@/utils/menu';
-import { APP_MILESTONE, APP_RELEASE_DATE, APP_RELEASE_LABEL, APP_VERSION } from '@/constants/release';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -132,9 +131,6 @@ onMounted(() => {
         <h2>{{ t('dashboard.greeting', { name: auth.displayName }) }}</h2>
         <p>{{ t('dashboard.subtitle', { username: auth.user?.username }) }}</p>
       </div>
-      <el-tag type="success" effect="plain" size="large">
-        {{ APP_RELEASE_LABEL }}
-      </el-tag>
     </section>
 
     <section class="stats">
@@ -150,28 +146,6 @@ onMounted(() => {
         <span class="stat-label">{{ item.label }}</span>
         <strong class="stat-value">{{ item.value }}</strong>
       </div>
-    </section>
-
-    <section class="release page-card">
-      <div class="section-head">
-        <h3>{{ t('dashboard.release.title') }}</h3>
-        <span>{{ t('dashboard.release.milestone', { milestone: APP_MILESTONE, version: APP_VERSION }) }}</span>
-      </div>
-      <ul class="release-list">
-        <li>
-          <span>{{ t('dashboard.release.modules') }}</span>
-          <strong>{{ t('dashboard.release.modulesValue') }}</strong>
-        </li>
-        <li>
-          <span>{{ t('dashboard.release.pending') }}</span>
-          <strong>{{ t('dashboard.release.pendingValue') }}</strong>
-        </li>
-        <li>
-          <span>{{ t('dashboard.release.updated') }}</span>
-          <strong>{{ APP_RELEASE_DATE }}</strong>
-        </li>
-      </ul>
-      <a :href="apiDocsUrl" target="_blank" rel="noopener">{{ t('dashboard.apiDoc') }}</a>
     </section>
 
     <section class="page-card quick">
@@ -192,6 +166,9 @@ onMounted(() => {
         </button>
       </div>
       <el-empty v-else :description="t('dashboard.noMenu')" />
+      <div class="quick-foot">
+        <a :href="apiDocsUrl" target="_blank" rel="noopener">{{ t('dashboard.apiDoc') }}</a>
+      </div>
     </section>
   </div>
 </template>
@@ -238,13 +215,6 @@ onMounted(() => {
   color: var(--fk-text-muted);
 }
 
-/* 版本徽标：暗色下绿色 plain 标签对比偏低，改为跟随主题描边 + 主色字 */
-.hero :deep(.el-tag) {
-  border-color: var(--fk-border);
-  background: var(--fk-surface);
-  color: var(--fk-blue);
-}
-
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -279,43 +249,19 @@ onMounted(() => {
   color: var(--fk-text);
 }
 
-.release {
-  padding: 18px 24px 20px;
-}
-
-.release-list {
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.release-list li {
-  display: flex;
-  gap: 12px;
-  line-height: 1.7;
-}
-
-.release-list li > span {
-  flex: 0 0 96px;
-  color: var(--fk-text-muted);
-}
-
-.release-list li > strong {
-  font-weight: 500;
-  color: var(--fk-text);
-}
-
-.release a {
-  font-size: 12px;
-  color: var(--fk-blue);
-}
-
 .quick {
   padding: 20px 24px 24px;
+}
+
+.quick-foot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fk-border);
+}
+
+.quick-foot a {
+  font-size: 12px;
+  color: var(--fk-blue);
 }
 
 .section-head {

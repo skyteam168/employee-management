@@ -2,7 +2,6 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { PENDING_MILESTONE } from '@/router/view-registry';
 import { useAuthStore } from '@/stores/auth';
 import { menuLabel } from '@/utils/menu';
 
@@ -21,7 +20,7 @@ const title = computed(() => (menu.value ? menuLabel(menu.value) : t('pending.ti
     <el-result
       icon="info"
       :title="title"
-      :sub-title="t('pending.desc', { milestone: PENDING_MILESTONE, api: '/api/v1' })"
+      :sub-title="t('pending.desc', { api: '/api/v1' })"
     >
       <template #extra>
         <el-descriptions :column="1" border size="small" class="pending-meta">
@@ -29,7 +28,6 @@ const title = computed(() => (menu.value ? menuLabel(menu.value) : t('pending.ti
           <el-descriptions-item :label="t('pending.permission')">
             <code>{{ route.meta.permission ?? '-' }}</code>
           </el-descriptions-item>
-          <el-descriptions-item :label="t('common.buildTag')">{{ PENDING_MILESTONE }}</el-descriptions-item>
         </el-descriptions>
         <el-button type="primary" plain @click="router.push('/dashboard')">
           {{ t('pending.backDashboard') }}

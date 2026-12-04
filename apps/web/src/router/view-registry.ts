@@ -4,9 +4,6 @@
  */
 import type { Component } from 'vue';
 
-/** 未建页面的默认上线里程碑，仅用于 PendingView 文案 */
-export const PENDING_MILESTONE = 'M1';
-
 const VIEW_REGISTRY: Record<string, () => Promise<Component>> = {
   '/employees': () => import('@/views/employee/EmployeeList.vue'),
   '/system/depts': () => import('@/views/dept/DeptTree.vue'),

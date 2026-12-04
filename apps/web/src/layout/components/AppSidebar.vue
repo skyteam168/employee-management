@@ -6,7 +6,6 @@ import { HomeFilled } from '@element-plus/icons-vue';
 import { useAppStore } from '@/stores/app';
 import { useAuthStore } from '@/stores/auth';
 import { groupMenus, menuLabel, resolveMenuIcon } from '@/utils/menu';
-import { APP_RELEASE_LABEL } from '@/constants/release';
 
 const app = useAppStore();
 const auth = useAuthStore();
@@ -61,7 +60,5 @@ const activeIndex = computed(() => route.path);
         {{ t('dashboard.noMenu') }}
       </div>
     </el-scrollbar>
-
-    <div v-show="!collapsed" class="sidebar-foot">{{ APP_RELEASE_LABEL }}</div>
   </aside>
 </template>

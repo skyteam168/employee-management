@@ -212,12 +212,7 @@ a {
   color: rgba(255, 255, 255, 0.6);
 }
 
-.sidebar-foot {
-  padding: 10px 18px 14px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.45);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
+
 
 .app-body {
   display: flex;
