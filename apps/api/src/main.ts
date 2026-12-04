@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { APP_VERSION } from './core/app-version';
 import { AuditService } from './core/audit/audit.service';
 import { McpGateway } from './mcp/mcp-gateway';
 import { McpRateLimitService } from './mcp/mcp-rate-limit.service';
@@ -46,7 +47,7 @@ async function bootstrap(): Promise<void> {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('员工管理系统 API')
     .setDescription('Hệ thống quản lý nhân sự nhà máy / 工厂人员管理系统')
-    .setVersion('0.1.0')
+    .setVersion(APP_VERSION)
     .addBearerAuth()
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig));

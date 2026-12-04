@@ -286,4 +286,19 @@ EM_VERSION=<tag> docker compose -f infra/docker-compose.prod.yml --env-file infr
 
 ---
 
-**部署完成后请做一件事**：把 `infra/.env.prod` 与 `infra/certs/` 另外抄一份到密码管理器的安全位置。这两个东西丢了，备份包里的敏感字段也解不开。
+**部署完成后请做一件事**：把 `infra/.env.prod` 与 `infra/certs/` 另外抄一份到密码管理器的安全位置。这两个东西丢了，备份包里的敏感字段也解不开。---
+
+## 10. 附录：上线前核对清单（v1.0.0 · 2026-12-04）
+
+上线当天按顺序勾选，任一项不满足就不要放开全体用户：
+
+| # | 核对项 | 怎么确认 | 不满足的症状 |
+|---|---|---|---|
+| 1 | 代码与版本一致 | 服务器 `git log -1` 就是本次发布的提交；顶栏 / 工作台版本号与 `/meta/health` 都返回 `1.0.0` | 显示旧版本号 → 镜像没重建，跑的仍是旧代码 |
+| 2 | 镜像已重建 | `./infra/deploy.sh` 日志里有「构建新镜像」段，`docker images` 里 `em-api` / `em-web` 的 `CREATED` 是当天 | 只 `docker compose restart` 不会应用新代码 |
+| 3 | 备份可用 | `infra/backups`（或 `EM_BACKUP_DIR`）有当日 `<库名>-<时间戳>.sql.gz` 与 `-uploads.tar.gz`，`.sha256` 校验通过；`crontab -l` 有每日备份任务（见 `docs/部署与配置手册.md` §9.3） | 备份失败时 `deploy.sh` 会在构建前中止（设计如此） |
+| 4 | 数据干净 | `hr_employee` 是真实导入人数；`sys_user` 里没有 demo / test 账号；新建账号 `mustChangePassword=1` | 出现演示员工或演示试卷 → 演示数据没清 |
+| 5 | 首次改密有效 | 管理员首次登录被强制跳到改密页，改密后旧口令登录返回 401 | 旧口令还能登录 → 口令策略没生效 |
+| 6 | 冒烟通过 | `https://<内网IP>` 登录 → 员工列表照片正常 → 一次交卷 → 成绩页可见；`/meta/health` 200 | 任一环节 5xx 或空白页 → 先回滚，别硬撑 |
+
+> 版本号变更需同步四处：根目录 / `apps/api` / `apps/web` 的 `package.json`、`apps/web/src/constants/release.ts`、`apps/api/src/core/app-version.ts`（`/meta/health` 与 Swagger 读它）。

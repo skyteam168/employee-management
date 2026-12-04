@@ -2,6 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PERMISSIONS, hasPermission, type CurrentUser, type PermissionDef } from '@em/shared';
 import { CurrentUser as CurrentUserDecorator } from '../../core/decorators/current-user.decorator';
+import { APP_VERSION } from '../../core/app-version';
 import { Public } from '../../core/decorators/public.decorator';
 import type { RequestAuth } from '../../core/context/auth-context';
 
@@ -17,7 +18,7 @@ export class MetaController {
   @Get('health')
   @ApiOperation({ summary: '健康检查（免登录）' })
   health(): { status: string; time: string; version: string } {
-    return { status: 'ok', time: new Date().toISOString(), version: '0.1.0' };
+    return { status: 'ok', time: new Date().toISOString(), version: APP_VERSION };
   }
 
   @Get('permissions')
