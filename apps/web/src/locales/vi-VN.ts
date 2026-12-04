@@ -167,7 +167,6 @@ export default {
       pendingValue: 'Kiểm thử tự động và CI, giám sát – cảnh báo, tối ưu chia gói frontend (triển khai trong giai đoạn vận hành)',
       updated: 'Cập nhật sổ theo dõi',
     },
-    apiDoc: 'Tài liệu API',
     units: '',
   },
   pending: {

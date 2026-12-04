@@ -115,11 +115,6 @@ const accountStats = computed(() => [
   { key: 'scope', label: t('dashboard.dataScope'), value: scopeLabel.value },
 ]);
 
-const apiDocsUrl = computed(() => {
-  const origin = window.location.origin.replace(/:\d+$/, ':3200');
-  return `${origin}/docs`;
-});
-
 onMounted(() => {
   void loadOverview();
 });
@@ -171,7 +166,6 @@ onMounted(() => {
           <strong>{{ APP_RELEASE_DATE }}</strong>
         </li>
       </ul>
-      <a :href="apiDocsUrl" target="_blank" rel="noopener">{{ t('dashboard.apiDoc') }}</a>
     </section>
 
     <section class="page-card quick">
@@ -307,11 +301,6 @@ onMounted(() => {
 .release-list li > strong {
   font-weight: 500;
   color: var(--fk-text);
-}
-
-.release a {
-  font-size: 12px;
-  color: var(--fk-blue);
 }
 
 .quick {

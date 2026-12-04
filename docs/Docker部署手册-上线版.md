@@ -301,4 +301,4 @@ EM_VERSION=<tag> docker compose -f infra/docker-compose.prod.yml --env-file infr
 | 5 | 首次改密有效 | 管理员首次登录被强制跳到改密页，改密后旧口令登录返回 401 | 旧口令还能登录 → 口令策略没生效 |
 | 6 | 冒烟通过 | `https://<内网IP>` 登录 → 员工列表照片正常 → 一次交卷 → 成绩页可见；`/meta/health` 200 | 任一环节 5xx 或空白页 → 先回滚，别硬撑 |
 
-> 版本号变更需同步四处：根目录 / `apps/api` / `apps/web` 的 `package.json`、`apps/web/src/constants/release.ts`、`apps/api/src/core/app-version.ts`（`/meta/health` 与 Swagger 读它）。
+> 版本号变更需同步四处：根目录 / `apps/api` / `apps/web` 的 `package.json`、`apps/web/src/constants/release.ts`、`apps/api/src/core/app-version.ts`（`/meta/health` 读它）。

@@ -170,7 +170,6 @@ export default {
       pendingValue: '自动化测试与 CI、监控告警接入、前端分包优化（上线运维期推进）',
       updated: '台账更新日',
     },
-    apiDoc: '接口文档',
     units: '个',
   },
   pending: {

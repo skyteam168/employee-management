@@ -38,7 +38,7 @@ pnpm db:migrate
 pnpm db:seed
 
 # 3. 启动
-pnpm dev:api     # http://localhost:3200/api/v1 ，Swagger: /api/docs
+pnpm dev:api     # http://localhost:3200/api/v1
 pnpm dev:web     # http://localhost:5173
 ```
 

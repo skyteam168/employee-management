@@ -167,7 +167,6 @@ export default {
       pendingValue: 'Automated tests and CI, monitoring & alerting, front-end chunk splitting (post-launch operations)',
       updated: 'Ledger updated',
     },
-    apiDoc: 'API docs',
     units: '',
   },
   pending: {
